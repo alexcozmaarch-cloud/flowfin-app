@@ -477,10 +477,21 @@ function dailyModel(ov, r, room, n) {
 }
 // Two panes, like a price chart: top = what went out each day (stacked), bottom = 30- and 90-day averages per day
 // for personal (all cards and cash) and collectibles, with the collectibles cap spread per day. Approved 24.11.2026 (mockup "FlowFin Trend Lines").
+// this period's collectibles against the cap, and where the cap comes from (approved 29.11.2026, mockup "FlowFin Day-by-Day Clarity")
+function capPeriod(m) {
+  var now = m.now; if (!now || !now.p) return '';
+  var used = now.f.specNet, cap = now.cap, dayN = Math.min(daysBetween(now.p.start, today()) + 1, daysBetween(now.p.start, now.p.end) + 1), len = daysBetween(now.p.start, now.p.end) + 1, pace = cap * dayN / len;
+  var nx = addDays(now.p.end, 1), dm = function (d) { return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
+  var extra = (now.f.back >= 1 ? ' + ' + chf0(now.f.back) + ' sold' : '') + (now.borrowed >= 1 ? ' − ' + chf0(now.borrowed) + ' borrowed last period' : '');
+  return '<div class="bh-cp"><span class="soon"><b>This period: ' + chf0(used) + ' of ' + chf0(cap) + '</b> · day ' + dayN + ' of ' + len + ' · resets ' + dm(nx) + '</span>' +
+    '<div class="bh-meter" role="img" aria-label="' + chf0(used) + ' of ' + chf0(cap) + ' used this period"><span class="fill' + (used > cap ? ' over' : '') + '" style="width:' + Math.min(100, cap ? used / cap * 100 : 0).toFixed(1) + '%"></span><span class="pace" style="left:' + Math.min(100, dayN / len * 100).toFixed(1) + '%"></span></div>' +
+    '<div class="bh-scale"><span>0</span><span>pace line ' + chf0(pace) + '</span><span>' + chf0(cap) + '</span></div>' +
+    '<div class="bh-capwhy"><span><b>Cap ' + chf0(cap) + '</b> = ' + now.pct + '% of take-home' + extra + ' · set on ' + dm(now.p.start) + '</span><span>On ' + dm(nx) + ' six checks move the ' + now.pct + '% by ±' + CAP.step + ' each (' + CAP.min + '–' + CAP.max + '%) · now heading to ' + m.nextPct + '%</span></div></div>';
+}
 function niceStep(v, steps) { for (var i = 0; i < steps.length; i++) if (steps[i] * 4 >= v) return steps[i]; return Math.ceil(v / 4 / 100) * 100; }
 function daysHTML(M, m) {
   var nd = M.days.filter(function (x) { return !x.future; }).length, rangeN = UI.bhRange || 30;
-  var W = 760, R = 58, PW = W - R, n = M.days.length, bw = PW / n;
+  var W = 760, R = 170, PW = W - R, n = M.days.length, bw = PW / n;
   var T1 = 26, B1 = 190, T2 = 226, B2 = 352, H = B2 + 24;
   var X = function (i) { return i * bw + bw / 2; };
   var mode = UI.bhMa || 'both', capDay = (m.now.cap || 0) / 30;
@@ -491,8 +502,8 @@ function daysHTML(M, m) {
   var y1 = function (v) { return B1 - Math.min(v, max1) / max1 * (B1 - T1); };
   // bottom scale: the averages shown, and the cap per day
   var lines = [];
-  if (mode !== 'spec') lines.push({ k:'personal30', c:'var(--ink)', w:2 }, { k:'personal90', c:'var(--ink)', w:1.6, dash:'5 3' });
-  if (mode !== 'personal') lines.push({ k:'spec30', c:'var(--signal)', w:2 }, { k:'spec90', c:'var(--signal)', w:1.6, dash:'5 3' });
+  if (mode !== 'spec') lines.push({ k:'personal30', c:'var(--ink)', w:2, n:'personal 30d' }, { k:'personal90', c:'var(--ink)', w:1.6, dash:'5 3', n:'personal 90d' });
+  if (mode !== 'personal') lines.push({ k:'spec30', c:'var(--signal)', w:2, n:'collect. 30d' }, { k:'spec90', c:'var(--signal)', w:1.6, dash:'5 3', n:'collect. 90d' });
   var mx = mode === 'personal' ? 1 : capDay;
   M.past.forEach(function (x) { lines.forEach(function (l) { if (x[l.k] > mx) mx = x[l.k]; }); });
   var st2 = niceStep(mx * 1.12, [2, 5, 10, 15, 20, 25, 50, 75, 100]), max2 = st2 * 4, y2 = function (v) { return B2 - Math.min(v, max2) / max2 * (B2 - T2); };
@@ -515,12 +526,13 @@ function daysHTML(M, m) {
     g += '<g class="bh-dayhit" data-act="bhday" data-d="' + x.key + '" role="button" tabindex="0" aria-label="' + x.d.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' }) + ': ' + chf0(tot) + (x.future ? ' scheduled' : '') + '">' +
       '<rect x="' + (i * bw).toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + H + '" fill="transparent"/>' + bars + '</g>';
     var tick = nd <= 31 ? x.d.getDay() === 1 : nd <= 91 ? x.d.getDay() === 1 && (Math.floor((x.d - M.days[0].d) / 864e5 / 7) % 2 === 0) : x.d.getDate() === 1;
-    if ((i === 0 && nd <= 31) || tick) g += '<line x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + B2 + '" y2="' + (B2 + 4) + '" stroke="var(--ink)"/><text x="' + (i === 0 ? 0 : X(i)).toFixed(1) + '" y="' + (B2 + 17) + '" text-anchor="' + (i === 0 ? 'start' : 'middle') + '" class="t">' + (nd > 91 ? x.d.toLocaleDateString('en-GB', { month:'short' }) + (x.d.getMonth() === 0 ? ' ' + String(x.d.getFullYear()).slice(2) : '') : x.d.getDate() + '.' + (x.d.getMonth() + 1) + '.') + '</text>';
+    var firstOk = i === 0 && nd <= 31 && (8 - x.d.getDay()) % 7 >= 4;
+    if (firstOk || tick) g += '<line x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + B2 + '" y2="' + (B2 + 4) + '" stroke="var(--ink)"/><text x="' + (i === 0 ? 0 : X(i)).toFixed(1) + '" y="' + (B2 + 17) + '" text-anchor="' + (i === 0 ? 'start' : 'middle') + '" class="t">' + (nd > 91 ? x.d.toLocaleDateString('en-GB', { month:'short' }) + (x.d.getMonth() === 0 ? ' ' + String(x.d.getFullYear()).slice(2) : '') : x.d.getDate() + '.' + (x.d.getMonth() + 1) + '.') + '</text>';
   });
   // room, today, baselines
   var ry = y1(M.room);
   g += '<line x1="0" x2="' + tx.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '" stroke="var(--ink)" stroke-dasharray="4 3" stroke-width="1.2"/>' +
-    '<text x="' + (tx - 6).toFixed(1) + '" y="' + (ry - 5).toFixed(1) + '" text-anchor="end" class="t bh-halo">room ' + chf0(M.room) + '</text>' +
+    '<text x="' + (tx - 6).toFixed(1) + '" y="' + (ry - 5).toFixed(1) + '" text-anchor="end" class="t bh-halo">room ' + chf0(M.room) + ' a day</text>' +
     '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (T1 - 18) + '" y2="' + B2 + '" stroke="var(--ink)" stroke-width="1.5"/><text x="' + (tx + 4).toFixed(1) + '" y="' + (T1 - 8) + '" class="t">today</text>' +
     '<line x1="0" x2="' + PW + '" y1="' + B1 + '" y2="' + B1 + '" stroke="var(--ink)"/><line x1="0" x2="' + PW + '" y1="' + B2 + '" y2="' + B2 + '" stroke="var(--ink)"/>';
   // collectibles: shade where the 30-day pace runs above the 90-day one; cap per day
@@ -534,15 +546,15 @@ function daysHTML(M, m) {
   lines.forEach(function (l) {
     var pts = []; M.past.forEach(function (x, i) { if (x[l.k] !== null && x[l.k] !== undefined) pts.push(X(i).toFixed(1) + ',' + y2(x[l.k]).toFixed(1)); });
     if (pts.length > 1) g += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + l.c + '" stroke-width="' + l.w + '"' + (l.dash ? ' stroke-dasharray="' + l.dash + '"' : '') + ' stroke-linejoin="round"/>';
-    if (last && last[l.k] !== null) tags.push({ y:y2(last[l.k]), t:last[l.k].toFixed(1), c:l.c, solid:!l.dash });
+    if (last && last[l.k] !== null) tags.push({ y:y2(last[l.k]), t:last[l.k].toFixed(1), n:l.n, c:l.c, solid:!l.dash });
   });
-  if (mode !== 'personal' && capDay > 0) tags.push({ y:y2(capDay), t:capDay.toFixed(1), c:'var(--signal)', cap:true });
+  if (mode !== 'personal' && capDay > 0) tags.push({ y:y2(capDay), t:capDay.toFixed(1), n:'cap a day', c:'var(--signal)', cap:true });
   tags.sort(function (a, b) { return a.y - b.y; });
-  for (var q = 1; q < tags.length; q++) if (tags[q].y - tags[q - 1].y < 19) tags[q].y = tags[q - 1].y + 19;
-  for (q = tags.length - 1; q >= 0; q--) { var lim = q === tags.length - 1 ? B2 - 9 : tags[q + 1].y - 19; if (tags[q].y > lim) tags[q].y = lim; }
+  for (var q = 1; q < tags.length; q++) if (tags[q].y - tags[q - 1].y < 22) tags[q].y = tags[q - 1].y + 22;
+  for (q = tags.length - 1; q >= 0; q--) { var lim = q === tags.length - 1 ? B2 - 10 : tags[q + 1].y - 22; if (tags[q].y > lim) tags[q].y = lim; }
   tags.forEach(function (t) {
-    g += '<rect x="' + (PW + 1.5) + '" y="' + (t.y - 9).toFixed(1) + '" width="' + (R - 2) + '" height="18" ' + (t.solid ? 'fill="' + t.c + '"' : 'fill="var(--paper)" stroke="' + t.c + '" stroke-dasharray="' + (t.cap ? '1.5 2' : '3 2') + '"') + '/>' +
-      '<text x="' + (PW + 6) + '" y="' + (t.y + 4).toFixed(1) + '" class="tg" style="fill:' + (t.solid ? 'var(--paper)' : t.c) + '">' + t.t + '</text>';
+    g += '<rect x="' + (PW + 1.5) + '" y="' + (t.y - 10).toFixed(1) + '" width="' + (R - 2) + '" height="20" ' + (t.solid ? 'fill="' + t.c + '"' : 'fill="var(--paper)" stroke="' + t.c + '" stroke-dasharray="' + (t.cap ? '1.5 2' : '3 2') + '"') + '/>' +
+      '<text x="' + (PW + 6) + '" y="' + (t.y + 4).toFixed(1) + '" class="tg" style="fill:' + (t.solid ? 'var(--paper)' : t.c) + '"><tspan font-weight="600">' + t.t + '</tspan><tspan class="tgn"> ' + t.n + '</tspan></text>';
   });
   // crosshair on the day you tapped
   if (selI > -1) { var sx = X(selI).toFixed(1); g += '<line x1="' + sx + '" x2="' + sx + '" y1="' + (T1 - 18) + '" y2="' + B2 + '" stroke="var(--muted)" stroke-dasharray="2 2" pointer-events="none"/>'; }
@@ -557,18 +569,19 @@ function daysHTML(M, m) {
     '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--signal)" stroke-width="1.6" stroke-dasharray="1.5 3"/></svg>Cap a day</span></div>';
   var capNow = m.now.cap, sum = M.sum;
   function backNote(k) { return sum.back && sum.back[k] >= 1 ? ' · ' + chf0(sum.back[k]) + ' back' : ''; }
-  var tiles = '<div class="bh-tiles"><div><b class="num">' + chf0(sum.household) + '</b><span>household · ' + nd + ' days' + backNote('household') + '</span></div><div><b class="num">' + chf0(sum.personal) + '</b><span>personal' + backNote('personal') + '</span></div>' +
-    '<div><b class="num' + (sum.spec > capNow * nd / 30 ? ' neg' : '') + '">' + chf0(sum.spec) + '</b><span>collectibles · cap ' + chf0(capNow * nd / 30) + (nd > 30 ? ' over ' + nd + ' days' : '') + backNote('spec') + '</span></div><div><b class="num">' + chf0(sum.invest) + '</b><span>invested · 3a</span></div>' +
+  var tiles = '<div class="bh-tiles"><div><b class="num">' + chf0(sum.household) + '</b><span>household · last ' + nd + ' days' + backNote('household') + '</span></div><div><b class="num">' + chf0(sum.personal) + '</b><span>personal · last ' + nd + ' days' + backNote('personal') + '</span></div>' +
+    '<div><b class="num' + (sum.spec > capNow * nd / 30 ? ' neg' : '') + '">' + chf0(sum.spec) + '</b><span>collectibles · last ' + nd + ' days' + (M.past.length && M.past[0].d < m.now.p.start ? ' (' + (nd > 31 ? 'several periods' : 'two periods') + ')' : '') + backNote('spec') + '</span></div><div><b class="num">' + chf0(sum.invest) + '</b><span>invested · 3a</span></div>' +
     '<div><b class="num">' + M.spendDays + '</b><span>days with spending · ' + (M.past.length - M.spendDays) + ' without</span></div></div>';
   function sig(name, k, red, extra) {
     if (!last || last[k + '30'] === null || last[k + '90'] === null) return '<div><span class="lbl">' + name + '</span><span class="soon">Not enough history yet.</span></div>';
-    var a = last[k + '30'], b = last[k + '90'], d = b ? (a / b - 1) * 100 : a > 0 ? 100 : 0, up = d > 0.5, dn = d < -0.5;
-    return '<div><span class="lbl">' + name + ' <i class="tag ' + (up && red ? 'neg' : dn ? 'pos' : '') + '">' + (up ? '▲ faster +' : dn ? '▼ slower −' : '= steady ') + Math.abs(d).toFixed(0) + '%</i></span>' +
-      '<b class="num' + (up && red ? ' neg' : '') + '">' + a.toFixed(1) + ' <small>vs ' + b.toFixed(1) + ' a day</small></b><span class="soon">' + extra(a) + '</span></div>';
+    var a = last[k + '30'], b = last[k + '90'], d = b ? (a / b - 1) * 100 : a > 0 ? 100 : 0, up = d > 0.5, dn = d < -0.5, isSpec = k === 'spec';
+    var capTag = isSpec && capDay > 0 ? (a > capDay ? ' <i class="tag neg">▲ ' + Math.round((a / capDay - 1) * 100) + '% over cap pace</i>' : ' <i class="tag pos">within cap pace</i>') : '';
+    return '<div><span class="lbl">' + name + ' <i class="tag ' + (up && red ? 'neg' : dn ? 'pos' : '') + '">' + (up ? '▲ faster +' : dn ? '▼ slower −' : '= steady ') + Math.abs(d).toFixed(0) + '%' + (isSpec ? ' vs usual' : '') + '</i>' + capTag + '</span>' +
+      '<b class="num' + (up && red ? ' neg' : '') + '">' + a.toFixed(1) + ' <small>a day, last 30 days · usual ' + b.toFixed(1) + (isSpec && capDay > 0 ? ' · cap ' + capDay.toFixed(1) : '') + '</small></b>' + extra(a) + '</div>';
   }
   var sigs = '<div class="bh-sig">' +
-    sig('Personal · all cards & cash', 'personal', false, function (a) { return '30-day pace ≈ ' + chf0(a * 30) + ' a month'; }) +
-    sig('Collectibles', 'spec', true, function (a) { return capDay > 0 ? 'cap ' + capDay.toFixed(1) + ' a day · ' + (a > capDay ? 'pace ' + Math.round((a / capDay - 1) * 100) + '% over it' : 'pace within it') : ''; }) + '</div>';
+    sig('Personal · all cards & cash', 'personal', false, function (a) { return '<span class="soon">30-day pace ≈ ' + chf0(a * 30) + ' a month</span>'; }) +
+    sig('Collectibles', 'spec', true, function () { return capPeriod(m); }) + '</div>';
   var sel = selI > -1 ? M.days[selI] : null, box = '';
   if (sel) {
     box = '<div class="bh-daybox"><div class="bh-dayhead"><b>' + sel.d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }) + (sel.future ? ' · scheduled' : '') + '</b><button class="iconbtn" data-act="bhday" data-d="" aria-label="Close">×</button></div>' +

@@ -795,7 +795,7 @@ module.exports = async function () {
     await pg.click('[data-act="bhrange"][data-v="365"]'); await pg.waitForTimeout(300);
     var n1y = await pg.locator('.bh-dayhit').count();
     h.assert(n1y > n30, 'more days in the 1-year view: ' + n30 + ' → ' + n1y);
-    h.assert(/household · \d+ days/.test(await pg.innerText('.bh-tiles')), 'tiles say how many days');
+    h.assert(/household · last \d+ days/.test(await pg.innerText('.bh-tiles')), 'tiles say how many days');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Day by day: a refund shows below the line on its day and is taken off the totals, with what came back named', async function () {

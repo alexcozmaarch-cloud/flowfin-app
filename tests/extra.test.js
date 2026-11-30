@@ -658,6 +658,50 @@ module.exports = async function () {
     h.eq(Object.values(app.store.Settings).filter(function (r) { return /^idea_/.test(r.key) && !/benchmark/.test(r.key); }).length, 2, 'still two ideas');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Ideas list: in the plan / watch / pass, investor chips and filter, triggers you can hit, move up and set yourself', async function () {
+    var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
+    var ymd = require('./demo-data').ymd, d = ymd(new Date()), soon = ymd(new Date(Date.now() + 5 * 864e5));
+    app.gas.drive.push({ id: 't1', name: 'FlowFin ideas inbox t1.json', created: new Date(Date.now() - 6e4), text: JSON.stringify({ ideas: [
+      { n: 'Invesco QQQ', t: 'QQQ', d: d, s: 'your idea', v: { d: d, r: 'small', p: 10, x: 'Core-ish.' } },
+      { n: 'Meta Platforms', t: 'META', d: d, s: 'your idea · Bill Ackman (Pershing Square)', v: { d: d, r: 'watch', p: 0, x: 'Ackman trimmed.' }, m: { act: 'down', note: '−11%' }, trig: { k: 'date', v: soon, why: 'results', to: { r: 'small', p: 3 } } },
+      { n: 'Meta Platforms', t: 'META', d: d, s: 'your idea · Brad Gerstner (Altimeter)', v: { d: d, r: 'watch', p: 0, x: 'Gerstner added.' }, m: { act: 'up', note: '+25%' } },
+      { n: 'Berkshire Hathaway (B)', t: 'BRK-B', d: d, s: 'your idea · Warren Buffett', v: { d: d, r: 'watch', p: 0, x: 'Entry lower.' }, trig: { k: 'below', v: 100000, why: 'cheap', to: { r: 'small', p: 3 } } },
+      { n: 'Tesla', t: 'TSLA', d: d, s: 'your idea · Brad Gerstner (Altimeter)', v: { d: d, r: 'pass', p: 0, x: 'No.' }, m: { act: 'new' } }] }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    var t = await pg.innerText('.id-list');
+    h.assert(/In the plan/.test(t) && /Watch/.test(t) && /Pass/i.test(t) && /Tesla/.test(t), 'three groups, pass folded with names: ' + t.slice(0, 500));
+    h.assert(/investors split/.test(t) && /Ackman ▼ −11%/.test(t) && /Gerstner ▲ \+25%/.test(t), 'Meta shows both investors and the split');
+    h.assert(/trigger hit/.test(t) && /entry 100[’']?000/.test(t), 'Berkshire under its entry is flagged: ' + t.slice(0, 900));
+    h.assert(/in 5 days/.test(t), 'the date trigger counts down');
+    // the hit sorts to the top of Watch
+    var first = await pg.locator('.id-grp').nth(1).locator('.id-li').first().innerText();
+    h.assert(/Berkshire/.test(first), 'hit first in Watch: ' + first.slice(0, 80));
+    // filter by investor
+    await pg.click('[data-act=idwho][data-v=gerstner]'); await pg.waitForTimeout(200);
+    t = await pg.innerText('.id-list'); h.assert(/Meta Platforms/.test(t) && !/Berkshire/.test(t) && !/Invesco/.test(t), 'Gerstner filter');
+    await pg.click('[data-act=idwho][data-v=""]');
+    // Meta: two mentions on the same day, each with its own view
+    await pg.click('.id-li:has-text("Meta Platforms") .id-row'); await pg.waitForTimeout(400);
+    var arts = await pg.locator('.id-mention').allInnerTexts();
+    h.eq(arts.length, 2, 'two mentions on the same day stay apart');
+    h.assert(arts.some(function (a) { return /Gerstner/.test(a) && /Gerstner added/.test(a) && !/Ackman trimmed/.test(a); }), 'each mention reads on its own: ' + arts.join(' | ').slice(0, 400));
+    // set your own trigger
+    await pg.click('.id-tcard [data-act=idtrigedit]'); await pg.click('[data-act=idtrigk][data-v=below]');
+    await pg.fill('#trV', '1'); await pg.fill('#trW', 'my level'); await pg.click('[data-act=idtrigsave]'); await h.settled(app); await pg.waitForTimeout(300);
+    var tc = await pg.innerText('.id-tcard'); h.assert(/set by you/.test(tc) && /my level/.test(tc), 'your trigger: ' + tc);
+    // Berkshire: move up
+    await pg.click('[data-act=idopen][data-id=""]'); await pg.click('.id-li:has-text("Berkshire") .id-row'); await pg.waitForTimeout(300);
+    await pg.click('[data-act=idtrigup]'); await h.settled(app); await pg.waitForTimeout(300);
+    var bd = await pg.innerText('#view'); h.assert(/worth a small position/.test(bd) && /Moved up by you/.test(bd), 'moved up: ' + bd.slice(0, 500));
+    await pg.click('[data-act=idopen][data-id=""]'); await pg.waitForTimeout(200);
+    var plan = await pg.locator('.id-grp').first().innerText(); h.assert(/Berkshire/.test(plan), 'now in the plan');
+    // the Friday check doesn't overwrite your trigger
+    app.gas.drive.push({ id: 't2', name: 'FlowFin ideas inbox t2.json', created: new Date(), text: JSON.stringify({ checks: [{ t: 'META', d: soon, r: 'watch', p: 0, trig: { k: 'note', v: 'Claude says', to: null } }] }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800);
+    t = await pg.innerText('.id-list'); h.assert(!/Claude says/.test(t), 'your trigger stays');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Capitulation gauge: market signs from prices with volume, flow readings from Claude’s Friday file, a weekly score', async function () {
     var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
     var today = new Date().toISOString().slice(0, 10);

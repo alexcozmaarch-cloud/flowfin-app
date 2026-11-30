@@ -13,7 +13,7 @@ import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoa
 import { importFiles } from './import.js';
 import { draw, go } from './nav.js';
 import { saveSetting } from './settings.js';
-import { addFromCode, addManual, ideas, loadPrices, syncInbox } from './ideas.js';
+import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel } from './ideas.js';
 import { lastSalary } from './payday.js';
 import { KNOWN, parsePaste, readForm as hdReadForm, taxTSV, trades } from './holdings.js';
 import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js';
@@ -125,6 +125,13 @@ document.addEventListener('click', function (e) {
   if (act === 'idopen') { UI.idea = a.getAttribute('data-id'); UI.idErr = ''; draw(); window.scrollTo(0, 0); return; }
   if (act === 'idsync') return syncInbox(true).then(function (n) { toast(n ? 'Claude’s updates arrived' : 'Nothing new from Claude'); return loadPrices(true); }).then(function () { draw(); });
   if (act === 'idadd') { UI.idAdd = !UI.idAdd; UI.idErr = ''; draw(); return; }
+  if (act === 'idwho') { UI.idWho = a.getAttribute('data-v'); return draw(); }
+  if (act === 'idfold') { if (a.getAttribute('data-v') === 'pass') UI.idPassOpen = !UI.idPassOpen; else UI.idWatchAll = !UI.idWatchAll; return draw(); }
+  if (act === 'idtrigedit') { var te = a.getAttribute('data-id'); UI.idTrigEdit = te; UI.idTrigK = ''; UI.idErr = ''; if (te && UI.idea !== te) { UI.idea = te; window.scrollTo(0, 0); } return draw(); }
+  if (act === 'idtrigk') { var keep = { v:($('trV') || {}).value, r:($('trR') || {}).value, p:($('trP') || {}).value, w:($('trW') || {}).value }; UI.idTrigK = a.getAttribute('data-v'); draw(); if ($('trR')) { $('trR').value = keep.r; $('trP').value = keep.p; $('trW').value = keep.w; } return; }
+  if (act === 'idtrigsave') return trigSave(a.getAttribute('data-id')).then(function (ok) { if (ok) { UI.idTrigEdit = ''; UI.idTrigK = ''; toast('Trigger saved'); } draw(); });
+  if (act === 'idtrigdel') return trigDel(a.getAttribute('data-id')).then(function () { toast('Trigger removed'); draw(); });
+  if (act === 'idtrigup') return trigUp(a.getAttribute('data-id')).then(function () { toast('Moved up: it’s in your split from today'); draw(); });
   if (act === 'idpaste') {
     return addFromCode(($('idCode') || {}).value).then(function (r) {
       UI.idAdd = false; UI.idErr = ''; UI.idea = r.idea.id; toast(r.added ? 'Idea added: ' + r.idea.name : 'New view added to ' + r.idea.name);

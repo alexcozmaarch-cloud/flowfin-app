@@ -9,6 +9,7 @@ import { fold, periodDay, sumBy, sw0 } from './dashboard.js';
 import { acctCHF } from './goals.js';
 import { topbar } from './nav.js';
 import { acctSpark, overHTML, wireOver } from './wealthover.js';
+import { exposureHTML } from './exposure.js';
 import { CURRENCIES, fxRate, ico, opt, saveMany, setting } from './transactions.js';
 
 // ─── Wealth & Assets ──────────────────────────────────────────────────────
@@ -135,6 +136,7 @@ function wealthHTML() {
   else if (stale && left <= 7) h += '<section class="notice"><span>' + esc(mName(cur.key)) + ' closes in ' + (left + 1) + ' day' + (left ? 's' : '') + '. ' + stale + ' account' + (stale === 1 ? '' : 's') + ' still show last month’s value.</span><button class="btn primary" data-act="wupdate">Update values</button></section>';
 
   h += overHTML(ms, accounts(), txSavedInMonth);
+  h += exposureHTML();
 
   // month-end table, newest first
   var rows = ms.slice().reverse().slice(0, 12);

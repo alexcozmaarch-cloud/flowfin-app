@@ -54,6 +54,7 @@ function positions(asOf) {
   return Object.keys(P).map(function (k) { return P[k]; });
 }
 // value of what you hold now, in CHF (used by the Behaviour tab as "growth")
+function posValue(p) { var c = closeOn(p.t), fx = c ? fxOn(c.ccy || p.ccy) : null; return c && fx ? p.sh * c.v * fx : p.cost; }
 function holdingsValue() {
   return positions().reduce(function (a, p) { if (p.sh <= 1e-9) return a; var c = closeOn(p.t), fx = c ? fxOn(c.ccy || p.ccy) : null; return a + (c && fx ? p.sh * c.v * fx : p.cost); }, 0);
 }
@@ -185,4 +186,4 @@ function taxTSV(year) {
 // buys of an idea's ticker: for its chart and for ticking off its slice
 function buysOf(ticker) { var b = base(ticker); return trades().filter(function (t) { return t.k === 'buy' && base(t.t) === b; }); }
 
-export { trades, positions, holdingsValue, holdingsHTML, taxHTML, taxTSV, parsePaste, readForm, symbols as holdingSymbols, buysOf, KNOWN, num };
+export { trades, positions, posValue, holdingsValue, holdingsHTML, taxHTML, taxTSV, parsePaste, readForm, symbols as holdingSymbols, buysOf, KNOWN, num };

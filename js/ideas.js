@@ -271,7 +271,7 @@ function applyInbox(obj, list, changed) {
     if (o.trig !== undefined) setTrigger(have, o.trig, 'Claude');
     changed[have.id] = have;
   });
-  if (obj.exposure && obj.exposure.d && changed && (!changed._exposure || changed._exposure.d < obj.exposure.d)) changed._exposure = obj.exposure;
+  if (obj.exposure && obj.exposure.d && changed && (!changed._exposure || changed._exposure.d <= obj.exposure.d)) changed._exposure = obj.exposure;
   if (obj.brokers && obj.brokers.d && obj.brokers.list && changed && (!changed._brokers || changed._brokers.d < obj.brokers.d)) changed._brokers = obj.brokers;
   if (obj.market && obj.market.d && changed) { changed._market = (changed._market || []).concat([{ d:obj.market.d, items:obj.market.items || [] }]); }
   (obj.checks || []).forEach(function (c) {

@@ -702,6 +702,35 @@ module.exports = async function () {
     t = await pg.innerText('.id-list'); h.assert(!/Claude says/.test(t), 'your trigger stays');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Wealth › Exposure: Claude’s look-through arrives via Drive; asset classes, regions, companies, accounts; ideas say what you already own', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    data.NetWorthEntry.push({ id: 'rlx', name: 'UK Workplace pension', institution: 'Royal London', account_type: 'private_pension', currency: 'GBP', exchange_rate: 1.1, current_value: 20000, total_invested: 15000 });
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
+    var d = require('./demo-data').ymd(new Date());
+    app.gas.drive.push({ id: 'x1', name: 'FlowFin ideas inbox expo.json', created: new Date(), text: JSON.stringify({ ideas: [{ n: 'Nvidia', t: 'NVDA', d: d, s: 'colleague', v: { d: d, r: 'small', p: 3, x: 'Small.' } }],
+      exposure: { d: d, names: { NVDA: 'Nvidia', AZN: 'AstraZeneca' }, accounts: [
+        { n: 'Royal London · Dynamic', match: 'royal london', fallback: 99999, src: 'data sheet', note: '85% shares', mix: { classes: { shares: 80, bonds: 20 }, regions: { 'North America': 50, UK: 50 }, ccy: { USD: 50, GBP: 50 }, co: { NVDA: 5, AZN: 2 } } },
+        { n: 'Pension nowhere', match: 'no-such-account', fallback: 10000, src: 'screens', note: 'all bonds', mix: { classes: { bonds: 100 }, regions: { Switzerland: 100 }, ccy: { CHF: 100 }, co: { NVDA: 1 } } }] } }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1200); await h.settled(app, 10000);
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(1200);
+    h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'exposure_v'; }), 'exposure saved');
+    await pg.evaluate(function () { location.hash = 'wealth'; }); await pg.waitForTimeout(1200); await h.settled(app, 10000);
+    var t = await pg.innerText('.ex-card');
+    // Royal London 20'000 GBP × 1.1 = 22'000 matched; the other falls back to 10'000 → 32'000 looked through
+    h.assert(/32[’']000/.test(t) && /CHF looked through/.test(t), 'total looked through: ' + t.slice(0, 300));
+    h.assert(/Shares/.test(t) && /Bonds/.test(t), 'asset classes');
+    await pg.click('[data-act=exview][data-v=co]'); await pg.waitForTimeout(200);
+    t = await pg.innerText('.ex-card');
+    // Nvidia: 5% of 22'000 + 1% of 10'000 = 1'200
+    h.assert(/Nvidia/.test(t) && /1[’']200/.test(t) && /AstraZeneca/.test(t) && /440/.test(t), 'companies: ' + t.slice(0, 500));
+    h.assert(await pg.locator('.ex-tab tr.idea').count() === 1, 'Nvidia marked as an idea');
+    await pg.click('[data-act=exview][data-v=acc]'); await pg.waitForTimeout(200);
+    t = await pg.innerText('.ex-card'); h.assert(/value estimated/.test(t) && /22[’']000/.test(t), 'accounts with estimated flag: ' + t.slice(0, 500));
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(800);
+    await pg.click('.id-li:has-text("Nvidia") .id-row'); await pg.waitForTimeout(400);
+    var o = await pg.innerText('.id-own'); h.assert(/already own about CHF 1[’']200/.test(o) && /Royal London/.test(o), 'idea shows what you already own: ' + o);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Capitulation gauge: market signs from prices with volume, flow readings from Claude’s Friday file, a weekly score', async function () {
     var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
     var today = new Date().toISOString().slice(0, 10);

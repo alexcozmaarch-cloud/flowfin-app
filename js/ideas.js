@@ -12,6 +12,7 @@ import { behaviourModel } from './behaviour.js';
 import { capHTML, VIX, SPX, GAUGE_FROM } from './capitulation.js';
 import { brokersHTML, sliceAdvice } from './brokers.js';
 import { holdingsHTML, taxHTML, holdingSymbols, buysOf, positions } from './holdings.js';
+import { ownedFor } from './exposure.js';
 
 var BENCH_DEFAULT = 'VWRL.SW';   // Vanguard FTSE All-World, traded in CHF on SIX
 // the yardsticks every idea is drawn and compared against (Yahoo symbols)
@@ -270,6 +271,7 @@ function applyInbox(obj, list, changed) {
     if (o.trig !== undefined) setTrigger(have, o.trig, 'Claude');
     changed[have.id] = have;
   });
+  if (obj.exposure && obj.exposure.d && changed && (!changed._exposure || changed._exposure.d < obj.exposure.d)) changed._exposure = obj.exposure;
   if (obj.brokers && obj.brokers.d && obj.brokers.list && changed && (!changed._brokers || changed._brokers.d < obj.brokers.d)) changed._brokers = obj.brokers;
   if (obj.market && obj.market.d && changed) { changed._market = (changed._market || []).concat([{ d:obj.market.d, items:obj.market.items || [] }]); }
   (obj.checks || []).forEach(function (c) {
@@ -293,7 +295,13 @@ function syncInbox(force) {
     if (!files.length) return 0;
     var market = changed._market; delete changed._market;
     var brokers = changed._brokers; delete changed._brokers;
+    var expo = changed._exposure; delete changed._exposure;
     var ids = Object.keys(changed), chain = Promise.resolve();
+    if (expo) chain = chain.then(function () {   // Claude's look-through of pensions and funds: a newer one replaces the old
+      var cur = null; try { cur = JSON.parse(setting('exposure_v', '') || 'null'); } catch (e) {}
+      if (cur && cur.d > expo.d) return;
+      return saveSetting('exposure_v', JSON.stringify(expo));
+    });
     if (brokers) chain = chain.then(function () {   // the monthly broker check: newer table replaces the old one
       var cur = null; try { cur = JSON.parse(((DATA.Settings || []).filter(function (r) { return r.key === 'brokers_v'; })[0] || {}).value || 'null'); } catch (e) {}
       if (cur && cur.d >= brokers.d) return;
@@ -434,6 +442,17 @@ function listHTML(all) {
     (UI.idPassOpen ? pass.map(function (i) { return rowHTML(i, null); }).join('') : '') + '</div>';
   return h;
 }
+// what you already own of this company through pensions, funds and the broker (from Wealth › Exposure)
+function ownedHTML(i) {
+  if (!i.ticker) return '';
+  var O = ownedFor(i.ticker); if (!O) return '';
+  var L = latest(i), yr = L && L.pct > 0 ? investable() * L.pct / 100 * 12 : 0;
+  if (!O.total) return '<div class="id-own"><b>You don’t own it yet</b><p class="soon">Not in your pensions, funds or holdings as far as the look-through shows' + (isEtf(i) ? ' (fund look-through counts companies, not the fund itself)' : '') + '.</p></div>';
+  return '<div class="id-own"><b>You already own about CHF ' + chf0(O.total) + '</b><span class="soon">' + (O.total / O.all * 100).toFixed(1) + '% of everything looked through</span>' +
+    O.parts.map(function (p) { return '<div class="ow-l"><span>' + esc(p.n) + '</span><span class="num">' + chf0(p.v) + '</span></div>'; }).join('') +
+    (yr ? '<p class="soon">Your ' + L.pct + '% adds about CHF ' + chf0(yr / 12) + ' a month at what’s available now, about ' + chf0(yr) + ' in a year, next to the ' + chf0(O.total) + ' you hold through the rest.</p>' : '') +
+    '<p class="soon">From Wealth › Exposure; amounts inside funds are estimates.</p></div>';
+}
 // the trigger card on an idea's page: what would move it, how close, move it up, or set your own
 function trigCardHTML(i) {
   var S = trigState(i), L = latest(i), ed = UI.idTrigEdit === i.id, T = i.trigger || { k:'below', v:'', to:{ r:'small', p:3 }, why:'' };
@@ -480,6 +499,7 @@ function ideaHTML(i) {
       '<div><b class="num ' + (st.chg >= 0 ? 'pos' : 'neg') + '">' + pct(st.chg) + '</b><span>since mentioned</span></div>' +
       '<div><b class="num">' + (st.bchg !== null ? (st.chg - st.bchg >= 0 ? '+' : '−') + Math.abs(st.chg - st.bchg).toFixed(1) + ' pts' : '—') + '</b><span>vs world ETF</span></div></div>' + bigChart(st, i) + compareHTML(st);
   } else h += '<p class="soon">' + (i.ticker ? ((UI.api || 1) < 5 ? 'Prices need the latest Code.gs (API 5).' : (pxCache()[i.ticker] && pxCache()[i.ticker].error ? 'No prices for ' + esc(i.ticker) + ': ' + esc(pxCache()[i.ticker].error) + '. Check the ticker as Yahoo Finance writes it (e.g. NOVN.SW, VWRL.SW, AAPL).' : 'Loading prices…')) : 'No ticker: nothing to chart. Add one to follow the price.') + '</p>';
+  h += ownedHTML(i);
   h += '</section>';
   h += trigCardHTML(i);
   var L = latest(i), inv = investable(), checks = i.checks || [];

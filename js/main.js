@@ -125,6 +125,8 @@ document.addEventListener('click', function (e) {
   if (act === 'idopen') { UI.idea = a.getAttribute('data-id'); UI.idErr = ''; draw(); window.scrollTo(0, 0); return; }
   if (act === 'idsync') return syncInbox(true).then(function (n) { toast(n ? 'Claude’s updates arrived' : 'Nothing new from Claude'); return loadPrices(true); }).then(function () { draw(); });
   if (act === 'idadd') { UI.idAdd = !UI.idAdd; UI.idErr = ''; draw(); return; }
+  if (act === 'exview') { UI.exView = a.getAttribute('data-v'); return draw(); }
+  if (act === 'exallco') { UI.exAllCo = !UI.exAllCo; return draw(); }
   if (act === 'idwho') { UI.idWho = a.getAttribute('data-v'); return draw(); }
   if (act === 'idfold') { if (a.getAttribute('data-v') === 'pass') UI.idPassOpen = !UI.idPassOpen; else UI.idWatchAll = !UI.idWatchAll; return draw(); }
   if (act === 'idtrigedit') { var te = a.getAttribute('data-id'); UI.idTrigEdit = te; UI.idTrigK = ''; UI.idErr = ''; if (te && UI.idea !== te) { UI.idea = te; window.scrollTo(0, 0); } return draw(); }

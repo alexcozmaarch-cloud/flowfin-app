@@ -98,6 +98,7 @@ async function openApp(opts) {
 // tiny test runner: named checks, a clear report, non-zero exit on failure
 var results = [];
 async function test(name, fn) {
+  if (process.env.ONLY && name.indexOf(process.env.ONLY) < 0) return;
   var t0 = Date.now();
   try { await fn(); results.push([true, name]); console.log('  ok    ' + name + '  (' + (Date.now() - t0) + ' ms)'); }
   catch (e) { results.push([false, name]); console.log('  FAIL  ' + name + '\n        ' + String(e && e.message || e).split('\n').join('\n        ')); }

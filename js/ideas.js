@@ -35,10 +35,66 @@ function mentions(i) {
 }
 function addMention(i, date, source) {   // true if it's a new mention
   if (!date) return false;
-  var m = mentions(i); if (m.some(function (x) { return x.date === date; })) return false;
+  var m = mentions(i), same = m.filter(function (x) { return x.date === date && (x.source || '') === (source || ''); })[0];
+  if (same) return false;
+  // a first mention recorded without a source picks up this one's instead of adding a second
+  var blank = m.filter(function (x) { return x.date === date && !x.source; })[0]; if (blank && source) { blank.source = source; i.mentions = m; return false; }
   m.push({ date:date, source:source || '' }); i.mentions = m.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   if (date < i.date) { i.date = date; i.source = source || i.source; }
   return true;
+}
+// ─── who's behind an idea, and what they did (approved 30.11.2026, mockup "FlowFin Ideas Triggers") ───
+var INVESTORS = [{ k:'buffett', n:'Buffett', re:/buffett|berkshire/i }, { k:'ackman', n:'Ackman', re:/ackman|pershing/i }, { k:'gerstner', n:'Gerstner', re:/gerstner|altimeter/i },
+  { k:'pabrai', n:'Pabrai', re:/pabrai|dalal/i }, { k:'burry', n:'Burry', re:/burry|cassandra|scion/i }];
+function investorOf(src) { for (var k = 0; k < INVESTORS.length; k++) if (INVESTORS[k].re.test(src || '')) return INVESTORS[k]; return null; }
+var UPS = { new:1, up:1, long:1 }, DOWNS = { down:1, out:1, bear:1 };
+function setMove(i, date, source, m) {   // m = { act:'new|up|down|out|hold|none|bear', note:'+25%' }
+  var M = mentions(i), x = M.filter(function (y) { return y.date === date && (y.source || '') === (source || ''); })[0];
+  if (!x) { addMention(i, date, source); M = mentions(i); x = M.filter(function (y) { return y.date === date && (y.source || '') === (source || ''); })[0]; }
+  if (x) { x.act = m.act || ''; x.note = m.note || ''; i.mentions = M; }
+}
+// chips for an idea: one per investor (their latest move), plus "yours" when you or a colleague brought it
+function backers(i) {
+  var by = {}, mine = false;
+  mentions(i).forEach(function (m) { var inv = investorOf(m.source); if (!inv) { mine = true; return; } by[inv.k] = { inv:inv, act:m.act || '', note:m.note || '', date:m.date }; });
+  var list = Object.keys(by).map(function (k) { return by[k]; });
+  return { list:list, mine:mine, split:list.some(function (b) { return UPS[b.act]; }) && list.some(function (b) { return DOWNS[b.act]; }) };
+}
+function chipsHTML(B) {
+  if (!B.list.length && !B.mine) return '';
+  var ar = { new:'new', up:'▲', long:'▲', down:'▼', out:'sold out', bear:'bearish', hold:'held', none:'no position' };
+  return '<span class="id-inv">' + (B.mine ? '<i>yours</i>' : '') + B.list.map(function (b) {
+    return '<i class="' + (UPS[b.act] ? 'bk-up' : DOWNS[b.act] ? 'bk-dn' : '') + '">' + esc(b.inv.n) + (b.act ? ' ' + esc(ar[b.act] || b.act) : '') + (b.note ? ' ' + esc(b.note) : '') + '</i>'; }).join('') + '</span>';
+}
+// ─── entry triggers: a price below/above, a date, or a condition in words ───
+// stored on the idea as trigger = { k:'below|above|date|note', v, to:{ r, p }, why, by:'Claude|you', d }
+function setTrigger(i, t, by) {
+  if (by === 'Claude' && i.trigger && i.trigger.by === 'you') return;   // yours wins over the Friday check
+  if (!t) { delete i.trigger; return; }
+  i.trigger = { k:t.k || 'note', v:t.v === undefined ? '' : t.v, to:t.to || null, why:t.why || '', by:by || 'you', d:t.d || ymd(today()) };
+}
+function trigState(i) {
+  var T = i.trigger; if (!T) return null;
+  var o = { T:T, hit:false, close:0, txt:'' }, lastPx = null;
+  if (T.k === 'below' || T.k === 'above') {
+    var p = i.ticker ? px(i.ticker) : null; if (p && p.closes && p.closes.length) lastPx = p.closes[p.closes.length - 1];
+    var lv = +T.v;
+    if (lastPx === null || !(lv > 0)) { o.txt = (T.k === 'below' ? 'entry at or below ' : 'at or above ') + fmtP(lv) + ' · price…'; return o; }
+    var d = T.k === 'below' ? (lastPx - lv) / lastPx * 100 : (lv - lastPx) / lastPx * 100;
+    o.hit = d <= 0; o.close = o.hit ? 1 : Math.max(0, 1 - d / 25); o.dist = d; o.last = lastPx;
+    o.txt = o.hit ? fmtP(lastPx) + (T.k === 'below' ? ' ≤ entry ' : ' ≥ ') + fmtP(lv) : fmtP(lastPx) + ' → ' + (T.k === 'below' ? 'entry ' : '') + fmtP(lv) + ' · ' + d.toFixed(0) + '% away';
+  } else if (T.k === 'date') {
+    var n = daysBetween(today(), pd(T.v));
+    o.hit = n <= 0; o.close = o.hit ? 1 : Math.max(0, 1 - n / 60);
+    o.txt = o.hit ? 'due ' + dm(T.v) + ' · time to look again' : dm(T.v) + ' · in ' + n + ' day' + (n === 1 ? '' : 's');
+  } else o.txt = String(T.v || '');
+  return o;
+}
+function toLabel(to) { return to ? (VERDICTS[to.r] ? (to.r === 'small' ? 'small' : VERDICTS[to.r][0]) : to.r) + (to.p ? ', ' + to.p + '%' : '') : ''; }
+function trigHTML(i, S) {
+  if (!S) return '<span class="id-trig none">no trigger · <button class="linkbtn" data-act="idtrigedit" data-id="' + esc(i.id) + '">add one</button></span>';
+  return '<span class="id-trig' + (S.hit ? ' hit' : '') + '">' + (S.T.k !== 'note' ? '<span class="bar"><i style="width:' + Math.round(S.close * 100) + '%"></i></span>' : '') +
+    '<b>' + esc(S.txt) + '</b>' + (S.T.why ? ' · ' + esc(S.T.why) : '') + (S.T.to ? ' · then ' + esc(toLabel(S.T.to)) : '') + '</span>';
 }
 function saveIdea(o) { var c = Object.assign({}, o); delete c._sid; delete c._key; return saveSetting('idea_' + o.id, JSON.stringify(c)); }
 
@@ -204,12 +260,14 @@ function doneList() { try { return JSON.parse(((DATA.Settings || []).filter(func
 function findIdea(list, t, n) { return list.filter(function (x) { return (t && x.ticker === String(t).toUpperCase()) || (!t && n && x.name.toLowerCase() === String(n).toLowerCase()); })[0]; }
 function applyInbox(obj, list, changed) {
   (obj.ideas || []).forEach(function (o) {
-    var t = String(o.t || '').toUpperCase(), have = findIdea(list, t, o.n), v = o.v ? { date:o.v.d || o.d, verdict:o.v.r || 'watch', text:o.v.x || '', pct:o.v.p === undefined ? null : +o.v.p } : null;
+    var t = String(o.t || '').toUpperCase(), have = findIdea(list, t, o.n), v = o.v ? { date:o.v.d || o.d, verdict:o.v.r || 'watch', text:o.v.x || '', pct:o.v.p === undefined ? null : +o.v.p, source:o.s || '' } : null;
     if (!have) { have = { id:Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name:o.n, ticker:t, date:o.d, source:o.s || '', views:[], checks:[] }; list.push(have); }
     else addMention(have, o.d, o.s);
     var same = v && (have.views || []).filter(function (x) { return x.date === v.date && x.text === v.text; })[0];
-    if (same) { if ((same.pct === null || same.pct === undefined) && v.pct !== null) same.pct = v.pct; }   // pasted earlier as a code: just add the share
+    if (same) { if ((same.pct === null || same.pct === undefined) && v.pct !== null) same.pct = v.pct; if (!same.source && v.source) same.source = v.source; }   // pasted earlier as a code: just add the share
     else if (v) have.views = [v].concat(have.views || []);
+    if (o.m) setMove(have, o.d, o.s, o.m);
+    if (o.trig !== undefined) setTrigger(have, o.trig, 'Claude');
     changed[have.id] = have;
   });
   if (obj.brokers && obj.brokers.d && obj.brokers.list && changed && (!changed._brokers || changed._brokers.d < obj.brokers.d)) changed._brokers = obj.brokers;
@@ -217,6 +275,7 @@ function applyInbox(obj, list, changed) {
   (obj.checks || []).forEach(function (c) {
     var have = findIdea(list, c.t, c.n); if (!have) return;
     have.checks = have.checks || [];
+    if (c.trig !== undefined) { setTrigger(have, c.trig, 'Claude'); changed[have.id] = have; }
     if (have.checks.some(function (x) { return x.date === c.d; })) return;
     have.checks.unshift({ date:c.d, verdict:c.r, pct:c.p === undefined ? null : +c.p, note:c.note || '', price:c.price === undefined ? null : +c.price });
     changed[have.id] = have;
@@ -329,13 +388,7 @@ function ideasHTML() {
   if (UI.idea) { var one = list.filter(function (i) { return i.id === UI.idea; })[0]; if (one) return h + ideaHTML(one); UI.idea = ''; }
   h += availHTML();
   h += '<section class="card id-list"><h3>Your ideas<span class="r">since mentioned · vs world (' + esc(bench()) + ')</span></h3>';
-  h += list.length ? list.map(function (i) {
-    var st = i.ticker ? stats(i) : null, v = latest(i);
-    return '<div class="id-li"><button class="id-row" data-act="idopen" data-id="' + esc(i.id) + '"><span class="id-n"><b>' + esc(i.name) + (i.ticker ? ' · ' + esc(i.ticker) : '') + '</b>' +
-      '<small>' + (mentions(i).length > 1 ? mentions(i).length + ' mentions · first ' + dm(i.date) : dm(i.date) + (i.source ? ' · ' + esc(i.source) : '')) + '</small>' + (v ? verdictPill(v.verdict) + (v.pct > 0 ? ' <small class="num">' + v.pct + '% of investing</small>' : '') : '<span class="otag id-v">no view yet</span>') + '</span>' + spark(st) +
-      '<span class="id-c num">' + (st ? '<span class="' + (st.chg >= 0 ? 'pos' : 'neg') + '">' + pct(st.chg) + '</span>' + (st.bchg !== null ? '<small>world ' + pct(st.bchg) + '</small>' : '') : '<small>' + (i.ticker ? 'price…' : 'no ticker') + '</small>') + '</span></button>' +
-      '<button class="iconbtn id-x" data-act="iddel" data-id="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '" title="Delete">×</button></div>';
-  }).join('') : '<p class="soon">No ideas yet. Tell me about one in the chat, or add it here.</p>';
+  h += list.length ? listHTML(list) : '<p class="soon">No ideas yet. Tell me about one in the chat, or add it here.</p>';
   h += '<div class="bh-btns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="idadd">+ Add an idea</button>' +
     ((UI.api || 1) >= 6 ? '<button class="btn" data-act="idsync">Check for Claude’s updates</button>' : '') + '</div>' + (UI.idAdd ? addHTML() : '') + '</section>';
   h += '<section class="card"><h3>Your split: core and ideas<span class="r">checked every Friday</span></h3>' + allocHTML(list) + '</section>';
@@ -343,6 +396,69 @@ function ideasHTML() {
   h += brokersHTML(investable(), stockSlice(list));
   if (UI.ideasErr) h += '<p class="neg">Prices: ' + esc(UI.ideasErr) + '</p>';
   return h;
+}
+// one row of the list
+function rowHTML(i, S) {
+  var st = i.ticker ? stats(i) : null, v = latest(i), B = backers(i), M = mentions(i);
+  return '<div class="id-li' + (S && S.hit ? ' hit' : '') + '"><button class="id-row" data-act="idopen" data-id="' + esc(i.id) + '"><span class="id-n"><b>' + esc(i.name) + (i.ticker ? ' · ' + esc(i.ticker) : '') + (B.split ? ' <span class="id-split">investors split</span>' : '') + (S && S.hit ? ' <span class="id-hitl">● trigger hit</span>' : '') + '</b>' +
+    '<small>' + (M.length > 1 ? M.length + ' mentions · first ' + dm(i.date) : dm(i.date) + (i.source && !B.list.length ? ' · ' + esc(i.source) : '')) + (v && v.pct > 0 ? ' · <b class="num">' + v.pct + '%</b> of investing' : '') + '</small>' +
+    chipsHTML(B) + (v && v.verdict === 'watch' || !v ? trigHTML(i, S) : '') + '</span>' + spark(st) +
+    '<span class="id-c num">' + (st ? '<span class="' + (st.chg >= 0 ? 'pos' : 'neg') + '">' + pct(st.chg) + '</span>' + (st.bchg !== null ? '<small>world ' + pct(st.bchg) + '</small>' : '') : '<small>' + (i.ticker ? 'price…' : 'no ticker') + '</small>') + '</span></button>' +
+    '<button class="iconbtn id-x" data-act="iddel" data-id="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '" title="Delete">×</button></div>';
+}
+var WATCH_SHOWN = 6;
+function listHTML(all) {
+  // investor filter
+  var who = UI.idWho || '', counts = { '':all.length, mine:0 };
+  INVESTORS.forEach(function (x) { counts[x.k] = 0; });
+  all.forEach(function (i) { var B = backers(i); if (B.mine) counts.mine++; B.list.forEach(function (b) { counts[b.inv.k]++; }); });
+  var opts = [['', 'All']].concat(INVESTORS.filter(function (x) { return counts[x.k]; }).map(function (x) { return [x.k, x.n]; })).concat(counts.mine ? [['mine', 'Yours']] : []);
+  if (who && !counts[who]) who = '';
+  var h = '<div class="id-who" role="radiogroup" aria-label="Filter by investor">' + opts.map(function (o) {
+    return '<button role="radio" aria-checked="' + (who === o[0]) + '" class="chip' + (who === o[0] ? ' on' : '') + '" data-act="idwho" data-v="' + o[0] + '">' + o[1] + ' <small>' + counts[o[0]] + '</small></button>'; }).join('') + '</div>';
+  var list = all.filter(function (i) { if (!who) return true; var B = backers(i); return who === 'mine' ? B.mine : B.list.some(function (b) { return b.inv.k === who; }); });
+  var plan = [], watch = [], pass = [];
+  list.forEach(function (i) { var v = latest(i); if (v && v.pct > 0) plan.push(i); else if (v && v.verdict === 'pass') pass.push(i); else watch.push(i); });
+  plan.sort(function (a, b) { return latest(b).pct - latest(a).pct; });
+  var W = watch.map(function (i) { return { i:i, S:trigState(i) }; });
+  W.sort(function (a, b) { var x = a.S ? (a.S.hit ? 2 : a.S.T.k === 'note' ? 0.01 : a.S.close) : -1, y = b.S ? (b.S.hit ? 2 : b.S.T.k === 'note' ? 0.01 : b.S.close) : -1; return y - x; });
+  var ideasP = plan.reduce(function (a, i) { return a + latest(i).pct; }, 0);
+  h += '<div class="id-grp"><div class="id-gh"><b>In the plan <small>' + plan.length + '</small></b><span>' + (who ? '' : 'core at least ' + coreMin() + '% · ideas ' + ideasP + '%') + '</span></div>' +
+    (who ? '' : '<div class="id-li core"><span class="id-n"><b>' + esc(CORE.name) + ' · ' + esc(CORE.sym.replace('.L', '')) + '</b><small>the core · see the split below</small></span><span class="id-c num"><b>≥ ' + coreMin() + '%</b></span></div>') +
+    (plan.length ? plan.map(function (i) { return rowHTML(i, null); }).join('') : '<p class="soon">None' + (who ? ' from this investor' : '') + ' yet.</p>') + '</div>';
+  var hits = W.filter(function (x) { return x.S && x.S.hit; }).length, open = UI.idWatchAll || W.length <= WATCH_SHOWN + 1;
+  h += '<div class="id-grp"><div class="id-gh"><b>Watch <small>' + W.length + '</small></b><span>' + (hits ? '<b class="neg">' + hits + ' trigger' + (hits > 1 ? 's' : '') + ' hit</b> · ' : '') + 'closest to its trigger first</span></div>' +
+    (open ? W : W.slice(0, WATCH_SHOWN)).map(function (x) { return rowHTML(x.i, x.S); }).join('') +
+    (W.length > WATCH_SHOWN + 1 ? '<button class="id-fold" data-act="idfold" data-v="watch">' + (open ? 'Show fewer' : '+ ' + (W.length - WATCH_SHOWN) + ' more on watch') + '</button>' : '') + '</div>';
+  if (pass.length) h += '<div class="id-grp"><button class="id-fold pass" data-act="idfold" data-v="pass" aria-expanded="' + !!UI.idPassOpen + '"><span><b>Pass</b> · ' + pass.length + (UI.idPassOpen ? '' : ' (' + esc(pass.map(function (i) { return i.name.replace(/ ×.*$/, ''); }).join(', ')) + ')') + '</span><b>' + (UI.idPassOpen ? 'hide' : 'show') + '</b></button>' +
+    (UI.idPassOpen ? pass.map(function (i) { return rowHTML(i, null); }).join('') : '') + '</div>';
+  return h;
+}
+// the trigger card on an idea's page: what would move it, how close, move it up, or set your own
+function trigCardHTML(i) {
+  var S = trigState(i), L = latest(i), ed = UI.idTrigEdit === i.id, T = i.trigger || { k:'below', v:'', to:{ r:'small', p:3 }, why:'' };
+  if (L && L.pct > 0 && !S && !ed) return '';
+  var h = '<section class="card id-tcard"><h3>Trigger<span class="r">' + (S ? 'set by ' + esc(S.T.by === 'you' ? 'you' : 'Claude') + ' · ' + dm(S.T.d) : 'what would move it') + '</span></h3>';
+  if (S && !ed) {
+    h += '<div class="id-trow">' + trigHTML(i, S) + '</div>';
+    if (S.hit && S.T.to) h += '<p class="id-note">The trigger is hit. Moving it up makes it <b>' + esc(toLabel(S.T.to)) + '</b> in your split from today. Nothing is bought until you do it at your broker.</p>';
+    h += '<div class="bh-btns" style="display:flex;gap:8px;flex-wrap:wrap">' + (S.hit && S.T.to ? '<button class="btn primary" data-act="idtrigup" data-id="' + esc(i.id) + '">Move up to ' + esc(toLabel(S.T.to)) + '</button>' : '') +
+      '<button class="btn" data-act="idtrigedit" data-id="' + esc(i.id) + '">Change</button><button class="btn" data-act="idtrigdel" data-id="' + esc(i.id) + '">Remove</button></div>';
+  } else if (!ed) {
+    h += '<p class="soon">No trigger yet. Set a price or a date that would make you look again; the Friday check also adds one from my view.</p><div class="bh-btns"><button class="btn" data-act="idtrigedit" data-id="' + esc(i.id) + '">Add a trigger</button></div>';
+  } else {
+    var kinds = [['below', 'price below'], ['above', 'price above'], ['date', 'on a date'], ['note', 'in words']], k = UI.idTrigK || T.k || 'below';
+    h += '<div class="id-ted"><div class="f"><span>When</span><span class="seg2" role="radiogroup" aria-label="Trigger kind">' + kinds.map(function (o) {
+        return '<button role="radio" aria-checked="' + (k === o[0]) + '" class="' + (k === o[0] ? 'on' : '') + '" data-act="idtrigk" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span></div>' +
+      '<label class="bh-inp"><span>' + (k === 'date' ? 'Date' : k === 'note' ? 'Condition' : 'Price' + (i.ticker && px(i.ticker) && px(i.ticker).currency ? ' (' + esc(px(i.ticker).currency) + ')' : '')) + '</span><input id="trV" ' + (k === 'date' ? 'type="date"' : k === 'note' ? 'autocomplete="off"' : 'inputmode="decimal" autocomplete="off"') + ' value="' + esc(String(T.k === k ? T.v : '')) + '"></label>' +
+      '<label class="bh-inp"><span>Then</span><select id="trR"><option value="small"' + (T.to && T.to.r === 'small' ? ' selected' : '') + '>small position</option><option value="watch"' + (T.to && T.to.r === 'watch' ? ' selected' : '') + '>look again (stays on watch)</option></select></label>' +
+      '<label class="bh-inp"><span>Share %</span><input id="trP" inputmode="decimal" value="' + esc(String(T.to && T.to.p !== undefined ? T.to.p : 3)) + '"></label>' +
+      '<label class="bh-inp"><span>Why</span><input id="trW" autocomplete="off" value="' + esc(T.why || '') + '" placeholder="e.g. about 1.4× book value"></label>' +
+      (UI.idErr ? '<p class="neg">' + esc(UI.idErr) + '</p>' : '') +
+      '<div class="bh-btns" style="display:flex;gap:8px"><button class="btn primary" data-act="idtrigsave" data-id="' + esc(i.id) + '">Save trigger</button><button class="btn" data-act="idtrigedit" data-id="">Cancel</button></div>' +
+      '<p class="soon">A trigger you set stays until you change it; the Friday check won’t overwrite it. Triggers never buy anything.</p></div>';
+  }
+  return h + '</section>';
 }
 function addHTML() {
   return '<div class="id-add"><b>Paste the code from Claude</b><textarea id="idCode" rows="3" placeholder="FFIDEA:…" aria-label="Code from Claude"></textarea>' +
@@ -365,6 +481,7 @@ function ideaHTML(i) {
       '<div><b class="num">' + (st.bchg !== null ? (st.chg - st.bchg >= 0 ? '+' : '−') + Math.abs(st.chg - st.bchg).toFixed(1) + ' pts' : '—') + '</b><span>vs world ETF</span></div></div>' + bigChart(st, i) + compareHTML(st);
   } else h += '<p class="soon">' + (i.ticker ? ((UI.api || 1) < 5 ? 'Prices need the latest Code.gs (API 5).' : (pxCache()[i.ticker] && pxCache()[i.ticker].error ? 'No prices for ' + esc(i.ticker) + ': ' + esc(pxCache()[i.ticker].error) + '. Check the ticker as Yahoo Finance writes it (e.g. NOVN.SW, VWRL.SW, AAPL).' : 'Loading prices…')) : 'No ticker: nothing to chart. Add one to follow the price.') + '</p>';
   h += '</section>';
+  h += trigCardHTML(i);
   var L = latest(i), inv = investable(), checks = i.checks || [];
   h += '<section class="card"><h3>Recommendation<span class="r">' + (L ? 'as of ' + dm(L.date) : '') + '</span></h3>' +
     (L ? '<div class="id-rec">' + verdictPill(L.verdict) + '<span><b class="num">' + (L.pct > 0 ? L.pct + '%' : '0%') + '</b> of what you invest' + (L.pct > 0 && inv ? ' → <b class="num">' + fmtCHF.format(Math.round(inv * L.pct / 100)) + '</b> this period' : '') + '</span></div>' : '<p class="soon">No recommendation yet.</p>') +
@@ -377,10 +494,14 @@ function ideaHTML(i) {
   var views = i.views || [], M = mentions(i);
   if (M.length > 1) {
     var full = i.ticker ? px(i.ticker) : null, wb = px(bench());
+    var ownerOf = function (v, M) {   // a view belongs to the mention with its source; older views without one go to the latest mention on or before their date
+      if (v.source) for (var q = 0; q < M.length; q++) if ((M[q].source || '') === v.source) return q;
+      var o = 0; M.forEach(function (m, q) { if (m.date <= v.date) o = q; }); return o;
+    };
     h += '<section class="card id-views"><h3>Mentions<span class="r">each on its own · latest first</span></h3>' + M.slice().reverse().map(function (mm, rk) {
-      var k = M.length - 1 - rk, next = M[k + 1] ? M[k + 1].date : '9999', mine = views.filter(function (v) { return (k === 0 || v.date >= mm.date) && v.date < next; });
+      var k = M.length - 1 - rk, mine = views.filter(function (v) { return ownerOf(v, M) === k; });
       var sx = sinceEntry(full, mm.date), bx = sinceEntry(wb, mm.date), ch = sx ? (sx.closes[sx.closes.length - 1] / sx.closes[0] - 1) * 100 : null, bc = bx ? (bx.closes[bx.closes.length - 1] / bx.closes[0] - 1) * 100 : null;
-      return '<article class="id-mention"><div class="id-mh"><span class="id-mn">' + (k + 1) + '</span><b>' + pd(mm.date).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) + '</b>' + (mm.source ? '<span class="soon">' + esc(mm.source) + '</span>' : '') +
+      return '<article class="id-mention"><div class="id-mh"><span class="id-mn">' + (k + 1) + '</span><b>' + pd(mm.date).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) + '</b>' + (mm.source ? '<span class="soon">' + esc(mm.source) + (mm.act ? ' · <b class="' + (UPS[mm.act] ? 'pos' : DOWNS[mm.act] ? 'neg' : '') + '">' + esc(mm.act) + (mm.note ? ' ' + esc(mm.note) : '') + '</b>' : '') + '</span>' : '') +
         (sx ? '<span class="num r">' + fmtP(sx.closes[0]) + ' then · <span class="' + (ch >= 0 ? 'pos' : 'neg') + '">' + pct(ch) + '</span> since' + (bc !== null ? ' · world ' + pct(bc) : '') + '</span>' : '') + '</div>' +
         (mine.length ? mine.map(function (v, j) { return '<div class="id-view' + (j ? ' old' : '') + '"><div class="id-vh"><span class="lbl">' + pd(v.date).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) + '</span>' + verdictPill(v.verdict) + '</div>' + viewText(v.text) + '</div>'; }).join('') : '<p class="soon">No view written for this mention.</p>') + '</article>';
     }).join('');
@@ -400,4 +521,23 @@ function ideaHTML(i) {
 }
 function ideasLine() { var n = ideas().length; return n ? n + ' idea' + (n === 1 ? '' : 's') + ' tracked' : 'investing ideas you hear about'; }
 
-export { syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT };
+// move a watch idea up when its trigger is hit: logged as a check from you, the trigger is then cleared
+function trigUp(id) {
+  var i = ideas().filter(function (x) { return x.id === id; })[0]; if (!i || !i.trigger || !i.trigger.to) return Promise.resolve();
+  var T = i.trigger, S = trigState(i);
+  i.checks = [{ date:ymd(today()), verdict:T.to.r, pct:+T.to.p || 0, note:'Moved up by you: trigger hit (' + (S ? S.txt : '') + ')' + (T.why ? ' · ' + T.why : ''), price:S && S.last ? Math.round(S.last * 100) / 100 : null }].concat(i.checks || []);
+  delete i.trigger; return saveIdea(i);
+}
+function trigSave(id) {
+  var i = ideas().filter(function (x) { return x.id === id; })[0]; if (!i) return Promise.resolve(false);
+  var k = UI.idTrigK || (i.trigger && i.trigger.k) || 'below', raw = (($('trV') || {}).value || '').trim(), v = raw;
+  if (k === 'below' || k === 'above') { v = parseFloat(raw.replace(/[’',\s]/g, '')); if (!(v > 0)) { UI.idErr = 'Enter a price, e.g. 515'; return Promise.resolve(false); } }
+  if (k === 'date' && !/^\d{4}-\d\d-\d\d$/.test(raw)) { UI.idErr = 'Pick a date'; return Promise.resolve(false); }
+  if (k === 'note' && !raw) { UI.idErr = 'Describe the condition'; return Promise.resolve(false); }
+  var r = ($('trR') || {}).value || 'small', p = parseFloat(($('trP') || {}).value) || 0;
+  setTrigger(i, { k:k, v:v, to:{ r:r, p:r === 'small' ? Math.min(5, Math.max(0, p)) : 0 }, why:(($('trW') || {}).value || '').trim() }, 'you');
+  UI.idErr = ''; return saveIdea(i).then(function () { return true; });
+}
+function trigDel(id) { var i = ideas().filter(function (x) { return x.id === id; })[0]; if (!i) return Promise.resolve(); delete i.trigger; return saveIdea(i); }
+
+export { syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT, trigUp, trigSave, trigDel, trigState, backers, applyInbox };

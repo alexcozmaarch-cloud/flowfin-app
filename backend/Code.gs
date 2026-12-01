@@ -16,7 +16,7 @@
 var SHEET_ID = PropertiesService.getScriptProperties().getProperty('SHEET_ID') || 'PASTE_SHEET_ID_HERE';
 
 var TABLES = {
-  Transaction:      ['id','date','description','category','subcategory','amount','type','account','anomaly_status','created_date','updated_date','tags','orig_amount','orig_currency','fx_rate','fx_fee'],
+  Transaction:      ['id','date','description','category','subcategory','amount','type','account','anomaly_status','created_date','updated_date','tags','orig_amount','orig_currency','fx_rate','fx_fee','note'],
   Rule:             ['id','match','category','subcategory','type','account','tags','priority','created_date','updated_date'],
   Budget:           ['id','category','monthly_limit','period','is_default','rollover_enabled','created_date','updated_date'],
   CategorySettings: ['id','category','role','created_date','updated_date'],

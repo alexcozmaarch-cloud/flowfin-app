@@ -174,7 +174,7 @@ function searchTokens(q) {
 }
 function searchWithout(q, i) { return searchTokens(q).filter(function (x, j) { return j !== i; }).map(function (x) { return x.k === 'period' ? x.label : x.k === 'amt' ? x.op + x.v : x.k === 'range' ? x.a + '-' + x.b : x.k === 'month' ? MONTHS[x.v - 1] : x.label; }).join(' '); }
 function searchMatch(tx, toks) {
-  var a = +tx.amount || 0, d = String(tx.date).slice(0, 10), hay = (tx.description + ' ' + tx.subcategory + ' ' + tx.category + ' ' + (tx.tags || '')).toLowerCase();
+  var a = +tx.amount || 0, d = String(tx.date).slice(0, 10), hay = (tx.description + ' ' + tx.subcategory + ' ' + tx.category + ' ' + (tx.tags || '') + ' ' + (tx.note || '')).toLowerCase();
   return toks.every(function (t) {
     if (t.k === 'word') return hay.indexOf(t.v) > -1;
     if (t.k === 'amt') return t.op === '>' ? a > t.v : t.op === '>=' ? a >= t.v : t.op === '<' ? a < t.v : a <= t.v;
@@ -288,7 +288,7 @@ function transactionsHTML() {
     var fx = tx.orig_currency && tx.orig_currency !== 'CHF' ? ' · ' + fmtCHF.format(+tx.orig_amount || 0) + ' ' + esc(tx.orig_currency) + (+tx.fx_fee ? ' + ' + tx.fx_fee + '% fee' : '') : '';
     h += '<div class="tx" data-tx="' + esc(tx.id) + '" tabindex="0" role="button"><span class="ti' + (cls ? ' ' + cls : '') + '">' + txIco(tx) + '</span>' +
       '<span class="d"><b>' + esc(tx.description) + tags + '</b><small>' + esc(tx.subcategory || tx.category) + ' · ' + (tx.account === 'credit_card' ? 'Credit card' : 'Debit card') + fx +
-      tagsOf(tx).map(function (g) { return ' <span class="hash">#' + esc(g) + '</span>'; }).join('') + owedPill(tx) + '</small></span>' +
+      tagsOf(tx).map(function (g) { return ' <span class="hash">#' + esc(g) + '</span>'; }).join('') + owedPill(tx) + '</small>' + (String(tx.note || '').trim() ? '<span class="pn">' + esc(String(tx.note).trim()) + '</span>' : '') + '</span>' +
       '<span class="a ' + cls + '">' + sign + ' ' + fmtCHF.format(a) + '</span></div>';
   });
   if (lastDate) h += '</div>';
@@ -344,6 +344,8 @@ function drawModalNow() {
     '<div class="field full sugwrap"><label for="mdesc">Description</label><input id="mdesc" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="msugg" value="' + esc(FORM.description) + '">' +
     '<div class="sugg" id="msugg" role="listbox" hidden></div></div>' +
     (FORM._note ? '<div class="field full rulenote">' + FORM._note + '</div>' : '') +
+    (quick ? '' : '<div class="field full"><label for="mnote">Note</label><textarea id="mnote" rows="2" maxlength="300" placeholder="Only for you, shows under the name: which card, condition, who it was for">' + esc(FORM.note || '') + '</textarea>' +
+      (noteColumn() ? '' : '<small class="neg">To keep notes, add a column called <b>note</b> to the Transaction tab of your Sheet (first empty cell in row 1).</small>') + '</div>') +
     (foreign
       ? '<div class="field"><label for="morig">Amount paid in ' + esc(FORM.orig_currency) + '</label><div class="amtrow"><input id="morig" type="number" inputmode="decimal" step="0.01" min="0" value="' + esc(FORM.orig_amount) + '">' + '<select id="mcur" aria-label="Currency">' + CURRENCIES.map(function (c) { return opt(c, c, FORM.orig_currency); }).join('') + '</select>' + '</div></div>' +
         '<div class="field full fxbox"><label class="switch" style="min-height:0"><input type="checkbox" id="mfee"' + (FORM._fee ? ' checked' : '') + '><span>Add card fee +' + cardFeePct() + '%</span></label>' +
@@ -416,7 +418,7 @@ function readForm() {
   if ((x = v('mdesc')) !== null) FORM.description = x; if ((x = v('mamt')) !== null) FORM.amount = x; if ((x = v('mdate')) !== null) FORM.date = x;
   if ((x = v('mcat')) !== null) FORM.category = x; if ((x = v('msub')) !== null && x !== '__new') FORM.subcategory = x;
   if ((x = v('macct')) !== null) FORM.account = x; if ((x = v('manom')) !== null) FORM.anomaly_status = x;
-  if ((x = v('mtags')) !== null) FORM.tags = x; if ((x = v('mcur')) !== null) FORM.orig_currency = x;
+  if ((x = v('mtags')) !== null) FORM.tags = x; if ((x = v('mnote')) !== null) FORM.note = x; if ((x = v('mcur')) !== null) FORM.orig_currency = x;
   readOwe(FORM);
   (FORM._split || []).forEach(function (p, i) { var c = v('sp_c' + i), s = v('sp_s' + i), a = v('sp_a' + i);
     if (c !== null) { if (c !== p.category) { p.category = c; p.subcategory = (subsOf(c)[0] || ''); } else if (s !== null) p.subcategory = s; } if (a !== null) p.amount = a; });
@@ -452,7 +454,7 @@ function saveForm() {
   var foreign = FORM.orig_currency && FORM.orig_currency !== 'CHF';
   var row = { id:FORM.id, date:FORM.date, description:FORM.description.trim(), category:FORM.category, subcategory:FORM.subcategory,
     amount:Math.round(amt * 100) / 100, type:FORM.type, account:FORM.account, anomaly_status:FORM.anomaly_status, created_date:FORM.created_date,
-    tags:tagsOf({ tags:FORM.tags }).join(', '),
+    tags:tagsOf({ tags:FORM.tags }).join(', '), note:String(FORM.note || '').trim(),
     orig_amount:foreign ? Math.round(parseFloat(String(FORM.orig_amount).replace(',', '.')) * 100) / 100 || '' : '',
     orig_currency:foreign ? FORM.orig_currency : '', fx_rate:foreign && FORM._rate ? FORM._rate : '', fx_fee:foreign && FORM._fee ? cardFeePct() : '' };
   var isNew = !FORM.id;
@@ -465,7 +467,7 @@ function saveForm() {
     if (rest < 0) { FORM._err = 'The parts add up to more than the total (' + fmtCHF.format(row.amount) + ').'; return drawModal(); }
     var total = row.amount, share = function (a) { return total ? a / total : 0; };
     var tags = tagsOf({ tags:row.tags }); if (tags.indexOf('split') < 0) tags.push('split');
-    var base = { date:row.date, description:row.description, type:row.type, account:row.account, tags:tags.filter(function (g) { return g !== 'owed'; }).join(', '), anomaly_status:'', orig_currency:row.orig_currency, fx_rate:row.fx_rate, fx_fee:row.fx_fee };
+    var base = { date:row.date, description:row.description, note:row.note, type:row.type, account:row.account, tags:tags.filter(function (g) { return g !== 'owed'; }).join(', '), anomaly_status:'', orig_currency:row.orig_currency, fx_rate:row.fx_rate, fx_fee:row.fx_fee };
     var origOf = function (a) { return foreign && row.orig_amount ? Math.round(row.orig_amount * share(a) * 100) / 100 : ''; };
     var main = Object.assign({}, row, { amount:rest, tags:tags.join(', '), orig_amount:origOf(rest) });
     closeModal();
@@ -476,6 +478,8 @@ function saveForm() {
   closeModal();
   saveRow('Transaction', row).then(function (s) { return afterSave(s, owe.rec).then(function () { toast(owe.rec ? 'Added · ' + owe.rec.who + ' owes you ' + fmtCHF.format(owe.rec.amount) : isNew ? 'Transaction added' : 'Changes saved'); }); });
 }
+// the Sheet has a note column once any row came back with the field (the backend returns every column it has)
+function noteColumn() { var t = DATA.Transaction || []; return !t.length || t.some(function (x) { return Object.prototype.hasOwnProperty.call(x, 'note'); }); }
 // A matching rule fills the form; otherwise the last transaction with the same description does
 // Subcategories per category: the built-in list plus any used in your transactions or rules, so nothing gets dropped
 function customSubs() { try { return JSON.parse(setting('custom_subs', '') || '{}') || {}; } catch (e) { return {}; } }

@@ -221,6 +221,8 @@ h3 .ic{width:20px;height:20px;margin-right:4px;vertical-align:-4px}
 .tx .d{min-width:0}
 .tx .d b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tx .d small{color:var(--muted);font-size:12px}
+.tx .d .pn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:var(--ink);margin-top:2px}
+.tx .d .pn::before{content:"✎ ";color:var(--muted);font-size:11px}
 .tx .a{font-family:var(--f-mono);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tx .a.in{color:var(--good)}
 .empty{color:var(--muted);padding:28px 0}
@@ -1001,3 +1003,5 @@ details.fold>summary:hover h3{color:var(--muted)}
 .ex-flag.est{border-color:var(--s3);color:var(--muted)}
 .id-own{border:1.5px dashed var(--ink);padding:12px;display:grid;gap:5px;font-size:13.5px;margin-top:12px}
 .id-own .ow-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline}.id-own .ow-l .num{font-size:14px}
+.field textarea{background:var(--paper);border:1px solid var(--ink);border-radius:0;padding:8px 10px;min-width:0;width:100%;font:inherit;color:var(--ink);resize:vertical}
+.field label small{color:var(--muted);font-weight:400}

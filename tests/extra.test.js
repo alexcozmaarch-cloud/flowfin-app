@@ -234,7 +234,7 @@ module.exports = async function () {
     h.near(after - before, 50, 'the full 50 counts as spent');
     h.assert(/Owed to you/.test(await pg.innerText('.owedline')) && /25/.test(await pg.innerText('.owedline')), 'Owed line on Home');
     await pg.click('.owedline'); await pg.waitForTimeout(300);
-    await pg.locator('.tx', { hasText: 'Marco' }).first().click(); await pg.waitForTimeout(300);
+    await pg.locator('tr[data-tx]', { hasText: 'Marco' }).first().click(); await pg.waitForTimeout(300);
     await pg.click('[data-act=owepaid]'); await pg.waitForTimeout(1200);
     var refund = Object.values(app.store.Transaction).filter(function (t) { return t.type === 'refund' && /Paid back by Marco/.test(t.description); })[0];
     h.assert(refund, 'refund saved'); h.eq(+refund.amount, 25); h.eq(refund.subcategory, tx.subcategory, 'same subcategory');
@@ -251,12 +251,12 @@ module.exports = async function () {
     await pg.fill('#mdesc', 'Concert tickets'); await pg.fill('#mamt', '80');
     await pg.check('#mowe'); await pg.waitForTimeout(150); await pg.click('[data-act=owemode][data-v=all]'); await pg.waitForTimeout(150);
     await pg.fill('#mowho', 'Sara'); await pg.click('[data-act=save]'); await pg.waitForTimeout(800);
-    await pg.click('.owedline'); await pg.waitForTimeout(300); await pg.locator('.tx', { hasText: 'Sara' }).first().click(); await pg.waitForTimeout(300);
+    await pg.click('.owedline'); await pg.waitForTimeout(300); await pg.locator('tr[data-tx]', { hasText: 'Sara' }).first().click(); await pg.waitForTimeout(300);
     await pg.click('[data-act=pbmode][data-v=part]'); await pg.waitForTimeout(150); await pg.fill('#mpbamt', '30');
     await pg.click('[data-act=owepaid]'); await pg.waitForTimeout(1000);
     await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(300);
     h.assert(/50\.00/.test(await pg.innerText('.owedline')), 'still owes 50: ' + await pg.innerText('.owedline'));
-    await pg.click('.owedline'); await pg.waitForTimeout(300); await pg.locator('.tx', { hasText: 'Sara' }).first().click(); await pg.waitForTimeout(300);
+    await pg.click('.owedline'); await pg.waitForTimeout(300); await pg.locator('tr[data-tx]', { hasText: 'Sara' }).first().click(); await pg.waitForTimeout(300);
     await pg.click('[data-act=owewriteoff]'); await pg.waitForTimeout(900);
     await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(300);
     h.eq(await pg.locator('.owedline').count(), 0, 'written off: nothing owed');
@@ -301,7 +301,7 @@ module.exports = async function () {
     h.assert(!app.store.FinancialGoal.g1 && !app.store.GoalContribution.gcx, 'goal or contribution not deleted');
     await pg.evaluate(function () { location.hash = 'settings'; }); await pg.waitForTimeout(300);
     h.assert(/Goal “Demo car”/.test(await pg.innerText('#view')), 'not listed in Recently deleted');
-    h.assert(/with 1 linked row/.test(await pg.innerText('#view')), 'linked row count missing');
+    h.assert(/\+ 1 linked row/.test(await pg.innerText('#view')), 'linked row count missing');
     await pg.click('[data-act=binrestore]'); await pg.waitForTimeout(800);
     h.assert(app.store.FinancialGoal.g1 && app.store.GoalContribution.gcx, 'not restored');
     h.noErrors(app); await app.ctx.close();
@@ -747,6 +747,83 @@ module.exports = async function () {
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);
     await pg.fill('#mdesc', 'TCG Cards - Ricardo'); await pg.press('#mdesc', 'Tab'); await pg.waitForTimeout(300);
     h.eq(await pg.inputValue('#mnote'), '', 'note not copied');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Weekly digest e-mail (Email.gs): last week vs usual, collectibles vs the shared cap, week ahead, owed, duplicates, idea triggers; off switch', async function () {
+    var FG = require('./fake-gas'), vm = require('vm'), fs = require('fs'), path = require('path');
+    var g = new FG.FakeGas(); g.setup();
+    var T = [], id = 0, tx = function (date, desc, amt, cat, extra) { T.push(Object.assign({ id:'t' + (++id), date:date, description:desc, amount:amt, type:'expense', category:cat, subcategory:'', account:'debit_card', tags:'' }, extra || {})); return 't' + id; };
+    // 8 usual weeks before: 100 personal each
+    for (var w = 1; w <= 8; w++) { var d = new Date(2026, 10, 30 - 7 * w + 2); tx(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), 'Lunch', 100, 'Personal Cash'); }
+    tx('2026-12-01', 'Lunch', 50, 'Personal Cash'); tx('2026-12-02', 'Cards', 120, 'Collectibles'); tx('2026-12-03', 'Rent share', 300, 'Family Infrastructure');
+    tx('2026-12-01', 'Ricardo', 40, 'Collectibles'); tx('2026-12-01', 'ricardo ', 40, 'Collectibles');
+    tx('2026-12-10', 'Car insurance', 1140, 'Family Infrastructure'); tx('2026-12-08', 'Ricardo scheduled', 11.5, 'Collectibles');
+    var owedTx = tx('2026-10-20', 'Dinner Bierhalle', 71.3, 'Personal Cash');
+    var S = [
+      { id:'s1', key:'digest_state', value:JSON.stringify({ d:'2026-12-06', review:3, cap:{ start:'2026-11-10', end:'2026-12-09', cap:774, pct:9, next:9 } }) },
+      { id:'s2', key:'owed_' + owedTx, value:JSON.stringify({ status:'open', amount:35.65, who:'Mihai', paid:[] }) },
+      { id:'s3', key:'idea_a', value:JSON.stringify({ name:'Adobe', ticker:'ADBE', trigger:{ k:'date', v:'2026-12-10', why:'Q4 results' } }) },
+      { id:'s4', key:'idea_b', value:JSON.stringify({ name:'Berkshire Hathaway (B)', ticker:'BRK-B', trigger:{ k:'below', v:515 } }) }];
+    g.seed({ Transaction:T, Settings:S, Subscription:[] });
+    var x = g.context(), sent = [];
+    x.ctx.MailApp = { sendEmail:function (o) { sent.push(o); } }; x.ctx.Session = { getEffectiveUser:function () { return { getEmail:function () { return 'me@example.com'; } }; } };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'backend', 'Email.gs'), 'utf8'), x.ctx, { filename:'Email.gs' });
+    x.ctx.prices_ = function () { return { 'BRK-B':{ closes:[520, 512] } }; };
+    var r = x.ctx.buildWeeklyDigest_(new Date(2026, 11, 7, 7, 45));
+    // last week: 50 personal + 120 + 80 (the two Ricardo) collectibles = 250 vs usual 100
+    h.eq(Math.round(r.spent), 250, 'spent last week'); h.eq(Math.round(r.usual), 109, 'usual week (8 lunches + the owed dinner)');
+    h.assert(r.cap && r.cap.cap === 774 && r.cap.used >= 200, 'cap from the app: ' + JSON.stringify(r.cap));
+    h.assert(r.ahead.some(function (a) { return a.n === 'Car insurance'; }), 'big payment ahead');
+    h.eq(r.owed.n, 1, 'owed'); h.eq(r.dups, 1, 'one duplicate pair'); h.eq(r.review, 3, 'to review from the app');
+    h.assert(r.hits.some(function (x) { return /Berkshire/.test(x.n); }), 'price trigger hit');
+    h.assert(/week 49/.test(r.subject) && /250/.test(r.subject) && /trigger/.test(r.subject), 'subject: ' + r.subject);
+    h.assert(/Car insurance/.test(r.html) && /Adobe/.test(r.html) && /Mihai/.test(r.html) && /possible duplicate/.test(r.html) && /3 transactions to review/.test(r.html), 'html sections');
+    x.ctx.sendWeeklyDigest(); h.eq(sent.length, 1, 'sent');
+    // switched off in the app → nothing sent
+    g.seed({ Settings:S.concat([{ id:'s5', key:'weekly_email', value:'off' }]) });
+    var y = g.context(), sent2 = []; y.ctx.MailApp = { sendEmail:function (o) { sent2.push(o); } }; y.ctx.Session = x.ctx.Session;
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'backend', 'Email.gs'), 'utf8'), y.ctx, { filename:'Email.gs' }); y.ctx.prices_ = x.ctx.prices_;
+    y.ctx.sendWeeklyDigest(); h.eq(sent2.length, 0, 'off switch respected');
+  });
+  await h.test('Duplicate guard: warns before saving the same purchase twice; review card keeps or deletes pairs', async function () {
+    var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
+    var add = async function () { await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg); await pg.fill('#mdesc', 'Ricardo test'); await pg.fill('#mamt', '40'); await pg.click('[data-act=save]'); await pg.waitForTimeout(700); };
+    await add(); await h.settled(app);
+    await add();
+    h.assert(await pg.locator('.dupwarn').count() === 1, 'warning shown the second time');
+    await pg.click('[data-act=dupsave]'); await pg.waitForTimeout(700); await h.settled(app);
+    h.eq(Object.values(app.store.Transaction).filter(function (t) { return t.description === 'Ricardo test'; }).length, 2, 'saved anyway');
+    await pg.evaluate(function () { location.hash = 'transactions'; }); await pg.waitForTimeout(700);
+    var card = function () { return pg.locator('.dupcard').innerText().catch(function () { return ''; }); };
+    h.assert(/Ricardo test/.test(await card()), 'review card lists the pair');
+    h.assert(!/Parking/.test(await card()), 'routine purchases on consecutive days are not flagged');
+    await pg.click('.dupcard .duprow:has-text("Ricardo test") [data-act=dupkeep]'); await pg.waitForTimeout(700); await h.settled(app);
+    h.assert(!/Ricardo test/.test(await card()), 'kept both: pair gone');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Owed and Recently deleted as tables: grouped and sortable; restore and empty', async function () {
+    var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
+    // two owed by the same person
+    for (var k of [['Dinner A', '60'], ['Dinner B', '40']]) {
+      await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);
+      await pg.fill('#mdesc', k[0]); await pg.fill('#mamt', k[1]);
+      await pg.click('#mowe'); await pg.waitForTimeout(200);
+      await pg.fill('#mowho', 'Mihai'); await pg.click('[data-act=save]'); await pg.waitForTimeout(800); await h.settled(app);
+    }
+    await pg.evaluate(function () { location.hash = 'owed'; }); await pg.waitForTimeout(700);
+    var t = await pg.innerText('.owedtbl');
+    h.assert(/Mihai/.test(t) && /2 items/.test(t), 'subtotal row per person: ' + t);
+    await pg.click('[data-act=owedsort][data-v=left]'); await pg.waitForTimeout(200);
+    var first = await pg.locator('.owedtbl tbody tr').first().innerText(); h.assert(/Dinner A/.test(first), 'sorted by what is left: ' + first);
+    // delete one transaction, then see it in the table and restore it
+    await pg.evaluate(function () { location.hash = 'transactions'; }); await pg.waitForTimeout(500);
+    var victim = Object.values(app.store.Transaction).filter(function (t) { return t.description === 'Dinner B'; })[0];
+    await pg.evaluate(function (id) { document.querySelector('[data-tx="' + id + '"]').click(); }, victim.id); await pg.waitForTimeout(300);
+    await pg.click('[data-act=del]'); await pg.waitForTimeout(150); await pg.click('[data-act=delyes]'); await pg.waitForTimeout(900); await h.settled(app);
+    await pg.evaluate(function () { location.hash = 'settings'; }); await pg.waitForTimeout(700);
+    var b = await pg.innerText('.bintbl'); h.assert(/Dinner B/.test(b) && /Transaction/.test(b) && /40\.00/.test(b), 'bin table: ' + b);
+    await pg.click('[data-act=binempty]'); await pg.waitForTimeout(200); await pg.click('[data-act=binemptyyes]'); await pg.waitForTimeout(900); await h.settled(app);
+    h.assert(!(await pg.locator('.bintbl').count()), 'emptied');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Capitulation gauge: market signs from prices with volume, flow readings from Claude’s Friday file, a weekly score', async function () {

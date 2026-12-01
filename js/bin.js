@@ -1,7 +1,7 @@
 // FlowFin · Undo and Recently deleted. Before anything is deleted, a copy goes into the Settings tab
 // (key bin_…); Undo or Restore puts the rows back with their original ids. Copies older than 30 days are removed.
 import { deleteMany, deleteRow, fastSync, persistCache, post, saveRow } from './api.js';
-import { esc, toast } from './core.js';
+import { esc, fmtCHF, toast } from './core.js';
 import { draw } from './nav.js';
 import { saveSetting } from './settings.js';
 
@@ -73,15 +73,26 @@ function purgeBin() {
   var cut = Date.now() - BIN_DAYS * 864e5, old = binEntries().filter(function (e) { return Date.parse(e.at) < cut; });
   return deleteMany('Settings', old.map(function (e) { return e.sid; }));
 }
+// Recently deleted as a table (approved 1.12.2026): what, type, amount, when deleted, the day it goes for good
+var TYPE_N = { Transaction:'Transaction', Subscription:'Recurring', NetWorthEntry:'Wealth account', FinancialGoal:'Goal', GoalContribution:'Goal payment', Budget:'Budget', Rule:'Rule', Settings:'Setting', AssetSnapshot:'Snapshot', FundAllocation:'Allocation', CategorySettings:'Category' };
 function binHTML() {
-  var list = binEntries();
-  return '<div class="card"><h3>Recently deleted<span class="r">kept ' + BIN_DAYS + ' days</span></h3>' +
-    (list.length ? list.map(function (e) {
-      var d = new Date(e.at), extra = e.rows.length - 1;
-      return '<div class="rowline binrow"><span><b>' + esc(e.label) + '</b><small>' + d.toLocaleDateString('en-GB', { day:'2-digit', month:'2-digit' }) + ' ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) +
-        (extra > 0 ? ' · with ' + extra + ' linked row' + (extra > 1 ? 's' : '') : '') + '</small></span>' +
-        '<span class="binact"><button class="btn" data-act="binrestore" data-key="' + esc(e.key) + '">Restore</button><button class="btn danger" data-act="binforget" data-key="' + esc(e.key) + '">Delete now</button></span></div>';
-    }).join('') : '<p class="soon" style="margin:0">Nothing deleted in the last ' + BIN_DAYS + ' days. Anything you delete stays here for ' + BIN_DAYS + ' days.</p>') + '</div>';
+  var list = binEntries(), dd = function (d) { return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.'; };
+  var h = '<div class="card"><h3>Recently deleted<span class="r">kept ' + BIN_DAYS + ' days</span></h3>';
+  if (!list.length) return h + '<p class="soon" style="margin:0">Nothing deleted in the last ' + BIN_DAYS + ' days. Anything you delete stays here for ' + BIN_DAYS + ' days.</p></div>';
+  h += '<div class="tblwrap"><table class="tbl bintbl"><thead><tr><th>What</th><th>Type</th><th class="r">Amount</th><th>Deleted</th><th>Gone on</th><th><span class="sr">Actions</span></th></tr></thead><tbody>' +
+    list.map(function (e) {
+      var d = new Date(e.at), gone = new Date(d.getTime() + BIN_DAYS * 864e5), first = (e.rows[0] || {}), row = first.row || {}, extra = e.rows.length - 1;
+      var amt = row.amount !== undefined && row.amount !== '' ? fmtCHF.format(+row.amount || 0) : row.monthly_limit ? fmtCHF.format(+row.monthly_limit || 0) : '–';
+      var sub = first.t === 'Transaction' && row.date ? dd(new Date(String(row.date).slice(0, 10) + 'T12:00:00')) + ' · ' + (row.account === 'credit_card' ? 'Credit card' : 'Debit card') : '';
+      if (extra > 0) sub += (sub ? ' · ' : '') + '+ ' + extra + ' linked row' + (extra > 1 ? 's' : '');
+      return '<tr><td>' + esc(e.label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</td><td>' + esc(TYPE_N[first.t] || first.t || '') + '</td><td class="r num">' + amt + '</td>' +
+        '<td>' + dd(d) + ' ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) + '</td><td>' + dd(gone) + '</td>' +
+        '<td class="binact"><button class="btn" data-act="binrestore" data-key="' + esc(e.key) + '">Restore</button><button class="btn danger" data-act="binforget" data-key="' + esc(e.key) + '" aria-label="Delete ' + esc(e.label) + ' now">Delete now</button></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  h += UI.binAsk ? '<div class="bh-btns binask"><span>Delete all ' + list.length + ' for good?</span><button class="btn danger" data-act="binemptyyes">Yes, empty it</button><button class="btn" data-act="binemptyno">Keep them</button></div>'
+    : '<div class="bh-btns"><button class="btn danger" data-act="binempty">Empty now…</button></div>';
+  return h + '</div>';
 }
+function emptyBin() { return deleteMany('Settings', binEntries().map(function (e) { return e.sid; })).then(function () { draw(); toast('Recently deleted is empty'); }); }
 
-export { BIN_DAYS, binEntries, removeWithUndo, toastUndo, restore, forget, purgeBin, binHTML };
+export { BIN_DAYS, binEntries, removeWithUndo, toastUndo, restore, forget, purgeBin, binHTML, emptyBin };

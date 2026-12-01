@@ -2,6 +2,7 @@
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
 import { attachPending } from './owed.js';
 import { purgeBin } from './bin.js';
+import { writeDigestState } from './digest.js';
 import { applyCategories, deleteRow, persistCache, post, saveRow } from './api.js';
 import { budgetMapFor, truthy } from './budgets.js';
 import { periodAt, roles, toast, txs } from './core.js';
@@ -23,6 +24,7 @@ function runJobs() {
   JOBS_RAN = true;
   var chain = Promise.resolve();
   purgeBin(); attachPending();
+  chain = chain.then(function () { return writeDigestState(); }).catch(function () {});
   [jobGoal3a2027, jobBudgets2027, jobFamily2027, jobCategories, jobDeletePorsche, jobSubNotes, jobCollectiblesType, job3aPaid, jobJointAlways].forEach(function (job) {
     chain = chain.then(function () { return job(); }).catch(function (e) { toast('Setup step not saved yet (' + e.message + '); it will try again next time.'); });
   });

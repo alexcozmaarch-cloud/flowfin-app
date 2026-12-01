@@ -136,4 +136,11 @@ function periodModel(offset) {
     accrued:accrued, paid:paid, scheduledFree:sched, availableNow:availableNow, afterScheduled:availableNow - sched };
 }
 
-export { fmtCHF, fmt0, chf, chf0, esc, $, pd, ymd, today, addDays, daysBetween, lsGet, lsSet, apiUrl, apiKey, txs, toast, periodFor, periodAt, periodLabel, inPeriod, roles, isSalary, isInfra, isEntertainment, calcTotals, monthlyAverages, periodModel };
+// Your share of an account you hold with someone (e.g. a joint savings account): Settings row acct_share_<id> = percent.
+// You keep entering the full balance; everything that counts your wealth uses your share. Added 1.12.2026.
+function ownShare(e) {
+  if (!e || !e.id) return 1;
+  var r = (DATA.Settings || []).filter(function (x) { return x.key === 'acct_share_' + e.id; })[0], p = r ? parseFloat(r.value) : NaN;
+  return p > 0 && p < 100 ? p / 100 : 1;
+}
+export { ownShare, fmtCHF, fmt0, chf, chf0, esc, $, pd, ymd, today, addDays, daysBetween, lsGet, lsSet, apiUrl, apiKey, txs, toast, periodFor, periodAt, periodLabel, inPeriod, roles, isSalary, isInfra, isEntertainment, calcTotals, monthlyAverages, periodModel };

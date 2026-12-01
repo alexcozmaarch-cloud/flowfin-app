@@ -4,7 +4,7 @@
 //
 // exposure_v = { d, accounts:[{ k, n, match, fallback, src, note, mix }], funds:{ SYM:{ n, mix } }, names:{ TICKER:'Name' } }
 // mix = { classes:{ shares, bonds, property, commodities, cash }, regions:{…}, ccy:{…}, co:{ TICKER: % of the account } }
-import { chf0, esc } from './core.js';
+import { chf0, esc, ownShare } from './core.js';
 import { positions, posValue } from './holdings.js';
 import { setting } from './transactions.js';
 
@@ -14,7 +14,7 @@ var SHADES = ['var(--ink)', 'var(--s2)', 'var(--signal)', 'var(--s3)', 'var(--s4
 
 function data() { try { var v = setting('exposure_v', ''); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 function key(t) { return String(t || '').toUpperCase().split('.')[0].split('-')[0]; }   // ALC.SW → ALC, BRK-B → BRK
-function acctVal(e) { return (+e.current_value || 0) * ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1); }
+function acctVal(e) { return (+e.current_value || 0) * ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1) * ownShare(e); }
 
 function model() {
   var D = data(); if (!D) return null;

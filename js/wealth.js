@@ -4,10 +4,11 @@ import { removeWithUndo } from './bin.js';
 import { deleteRow, saveRow } from './api.js';
 import { truthy } from './budgets.js';
 import { chartColors } from './charts.js';
-import { $, calcTotals, daysBetween, esc, fmt0, pd, toast, today, txs, ymd } from './core.js';
+import { $, calcTotals, daysBetween, esc, fmt0, ownShare, pd, toast, today, txs, ymd } from './core.js';
 import { fold, periodDay, sumBy, sw0 } from './dashboard.js';
 import { acctCHF } from './goals.js';
-import { topbar } from './nav.js';
+import { draw, topbar } from './nav.js';
+import { saveSetting } from './settings.js';
 import { acctSpark, overHTML, wireOver } from './wealthover.js';
 import { exposureHTML } from './exposure.js';
 import { CURRENCIES, fxRate, ico, opt, saveMany, setting } from './transactions.js';
@@ -47,7 +48,7 @@ function wealthOn(date, by) {
     var list = by[e.id] || [], s = null;
     for (var i = 0; i < list.length; i++) if (String(list[i].date) <= date) s = list[i];
     if (!s) { r.per[e.id] = 0; return; }
-    var rate = +s.exchange_rate || +e.exchange_rate || 1, chfV = (+s.value || 0) * rate;
+    var rate = (+s.exchange_rate || +e.exchange_rate || 1) * ownShare(e), chfV = (+s.value || 0) * rate;
     r.per[e.id] = isLiab(e) ? -chfV : chfV;
     if (isLiab(e)) r.liab += chfV; else r.assets += chfV;
     if (isInv(e)) { r.invValue += chfV; r.invested += ((s.total_invested !== '' && s.total_invested != null) ? +s.total_invested : (+e.total_invested || 0)) * rate; }
@@ -59,7 +60,7 @@ function wealthOn(date, by) {
 function wealthNow() {
   var r = { net:0, assets:0, liab:0, invValue:0, invested:0, per:{}, byCur:{} };
   accounts().forEach(function (e) {
-    var rate = (e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1, chfV = (+e.current_value || 0) * rate;
+    var rate = ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1) * ownShare(e), chfV = (+e.current_value || 0) * rate;
     r.per[e.id] = isLiab(e) ? -chfV : chfV;
     if (isLiab(e)) r.liab += chfV; else { r.assets += chfV; var c = e.currency || 'CHF'; r.byCur[c] = (r.byCur[c] || 0) + chfV; }
     if (isInv(e)) { r.invValue += chfV; r.invested += (+e.total_invested || 0) * rate; }
@@ -88,10 +89,10 @@ function monthEnds() {
       (by[e.id] || []).forEach(function (s) { if (mkey(s.date) === k) { last[e.id] = s; m.updated[e.id] = true; } });
       var s = last[e.id], v, rate, inv;
       if (k === cur) {                           // the running month uses the account's current value
-        rate = (e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1; v = (+e.current_value || 0) * rate; inv = (+e.total_invested || 0) * rate;
+        rate = ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1) * ownShare(e); v = (+e.current_value || 0) * rate; inv = (+e.total_invested || 0) * rate;
         if (e.last_updated && mkey(e.last_updated) === k) m.updated[e.id] = true;
       } else if (s) {
-        rate = +s.exchange_rate || +e.exchange_rate || 1; v = (+s.value || 0) * rate;
+        rate = (+s.exchange_rate || +e.exchange_rate || 1) * ownShare(e); v = (+s.value || 0) * rate;
         inv = ((s.total_invested !== '' && s.total_invested != null) ? +s.total_invested : (+e.total_invested || 0)) * rate;
       } else { m.per[e.id] = 0; return; }
       m.per[e.id] = isLiab(e) ? -v : v;
@@ -164,9 +165,9 @@ function wealthHTML() {
       list.map(function (e) {
         var v = Math.abs(cur.per[e.id]), foreign = e.currency && e.currency !== 'CHF';
         var ch = prev ? Math.abs(cur.per[e.id]) - Math.abs(prev.per[e.id] || 0) : null, upd = cur.updated[e.id];
-        var inv = isInv(e) ? (+e.total_invested || 0) * (foreign ? (+e.exchange_rate || 1) : 1) : 0, gn = v - inv;
+        var sh = ownShare(e), inv = isInv(e) ? (+e.total_invested || 0) * (foreign ? (+e.exchange_rate || 1) : 1) * sh : 0, gn = v - inv;
         return '<div class="drill" data-act="weditacct" data-id="' + esc(e.id) + '" tabindex="0" role="button"><span><b>' + ico(ACCT_ICON[e.account_type] || 'tag', e.color || '') + ' ' + esc(e.name) + '</b><small>' + esc(acctType(e.account_type)[0]) + (e.institution ? ' · ' + esc(e.institution) : '') +
-          (foreign ? ' · ' + fmt0.format(Math.round(+e.current_value || 0)) + ' ' + esc(e.currency) : '') +
+          (sh < 1 ? ' · your ' + +(sh * 100).toFixed(2) + '% of ' + fmt0.format(Math.round(+e.current_value || 0)) + (foreign ? ' ' + esc(e.currency) : '') : foreign ? ' · ' + fmt0.format(Math.round(+e.current_value || 0)) + ' ' + esc(e.currency) : '') +
           ' · ' + (upd ? 'updated ' + periodDay(pd(e.last_updated)) : '<span class="stale">' + (e.last_updated ? 'last ' + periodDay(pd(e.last_updated)) : 'not updated') + '</span>') + '</small></span>' +
           '<span class="num wo-v">' + acctSpark(ms, e.id) + sw0(v) + '</span>' +
           (isInv(e) && inv ? '<span class="num soon">' + sw0(inv) + '</span><span class="num ' + (gn < 0 ? 'neg' : '') + '">' + sgn0(gn) + ' <small>' + (gn / inv * 100).toFixed(0) + '%</small></span>' : '<span></span><span></span>') +
@@ -292,7 +293,7 @@ function saveUpdate() {
 // Add or edit one account
 function openAcct(id) {
   var e = id ? accounts().filter(function (x) { return x.id === id; })[0] : null;
-  WFORM = { kind:'acct', e:e ? Object.assign({}, e) : { name:'', account_type:'savings_account', currency:'CHF', current_value:'', total_invested:'', institution:'', exchange_rate:1, is_liability:false }, err:'', confirm:false };
+  WFORM = { kind:'acct', share:e ? +(ownShare(e) * 100).toFixed(2) : 100, e:e ? Object.assign({}, e) : { name:'', account_type:'savings_account', currency:'CHF', current_value:'', total_invested:'', institution:'', exchange_rate:1, is_liability:false }, err:'', confirm:false };
   drawAcct();
 }
 function drawAcct() {
@@ -302,11 +303,12 @@ function drawAcct() {
     '<div class="field"><label for="wtype">Type</label><select id="wtype">' + Object.keys(ACCOUNT_TYPES).map(function (k) { return opt(k, ACCOUNT_TYPES[k][0], e.account_type); }).join('') + '</select></div>' +
     '<div class="field"><label for="wcur">Currency</label><select id="wcur">' + CURRENCIES.map(function (c) { return opt(c, c, e.currency || 'CHF'); }).join('') + '</select></div>' +
     '<div class="field"><label for="wval">Current value</label><input id="wval" type="number" step="0.01" value="' + esc(e.current_value) + '"></div>' +
+    '<div class="field"><label for="wshare">Your share %</label><input id="wshare" type="number" step="0.01" min="0.01" max="100" inputmode="decimal" value="' + esc(WFORM.share) + '"></div>' +
     '<div class="field"><label for="winv">Invested (cost), for investments</label><input id="winv" type="number" step="0.01" value="' + esc(e.total_invested) + '"></div>' +
     '<div class="field"><label for="winst">Bank or provider</label><input id="winst" value="' + esc(e.institution) + '"></div>' +
     '<div class="field"><label for="wrate">Rate to CHF (foreign currency)</label><input id="wrate" type="number" step="0.0001" value="' + esc(e.exchange_rate || 1) + '"></div>' +
     '</div>' + (WFORM.err ? '<div class="err">' + esc(WFORM.err) + '</div>' : '') +
-    '<p class="soon" style="font-size:12px;margin:0">Changing the value here doesn’t add a point to the history chart. Use “Update values” for that.</p>' +
+    '<p class="soon" style="font-size:12px;margin:0">For an account you share (e.g. joint savings), enter the full balance and your share: your wealth counts only your part. Changing the value here doesn’t add a point to the history chart. Use “Update values” for that.</p>' +
     '<div class="actions">' + (e.id ? (WFORM.confirm ? '<span class="left"><button class="btn danger" data-act="wdelyes">Yes, delete with its history</button> <button class="btn" data-act="wdelno">Keep</button></span>' : '<span class="left"><button class="btn danger" data-act="wdel">Delete</button> <button class="btn" data-act="warch" data-id="' + esc(e.id) + '">' + (isArchived(e) ? 'Restore' : 'Archive') + '</button></span>') : '') +
     '<button class="btn" data-act="wcancel">Cancel</button><button class="btn primary" data-act="wsaveacct">' + (e.id ? 'Save changes' : 'Add account') + '</button></div></div></div>';
   $('modalRoot').innerHTML = h;
@@ -314,17 +316,22 @@ function drawAcct() {
 function readAcct() {
   var e = WFORM.e;
   e.name = $('wname').value.trim(); e.account_type = $('wtype').value; e.currency = $('wcur').value; e.institution = $('winst').value.trim();
-  e.current_value = $('wval').value; e.total_invested = $('winv').value; e.exchange_rate = $('wrate').value;
+  e.current_value = $('wval').value; e.total_invested = $('winv').value; e.exchange_rate = $('wrate').value; WFORM.share = $('wshare').value;
 }
 function saveAcct() {
   readAcct();
   var e = WFORM.e, v = parseFloat(e.current_value);
   if (!e.name) { WFORM.err = 'Give the account a name.'; return drawAcct(); }
   if (!(v >= 0)) { WFORM.err = 'Enter the current value as 0 or more.'; return drawAcct(); }
+  var share = WFORM.share === '' ? 100 : parseFloat(WFORM.share);
+  if (!(share > 0 && share <= 100)) { WFORM.err = 'Your share is a percent between 0 and 100.'; return drawAcct(); }
   var row = Object.assign({}, e, { current_value:v, total_invested:e.total_invested === '' ? '' : parseFloat(e.total_invested) || 0,
     exchange_rate:e.currency === 'CHF' ? 1 : (parseFloat(e.exchange_rate) || 1), is_liability:acctType(e.account_type)[1] === 'liab', last_updated:e.last_updated || ymd(today()) });
-  var isNew = !e.id; closeWForm();
-  saveRow('NetWorthEntry', row).then(function () { toast(isNew ? 'Account added' : 'Account saved'); });
+  var isNew = !e.id, oldShare = e.id ? ownShare(e) * 100 : 100; closeWForm();
+  saveRow('NetWorthEntry', row).then(function (saved) {
+    var id = (saved && saved.id) || row.id;
+    if (id && Math.abs(share - oldShare) > 1e-9) return saveSetting('acct_share_' + id, share >= 100 ? '' : String(share));
+  }).then(function () { toast(isNew ? 'Account added' : 'Account saved'); draw(); });
 }
 function deleteAcct() {
   var id = WFORM.e.id, snaps = (DATA.AssetSnapshot || []).filter(function (s) { return s.entry_id === id; });

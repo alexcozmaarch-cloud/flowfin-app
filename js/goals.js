@@ -2,7 +2,7 @@
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
 import { removeWithUndo } from './bin.js';
 import { deleteRow, saveRow } from './api.js';
-import { $, calcTotals, esc, inPeriod, pd, periodAt, periodLabel, toast, today, txs, ymd } from './core.js';
+import { $, calcTotals, esc, inPeriod, ownShare, pd, periodAt, periodLabel, toast, today, txs, ymd } from './core.js';
 import { fold, kpi, monthYear, periodDay, savingsProjection, savingsProjectionBody, sumBy, sw, sw0 } from './dashboard.js';
 import { done } from './jobs.js';
 import { topbar } from './nav.js';
@@ -46,7 +46,7 @@ function goalFund(g) {
   var v = {}; try { v = JSON.parse(setting('goal_fund_' + g.id, '') || '{}') || {}; } catch (e) { v = {}; }
   return { mode:v.mode || 'pct', amount:+v.amount || 0, account:v.account || '', category:v.category || '', from:v.from || '' };
 }
-function acctCHF(e) { if (!e) return 0; return (+e.current_value || 0) * ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1); }
+function acctCHF(e) { if (!e) return 0; return (+e.current_value || 0) * ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1) * ownShare(e); }
 function acctTrend(id) {           // average change a month over the last up-to-6 months
   var ms = monthEnds().slice(-7); if (ms.length < 2) return { per:0, n:0 };
   return { per:((ms[ms.length - 1].per[id] || 0) - (ms[0].per[id] || 0)) / (ms.length - 1), n:ms.length - 1 };

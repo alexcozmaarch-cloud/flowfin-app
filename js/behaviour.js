@@ -2,7 +2,7 @@
 // wealth by risk, the safety net and 3a. Approved 20.11.2026 (mockup "FlowFin Behaviour Tab", version 3).
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
 import { saveSetting } from './settings.js';
-import { $, addDays, chf0, daysBetween, esc, inPeriod, isInfra, isSalary, monthlyAverages, pd, periodAt, periodFor, periodLabel, roles, today, txs, ymd } from './core.js';
+import { $, addDays, chf0, ownShare as acctShare, daysBetween, esc, inPeriod, isInfra, isSalary, monthlyAverages, pd, periodAt, periodFor, periodLabel, roles, today, txs, ymd } from './core.js';
 import { topbar } from './nav.js';
 import { saveMany, setting, tagsOf } from './transactions.js';
 import { normDesc, recurringItems } from './recurring.js';
@@ -106,7 +106,7 @@ function riskOn(date, ov) {
 function riskNow(ov) {
   var r = { safe:0, stable:0, idle:0, growth:0, spec:0, out:0, total:0, cost:0, list:[] };
   accounts().forEach(function (e) {
-    var lab = riskLabel(e, ov), rate = (e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1, v = (+e.current_value || 0) * rate;
+    var lab = riskLabel(e, ov), rate = ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1) * acctShare(e), v = (+e.current_value || 0) * rate;
     r.list.push({ e:e, lab:lab, v:v });
     if (isLiab(e)) return;
     r[lab] = (r[lab] || 0) + v; if (lab !== 'out') r.total += v;
@@ -690,7 +690,7 @@ function quickHTML(m) {
   var cash = accounts().filter(function (e) { return riskLabel(e, m.ov) === 'safe' && !isLiab(e); }), spec = accounts().filter(function (e) { return riskLabel(e, m.ov) === 'spec' && !isLiab(e) && !/forex|crypto/i.test(e.name || ''); });
   if (!cash.length && !spec.length) return '';
   var main = cash.slice().sort(function (a, b) { return (+b.current_value || 0) - (+a.current_value || 0); })[0];
-  var specTot = spec.reduce(function (a, e) { return a + (+e.current_value || 0) * ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1); }, 0);
+  var specTot = spec.reduce(function (a, e) { return a + (+e.current_value || 0) * ((e.currency && e.currency !== 'CHF') ? (+e.exchange_rate || 1) : 1) * acctShare(e); }, 0);
   var stale = m.lastUpdate === null || m.lastUpdate > 20;
   return '<details class="card bh-card bh-quick"' + (UI.bhQuick || stale ? ' open' : '') + ' data-act="bhquick"><summary><h3 style="display:inline">Update cash and cards</h3> <span class="soon">' +
     (m.lastUpdate === null ? 'never updated' : m.lastUpdate === 0 ? 'updated today' : 'last update ' + m.lastUpdate + ' days ago') + '</span></summary>' +

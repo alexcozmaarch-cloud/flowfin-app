@@ -314,6 +314,22 @@ module.exports = async function () {
     h.assert(!app.store.Settings.old, 'old copy kept'); h.assert(app.store.Settings.new, 'recent copy removed');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('wealth: a shared account (joint savings) counts only your share; the full balance stays what you enter', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'wealth' }), pg = app.page; await h.settled(app, 10000);
+    var netBefore = await pg.evaluate(function () { return window.__wealthNet ? window.__wealthNet() : null; });
+    await pg.click('[data-act=waddacct]'); await pg.waitForTimeout(250);
+    await pg.fill('#wname', 'Joint savings'); await pg.fill('#wval', '94700'); await pg.fill('#wshare', '36.15'); await pg.fill('#winst', 'UBS');
+    await pg.click('[data-act=wsaveacct]'); await pg.waitForTimeout(900); await h.settled(app);
+    var acc = Object.values(app.store.NetWorthEntry).filter(function (e) { return e.name === 'Joint savings'; })[0];
+    h.assert(acc && +acc.current_value === 94700, 'full balance stored: ' + JSON.stringify(acc));
+    h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'acct_share_' + acc.id && String(r.value) === '36.15'; }), 'share stored: ' + JSON.stringify(Object.values(app.store.Settings).filter(function (r) { return /acct_share/.test(r.key); })));
+    var row = await pg.locator('.drill:has-text("Joint savings")').innerText();
+    h.assert(/your 36\.15% of 94[’']700/.test(row) && /34[’']234/.test(row), 'row shows your part: ' + row);
+    // edit back to 100% removes the share
+    await pg.locator('.drill:has-text("Joint savings")').click(); await pg.waitForTimeout(250);
+    h.eq(await pg.inputValue('#wshare'), '36.15', 'form shows the share');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('wealth: month-end update saves a value', async function () {
     var app = await h.openApp({ data: demo.data, hash: 'wealth' }), pg = app.page;
     await pg.locator('[data-act=wupdate]').first().click(); await pg.waitForTimeout(400);

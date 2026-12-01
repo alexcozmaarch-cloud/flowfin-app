@@ -731,6 +731,24 @@ module.exports = async function () {
     var o = await pg.innerText('.id-own'); h.assert(/already own about CHF 1[’']200/.test(o) && /Royal London/.test(o), 'idea shows what you already own: ' + o);
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
+    var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
+    await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);
+    await pg.fill('#mdesc', 'TCG Cards - Ricardo'); await pg.fill('#mamt', '11.5');
+    await pg.fill('#mnote', 'Charizard ex SIR 199/165 · NM');
+    await pg.click('[data-act=save]'); await pg.waitForTimeout(700); await h.settled(app);
+    var row = Object.values(app.store.Transaction).filter(function (t) { return t.description === 'TCG Cards - Ricardo'; })[0];
+    h.assert(row && row.note === 'Charizard ex SIR 199/165 · NM', 'note saved: ' + JSON.stringify(row));
+    await pg.evaluate(function () { location.hash = 'transactions'; }); await pg.waitForTimeout(600);
+    await pg.fill('#fq', 'charizard'); await pg.waitForTimeout(500);
+    var t = await pg.innerText('#view');
+    h.assert(/TCG Cards - Ricardo/.test(t) && /Charizard ex SIR/.test(t), 'search finds the note and the list shows it: ' + t.slice(0, 400));
+    // a new one with the same name fills from history but starts without the note
+    await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);
+    await pg.fill('#mdesc', 'TCG Cards - Ricardo'); await pg.press('#mdesc', 'Tab'); await pg.waitForTimeout(300);
+    h.eq(await pg.inputValue('#mnote'), '', 'note not copied');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Capitulation gauge: market signs from prices with volume, flow readings from Claude’s Friday file, a weekly score', async function () {
     var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
     var today = new Date().toISOString().slice(0, 10);

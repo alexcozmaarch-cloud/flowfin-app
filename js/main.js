@@ -2,12 +2,12 @@
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
 import { markPaid, writeOff } from './owed.js';
 import { normDesc, recurringItems } from './recurring.js';
-import { forget, removeWithUndo, restore } from './bin.js';
+import { emptyBin, forget, removeWithUndo, restore } from './bin.js';
 import { setAnomaly } from './anomalies.js';
 import { MODE_KEY, applyData, deleteRow, loadAll, post, saveRow } from './api.js';
 import { LOCK_KEY, PLAN_CATS, planChange, planFit, planPaint, planSave, saveBudget } from './budgets.js';
 import { netSavingsChart } from './charts.js';
-import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel, toast, today, ymd } from './core.js';
+import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel, toast, today, txs, ymd } from './core.js';
 import { COLL_KEY, DCHART_KEY, FOLD_KEY, PROJ_KEY, foldState, periodDay, savingsChart } from './dashboard.js';
 import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoal, readGoal, recordContribs, saveGoal } from './goals.js';
 import { importFiles } from './import.js';
@@ -19,6 +19,7 @@ import { KNOWN, parsePaste, readForm as hdReadForm, taxTSV, trades } from './hol
 import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js';
 import { behaviourModel, quickSave, readBhForm, saleRow, saveLabel, wantPark, wantDone } from './behaviour.js';
 import { startMic, voicePreview } from './voicetest.js';
+import { keepBoth } from './dupes.js';
 import { FORM, addCustomSub, autofill, fxInfo, paintTagChips, searchWithout, toggleTag, closeModal, drawModal, filteredTx, hideSugg, openTx, paintSugg, pickSugg, readForm, recalcFx, ruleFromForm, saveForm, saveMany, splitRest, subsOf, suggestedRules, tagsOf } from './transactions.js';
 import { WFORM, accounts, closeWForm, deleteAcct, drawAcct, isArchived, openAcct, openUpdate, readAcct, saveAcct, saveUpdate } from './wealth.js';
 
@@ -37,9 +38,18 @@ document.addEventListener('click', function (e) {
   if (act === 'vtmic') return startMic();
   if (act === 'cancel') return closeModal();
   if (act === 'save') return saveForm();
+  if (act === 'dupsave' && FORM) { readForm(); FORM._dupOk = true; return saveForm(); }
+  if (act === 'dupopen') { var dt = txs().filter(function (t) { return t.id === a.getAttribute('data-id'); })[0]; closeModal(); if (dt) openTx(dt.id); return; }
+  if (act === 'dupkeep') return keepBoth(a.getAttribute('data-a'), a.getAttribute('data-b')).then(function () { toast('Kept both'); draw(); });
+  if (act === 'dupdel') { var dd = txs().filter(function (t) { return t.id === a.getAttribute('data-id'); })[0]; if (!dd) return; return removeWithUndo('“' + dd.description + '”', [['Transaction', dd.id]]); }
   if (act === 'del') { readForm(); FORM._confirmDelete = true; return drawModal(); }
   if (act === 'delno') { readForm(); FORM._confirmDelete = false; return drawModal(); }
   if (act === 'delyes') { var id = FORM.id, d = FORM.description; closeModal(); return removeWithUndo('“' + (d || 'Transaction') + '”', [['Transaction', id]]); }
+  if (act === 'wkmail') return saveSetting('weekly_email', a.getAttribute('data-v')).then(function () { toast(a.getAttribute('data-v') === 'off' ? 'Weekly e-mail off' : 'Weekly e-mail on'); draw(); });
+  if (act === 'owedsort') { UI.owedSort = a.getAttribute('data-v'); return draw(); }
+  if (act === 'binempty') { UI.binAsk = true; return draw(); }
+  if (act === 'binemptyno') { UI.binAsk = false; return draw(); }
+  if (act === 'binemptyyes') { UI.binAsk = false; return emptyBin(); }
   if (act === 'binrestore') return restore(a.getAttribute('data-key'));
   if (act === 'binforget') return forget(a.getAttribute('data-key'));
   if (act === 'saveurl') { lsSet(URL_KEY, $('surl').value.trim()); lsSet(KEY_KEY, $('skey').value.trim()); toast('Connection saved'); return loadAll(); }

@@ -10,6 +10,7 @@ import { periodDay, sw, sw0 } from './dashboard.js';
 import { goalFund } from './goals.js';
 import { draw, reviewCount, topbar } from './nav.js';
 import { saveSetting } from './settings.js';
+import { findDuplicate, warnHTML, dupCardHTML } from './dupes.js';
 
 // ─── Transactions ─────────────────────────────────────────────────────────
 // ─── Tags, rules and foreign currency helpers ─────────────────────────────
@@ -249,7 +250,7 @@ function transactionsHTML() {
   if (tab === 'review') return topbar('Transactions', false, '<button class="btn primary" data-act="addtx">+ Add</button>') + tabs + '<div style="display:grid;gap:14px">' + priceAlerts().map(priceAlertHTML).join('') + anomalyBody() + '</div>';
   var h = topbar('Transactions', f.scope === 'period', '<button class="btn primary" data-act="addtx">+ Add</button>') + tabs;
   var nf = (f.scope !== 'period' ? 1 : 0) + (f.type ? 1 : 0) + (f.category ? 1 : 0) + (f.account ? 1 : 0) + (f.tag ? 1 : 0);
-  h += '<div style="display:grid;gap:14px"><div class="filters">' +
+  h += '<div style="display:grid;gap:14px">' + (f.q ? '' : dupCardHTML()) + '<div class="filters">' +
     '<input type="search" id="fq" placeholder="Search: parking, >100, 2026, oct, #split" autocomplete="off" value="' + esc(f.q) + '">' +
     '<button class="btn ffbtn' + (UI.fOpen ? ' on' : '') + '" data-act="ftoggle" aria-expanded="' + !!UI.fOpen + '">Filter' + (nf ? ' · ' + nf : '') + '</button>' +
     '<div class="fmore' + (UI.fOpen ? ' open' : '') + '"><select id="fscope">' + opt('period','This period',f.scope) + opt('all','All time',f.scope) + '</select>' +
@@ -344,6 +345,7 @@ function drawModalNow() {
     '<div class="field full sugwrap"><label for="mdesc">Description</label><input id="mdesc" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="msugg" value="' + esc(FORM.description) + '">' +
     '<div class="sugg" id="msugg" role="listbox" hidden></div></div>' +
     (FORM._note ? '<div class="field full rulenote">' + FORM._note + '</div>' : '') +
+    (FORM._dup ? warnHTML(FORM._dup) : '') +
     (quick ? '' : '<div class="field full"><label for="mnote">Note</label><textarea id="mnote" rows="2" maxlength="300" placeholder="Only for you, shows under the name: which card, condition, who it was for">' + esc(FORM.note || '') + '</textarea>' +
       (noteColumn() ? '' : '<small class="neg">To keep notes, add a column called <b>note</b> to the Transaction tab of your Sheet (first empty cell in row 1).</small>') + '</div>') +
     (foreign
@@ -458,6 +460,8 @@ function saveForm() {
     orig_amount:foreign ? Math.round(parseFloat(String(FORM.orig_amount).replace(',', '.')) * 100) / 100 || '' : '',
     orig_currency:foreign ? FORM.orig_currency : '', fx_rate:foreign && FORM._rate ? FORM._rate : '', fx_fee:foreign && FORM._fee ? cardFeePct() : '' };
   var isNew = !FORM.id;
+  if (isNew && !FORM._dupOk && !(FORM._split || []).length) { var dup = findDuplicate(row); if (dup) { FORM._dup = dup; return drawModal(); } }
+  FORM._dup = null;
   var owe = oweToSave(FORM, Math.round(amt * 100) / 100);
   if (owe.err) { FORM._err = owe.err; return drawModal(); }
   if (owe.rec) row.tags = tagsOf({ tags:row.tags }).concat(tagsOf({ tags:row.tags }).indexOf('owed') < 0 ? ['owed'] : []).join(', ');

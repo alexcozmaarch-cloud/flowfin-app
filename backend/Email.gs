@@ -5,6 +5,10 @@
  *   startMonthlyEmail()  — run once: sends on the 10th of every month at about 08:00 Zürich time
  *   sendSummaryNow()     — run any time to send the last finished period's summary straight away
  *   stopMonthlyEmail()   — turns the monthly email off
+ *   startWeeklyEmail()   — run once: a short digest every Monday at about 07:45 Zürich time (the app's
+ *                          Settings › E-mails can switch it off without touching Apps Script)
+ *   sendWeeklyNow()      — run any time to send the digest for the last full week straight away
+ *   stopWeeklyEmail()    — removes the Monday trigger
  *
  * The email goes to the Google account that owns this script.
  */
@@ -138,5 +142,136 @@ function sendMonthlySummary() {
   var to = Session.getEffectiveUser().getEmail();
   MailApp.sendEmail({ to: to, subject: r.subject, htmlBody: r.html, name: 'FlowFin' });
   PropertiesService.getScriptProperties().setProperty('LAST_SUMMARY_EMAIL', JSON.stringify({ at: new Date().toISOString(), period: r.label }));
+  return 'Sent: ' + r.subject;
+}
+
+
+// ---------- weekly digest (approved 1.12.2026, mockup "FlowFin Guard, Tables, Digest") ----------
+function startWeeklyEmail() {
+  stopWeeklyEmail();
+  ScriptApp.newTrigger('sendWeeklyDigest').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).nearMinute(45).inTimezone(MAIL_TZ).create();
+  return 'Weekly email on: Mondays at about 07:45';
+}
+function stopWeeklyEmail() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendWeeklyDigest') ScriptApp.deleteTrigger(t); });
+}
+function sendWeeklyNow() { return sendWeeklyDigest(true); }
+
+function wkSettings_() { var o = {}; readTable_('Settings').forEach(function (r) { if (r.key) o[r.key] = r.value; }); return o; }
+function wkJson_(v, d) { try { return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function wkMidnight_(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function wkAdd_(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function wkIsoWeek_(d) { var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 86400000 + 1) / 7); }
+
+function buildWeeklyDigest_(now) {
+  var S = wkSettings_(), txs = readTable_('Transaction'), today = wkMidnight_(now);
+  var dow = (today.getDay() + 6) % 7, thisMon = wkAdd_(today, -dow), lastMon = wkAdd_(thisMon, -7), lastSun = wkAdd_(thisMon, -1);
+  var wk = mailPeriodModel_(txs, { start: lastMon, end: lastSun }), spent = wk.personal + wk.coll;
+  // your usual week: the 8 weeks before
+  var usual = 0; for (var i = 1; i <= 8; i++) { var w = mailPeriodModel_(txs, { start: wkAdd_(lastMon, -7 * i), end: wkAdd_(lastSun, -7 * i) }); usual += w.personal + w.coll; } usual /= 8;
+  var st = wkJson_(S.digest_state, null);
+  // collectibles against this period's cap (the app shares the cap; the spending is counted here)
+  var cap = null;
+  if (st && st.cap && st.cap.end >= mailYmd_(today) && st.cap.start <= mailYmd_(today)) {
+    var cs = new Date(st.cap.start + 'T00:00:00'), ce = new Date(st.cap.end + 'T00:00:00'), used = mailPeriodModel_(txs, { start: cs, end: today }).coll;
+    var len = Math.round((ce - cs) / 864e5) + 1, dayN = Math.round((today - cs) / 864e5) + 1;
+    cap = { used: used, cap: st.cap.cap, dayN: dayN, len: len, pace: st.cap.cap * dayN / len, pct: st.cap.pct };
+  }
+  // the week ahead
+  var from = mailYmd_(today), to = mailYmd_(wkAdd_(today, 6)), ahead = [], small = { n: 0, a: 0 };
+  txs.forEach(function (t) {
+    var d = String(t.date).slice(0, 10); if (d < from || d > to || t.type === 'income' || t.type === 'refund') return;
+    var a = Number(t.amount) || 0; if (a >= 500) ahead.push({ d: d, n: t.description, a: a }); else { small.n++; small.a += a; }
+  });
+  readTable_('Subscription').forEach(function (s) {
+    var d = String(s.next_renewal || '').slice(0, 10); if (!d || d < from || d > to || (s.status && s.status !== 'active')) return;
+    if (ahead.some(function (x) { return x.n === s.name; })) return;
+    ahead.push({ d: d, n: s.name + ' (recurring)', a: Number(s.amount) || 0 });
+  });
+  // ideas: triggers
+  var ideas = []; Object.keys(S).forEach(function (k) { if (/^idea_/.test(k)) { var o = wkJson_(S[k], null); if (o) ideas.push(o); } });
+  var dated = [], hits = [], close = null, syms = [];
+  ideas.forEach(function (o) { var T = o.trigger; if (!T) return; if (T.k === 'date' && T.v >= from && T.v <= to) dated.push(o); if ((T.k === 'below' || T.k === 'above') && o.ticker) syms.push(o.ticker); });
+  var px = {}; try { if (syms.length) px = prices_(syms, mailYmd_(wkAdd_(today, -10))); } catch (e) {}
+  ideas.forEach(function (o) {
+    var T = o.trigger; if (!T) return;
+    if (T.k === 'date' && T.v <= mailYmd_(lastSun) && T.v >= mailYmd_(lastMon)) hits.push({ n: o.name, t: 'date reached · ' + T.v.split('-').reverse().slice(0, 2).join('.') + '.' });
+    if ((T.k === 'below' || T.k === 'above') && o.ticker) {
+      var p = px[String(o.ticker).toUpperCase()], last = p && p.closes && p.closes.length ? p.closes[p.closes.length - 1] : null, lv = Number(T.v);
+      if (last === null || !(lv > 0)) return;
+      var dist = T.k === 'below' ? (last - lv) / last * 100 : (lv - last) / last * 100;
+      if (dist <= 0) hits.push({ n: o.name, t: mailFmt_(last) + (T.k === 'below' ? ' ≤ entry ' : ' ≥ ') + mailFmt_(lv) });
+      else if (!close || dist < close.dist) close = { n: o.name, dist: dist };
+    }
+  });
+  // loose ends: owed, duplicates, to review
+  var byId = {}; txs.forEach(function (t) { byId[t.id] = t; });
+  var owed = { a: 0, n: 0, oldest: null };
+  Object.keys(S).forEach(function (k) {
+    if (!/^owed_/.test(k)) return; var r = wkJson_(S[k], null), t = byId[k.slice(5)]; if (!r || !t || r.status !== 'open') return;
+    var left = (Number(r.amount) || 0) - (r.paid || []).reduce(function (a, p) { return a + (Number(p.amount) || 0); }, 0); if (left <= 0.004) return;
+    var days = Math.round((today - new Date(String(t.date).slice(0, 10) + 'T00:00:00')) / 864e5);
+    owed.a += left; owed.n++; if (!owed.oldest || days > owed.oldest.days) owed.oldest = { who: r.who || 'Someone', what: t.description, days: days };
+  });
+  var dupOk = wkJson_(S.dup_ok, []), cut = mailYmd_(wkAdd_(today, -120)), groups = {}, dups = 0;
+  txs.forEach(function (t) {
+    if (t.type === 'refund' || t.type === 'income' || /(^|,\s*)split(\s*,|$)/.test(String(t.tags || '')) || String(t.date).slice(0, 10) < cut || !(Number(t.amount) > 0)) return;
+    var k = String(t.description || '').trim().toLowerCase().replace(/\s+/g, ' ') + '|' + Math.round(Number(t.amount) * 100) + '|' + (t.account || '');
+    (groups[k] = groups[k] || []).push(t);
+  });
+  Object.keys(groups).forEach(function (k) { var g = groups[k]; for (var i = 0; i < g.length; i++) for (var j = i + 1; j < g.length; j++) {
+    var a = new Date(String(g[i].date).slice(0, 10) + 'T00:00:00'), b = new Date(String(g[j].date).slice(0, 10) + 'T00:00:00');
+    if (Math.abs(a - b) <= (g.length >= 4 ? 3600e3 : 864e5 + 3600e3) && dupOk.indexOf([g[i].id, g[j].id].sort().join('|')) < 0) dups++;
+  } });
+  var review = st ? Number(st.review) || 0 : 0;
+
+  // ---------- the e-mail ----------
+  var ink = '#121413', muted = '#5B605C', rule = '#D3D6D2', red = '#C8102E', green = '#1E6B45', bg = '#F3F4F2';
+  var mono = "'IBM Plex Mono',Menlo,Consolas,monospace", sans = "Archivo,'Helvetica Neue',Arial,sans-serif";
+  var diff = spent - usual, wkNo = wkIsoWeek_(lastMon);
+  var sec = function (title, body) { return '<tr><td style="padding-top:18px"><div style="border-top:1px solid ' + rule + ';padding-top:10px;font-family:' + mono + ';font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:' + muted + '">' + title + '</div>' + body + '</td></tr>'; };
+  var li = function (items) { return '<ul style="margin:6px 0 0;padding-left:18px">' + items.map(function (x) { return '<li style="margin:3px 0">' + x + '</li>'; }).join('') + '</ul>'; };
+  var dd = function (ymd) { var d = new Date(ymd + 'T00:00:00'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
+  var aheadItems = ahead.sort(function (a, b) { return a.d < b.d ? -1 : 1; }).map(function (x) { return mailEsc_(x.n) + ' <b style="font-family:' + mono + '">' + mailFmt_(x.a, 0) + '</b> on ' + dd(x.d); });
+  if (small.n) aheadItems.push(small.n + ' smaller scheduled payment' + (small.n > 1 ? 's' : '') + ', ' + mailFmt_(small.a));
+  dated.forEach(function (o) { aheadItems.push(mailEsc_(o.name) + ': ' + mailEsc_(o.trigger.why || 'idea date') + ' on ' + dd(o.trigger.v)); });
+  var loose = [];
+  if (owed.n) loose.push('CHF ' + mailFmt_(owed.a, 0) + ' owed to you' + (owed.oldest && owed.oldest.days > 30 ? ' · ' + mailEsc_(owed.oldest.who) + '’s ' + mailEsc_(owed.oldest.what) + ' is ' + owed.oldest.days + ' days old' : ''));
+  if (dups) loose.push(dups + ' possible duplicate' + (dups > 1 ? 's' : '') + ' to check');
+  if (review) loose.push(review + ' transaction' + (review > 1 ? 's' : '') + ' to review');
+  var ideaItems = hits.map(function (h) { return '<b style="color:' + red + '">' + mailEsc_(h.n) + '</b>: trigger hit · ' + mailEsc_(h.t); });
+  if (!hits.length) ideaItems.push('No triggers hit' + (close ? ' · closest: ' + mailEsc_(close.n) + ', ' + Math.round(close.dist) + '% away' : ''));
+  var capLine = cap ? (cap.used > cap.pace * 1.1 ? 'ahead of pace' : cap.used <= cap.pace ? 'on pace' : 'a little ahead of pace') : '';
+  var html = '<!doctype html><html><body style="margin:0;padding:24px 12px;background:' + bg + ';color:' + ink + ';font-family:' + sans + ';font-size:14px;line-height:1.45">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;border-collapse:collapse">' +
+    '<tr><td style="border-bottom:2px solid ' + ink + ';padding-bottom:10px"><span style="font-weight:800;font-size:20px">FlowFin<span style="color:' + red + '">.</span></span>' +
+    '<span style="float:right;font-family:' + mono + ';font-size:12px;color:' + muted + ';padding-top:6px">week ' + wkNo + ' · ' + mailDay_(lastMon) + ' – ' + mailDay_(lastSun) + '</span></td></tr>' +
+    '<tr><td style="padding:20px 0 4px"><div style="font-family:' + mono + ';font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:' + muted + '">Last week, outside household</div>' +
+    '<div style="font-family:' + mono + ';font-size:34px">CHF ' + mailFmt_(spent, 0) + '</div>' +
+    '<div style="color:' + muted + '">your usual week ' + mailFmt_(usual, 0) + ' · <span style="color:' + (diff > 0 ? red : green) + '">' + mailFmt_(Math.abs(diff), 0) + (diff > 0 ? ' over' : ' under') + '</span></div>' +
+    '<table role="presentation" width="100%" style="border-collapse:collapse;margin-top:10px;border-top:1px solid ' + rule + '"><tr>' +
+      '<td style="padding:8px 8px 0 0"><div style="font-family:' + mono + ';font-size:18px">' + mailFmt_(wk.personal, 0) + '</div><div style="font-size:12px;color:' + muted + '">personal</div></td>' +
+      '<td style="padding:8px 0 0 8px;border-left:1px solid ' + rule + '"><div style="font-family:' + mono + ';font-size:18px">' + mailFmt_(wk.coll, 0) + '</div><div style="font-size:12px;color:' + muted + '">collectibles</div></td>' +
+      '<td style="padding:8px 0 0 8px;border-left:1px solid ' + rule + '"><div style="font-family:' + mono + ';font-size:18px">' + mailFmt_(wk.household, 0) + '</div><div style="font-size:12px;color:' + muted + '">household</div></td></tr></table></td></tr>' +
+    (cap ? sec('Collectibles this period', '<div style="margin-top:6px">' + mailFmt_(cap.used, 0) + ' of ' + mailFmt_(cap.cap, 0) + ' · day ' + cap.dayN + ' of ' + cap.len + ' · ' + capLine + '</div>' +
+      '<div style="position:relative;height:8px;background:#E4E6E3;margin-top:6px"><div style="position:absolute;left:0;top:0;bottom:0;width:' + Math.min(100, cap.cap ? cap.used / cap.cap * 100 : 0).toFixed(1) + '%;background:' + (cap.used > cap.pace ? red : ink) + '"></div>' +
+      '<div style="position:absolute;top:-3px;bottom:-3px;width:2px;background:' + ink + ';left:' + Math.min(100, cap.dayN / cap.len * 100).toFixed(1) + '%"></div></div>' +
+      '<div style="font-size:12px;color:' + muted + ';margin-top:4px">the line is where you’d be on a straight path to the cap</div>') :
+      sec('Collectibles this period', '<div style="margin-top:6px;color:' + muted + '">Open FlowFin once this period so it can share the cap.</div>')) +
+    sec('This week', aheadItems.length ? li(aheadItems) : '<div style="margin-top:6px;color:' + muted + '">Nothing scheduled.</div>') +
+    (loose.length ? sec('Loose ends', li(loose)) : '') +
+    (ideas.length ? sec('Ideas', li(ideaItems)) : '') +
+    '<tr><td style="padding-top:22px;border-bottom:2px solid ' + ink + '"></td></tr>' +
+    '<tr><td style="padding-top:10px;font-size:12px;color:' + muted + '"><a href="' + MAIL_APP_URL + '" style="color:' + ink + '">Open FlowFin</a> · turn this e-mail off in Settings › E-mails</td></tr>' +
+    '</table></body></html>';
+  var subject = 'FlowFin · week ' + wkNo + ': CHF ' + mailFmt_(spent, 0) + ' spent' + (cap ? ', collectibles ' + (cap.used > cap.pace ? 'ahead of pace' : 'on pace') : '') + (hits.length ? ' · ' + hits.length + ' trigger' + (hits.length > 1 ? 's' : '') + ' hit' : '');
+  return { subject: subject, html: html, spent: spent, usual: usual, cap: cap, ahead: ahead, owed: owed, dups: dups, review: review, hits: hits, off: S.weekly_email === 'off' };
+}
+
+function sendWeeklyDigest(force) {
+  var r = buildWeeklyDigest_(new Date());
+  if (r.off && force !== true) return 'Weekly e-mail is switched off in FlowFin › Settings';
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: r.subject, htmlBody: r.html, name: 'FlowFin' });
+  PropertiesService.getScriptProperties().setProperty('LAST_WEEKLY_EMAIL', new Date().toISOString());
   return 'Sent: ' + r.subject;
 }

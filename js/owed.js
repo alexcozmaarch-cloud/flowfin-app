@@ -132,20 +132,44 @@ function owedLineHTML() {
   return '<button class="owedline" data-nav="owed">' + ico('hand-coins') + '<span><b>Owed to you</b><small>' + n + ' ' + (n === 1 ? 'person' : 'people') + ' · oldest ' + oldest + ' day' + (oldest === 1 ? '' : 's') +
     (oldest > OWED_OLD_DAYS ? ' · <span class="neg">over ' + OWED_OLD_DAYS + ' days</span>' : '') + '</small></span><span class="num">' + sw(total) + ' ›</span></button>';
 }
+// Owed as tables (approved 1.12.2026, mockup "FlowFin Guard, Tables, Digest"): grouped by person with subtotals, sortable
+var SORTS = [['who', 'Person'], ['date', 'Date'], ['days', 'Days'], ['left', 'Left']];
 function owedHTML() {
   var all = owedItems().sort(function (a, b) { return a.tx.date < b.tx.date ? 1 : -1; }), open = all.filter(function (x) { return x.rec.status === 'open' && x.left > 0.004; });
   var done = all.filter(function (x) { return open.indexOf(x) < 0; }).slice(0, 10), total = open.reduce(function (a, x) { return a + x.left; }, 0);
-  var row = function (x) {
-    var st = x.rec.status === 'written-off' ? 'written off' : x.rec.status === 'open' && x.left > 0.004 ? '' : 'paid back';
-    return '<div class="tx" data-tx="' + esc(x.tx.id) + '" tabindex="0" role="button"><span class="d"><b>' + esc(x.rec.who || 'Someone') + (st ? ' <span class="otag ok">' + st + '</span>' : x.days > OWED_OLD_DAYS ? ' <span class="otag old">' + x.days + ' days</span>' : '') + '</b>' +
-      '<small>' + esc(x.tx.description) + ' · ' + periodDay(pd(x.tx.date)) + (x.rec.note ? ' · “' + esc(x.rec.note) + '”' : '') + (x.paid && x.left > 0.004 ? ' · ' + fmtCHF.format(x.paid) + ' paid back' : '') + '</small></span>' +
-      '<span class="a">' + fmtCHF.format(st ? x.rec.amount : x.left) + '</span></div>';
+  var by = UI.owedSort || 'who', desc = by === 'days' || by === 'left';
+  var val = function (x) { return by === 'who' ? String(x.rec.who || '').toLowerCase() : by === 'date' ? x.tx.date : by === 'days' ? x.days : x.left; };
+  open.sort(function (a, b) { var p = val(a), q = val(b); return p === q ? (a.tx.date < b.tx.date ? -1 : 1) : (p < q ? -1 : 1) * (desc ? -1 : 1); });
+  var dm = function (d) { return periodDay(pd(d)); };
+  var th = function (k, label, cls) {
+    var s = SORTS.filter(function (x) { return x[0] === k; })[0];
+    return '<th' + (cls ? ' class="' + cls + '"' : '') + (s ? ' aria-sort="' + (by === k ? (desc ? 'descending' : 'ascending') : 'none') + '"' : '') + '>' + (s ? '<button class="thsort' + (by === k ? ' on' : '') + '" data-act="owedsort" data-v="' + k + '">' + label + '</button>' : label) + '</th>';
   };
+  var rows = '', people = {};
+  open.forEach(function (x) { var w = x.rec.who || 'Someone'; (people[w] = people[w] || []).push(x); });
+  var line = function (x) {
+    return '<tr data-tx="' + esc(x.tx.id) + '" tabindex="0" role="button"><td>' + esc(x.rec.who || 'Someone') + '</td><td>' + esc(x.tx.description) + (x.rec.note ? '<small>“' + esc(x.rec.note) + '”</small>' : '') + '</td>' +
+      '<td>' + dm(x.tx.date) + '</td><td class="r">' + x.days + (x.days > OWED_OLD_DAYS ? ' <span class="otag old">old</span>' : '') + '</td>' +
+      '<td class="r num">' + fmtCHF.format(+x.rec.amount || 0) + '</td><td class="r num">' + (x.paid ? fmtCHF.format(x.paid) : '–') + '</td><td class="r num"><b>' + fmtCHF.format(x.left) + '</b></td></tr>';
+  };
+  if (by === 'who') Object.keys(people).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (w) {
+    var g = people[w]; rows += g.map(line).join('');
+    if (g.length > 1) rows += '<tr class="sub"><td>' + esc(w) + '</td><td>' + g.length + ' items</td><td></td><td></td><td class="r num">' + fmtCHF.format(g.reduce(function (a, x) { return a + (+x.rec.amount || 0); }, 0)) + '</td>' +
+      '<td class="r num">' + fmtCHF.format(g.reduce(function (a, x) { return a + x.paid; }, 0)) + '</td><td class="r num">' + fmtCHF.format(g.reduce(function (a, x) { return a + x.left; }, 0)) + '</td></tr>';
+  });
+  else rows = open.map(line).join('');
+  var n = Object.keys(people).length;
   return topbar('Owed to you', false) + jointHTML() +
-    '<section class="card"><h3>Still owed<span class="r">' + sw(total) + '</span></h3>' + (open.length ? '<div class="txlist">' + open.map(row).join('') + '</div>' :
+    '<section class="card"><h3>Still owed<span class="r">' + sw(total) + (n ? ' · ' + n + ' ' + (n === 1 ? 'person' : 'people') : '') + '</span></h3>' + (open.length ?
+      '<div class="tblwrap"><table class="tbl owedtbl"><thead><tr>' + th('who', 'Person') + th('', 'What') + th('date', 'Date') + th('days', 'Days', 'r') + th('', 'Owed', 'r') + th('', 'Back', 'r') + th('left', 'Left', 'r') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' :
       '<p class="soon" style="margin:0">Nobody owes you anything. When you pay for someone, tick “Someone owes me part of this” in the add form.</p>') +
-    '<p class="chartnote" style="margin:10px 0 0">Tap one to mark it paid back or write it off. Anything owed for more than ' + OWED_OLD_DAYS + ' days is marked.</p></section>' +
-    (done.length ? '<section class="card"><h3>Settled<span class="r">last ' + done.length + '</span></h3><div class="txlist">' + done.map(row).join('') + '</div></section>' : '');
+    '<p class="chartnote" style="margin:10px 0 0">Tap a row to mark it paid back or write it off. Anything owed for more than ' + OWED_OLD_DAYS + ' days is marked old.</p></section>' +
+    (done.length ? '<section class="card"><h3>Settled<span class="r">last ' + done.length + '</span></h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Person</th><th>What</th><th>Date</th><th>Settled</th><th class="r">Amount</th></tr></thead><tbody>' +
+      done.map(function (x) {
+        var last = (x.rec.paid || []).slice(-1)[0];
+        return '<tr data-tx="' + esc(x.tx.id) + '" tabindex="0" role="button"><td>' + esc(x.rec.who || 'Someone') + '</td><td>' + esc(x.tx.description) + '</td><td>' + dm(x.tx.date) + '</td>' +
+          '<td>' + (x.rec.status === 'written-off' ? 'written off' : 'paid back' + (last && last.date ? ' ' + dm(last.date) : '') + ' <span class="otag ok">✓</span>') + '</td><td class="r num">' + fmtCHF.format(+x.rec.amount || 0) + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>' : '');
 }
 
 export { owedRecord, owedItems, openOwed, oweBoxHTML, oweButtonHTML, readOwe, oweToSave, afterSave, attachPending, markPaid, writeOff, owedLineHTML, owedHTML };

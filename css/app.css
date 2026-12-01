@@ -1005,3 +1005,25 @@ details.fold>summary:hover h3{color:var(--muted)}
 .id-own .ow-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline}.id-own .ow-l .num{font-size:14px}
 .field textarea{background:var(--paper);border:1px solid var(--ink);border-radius:0;padding:8px 10px;min-width:0;width:100%;font:inherit;color:var(--ink);resize:vertical}
 .field label small{color:var(--muted);font-weight:400}
+/* Duplicate guard, Owed and Recently deleted as tables (approved 1.12.2026, mockup "FlowFin Guard, Tables, Digest") */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tblwrap{overflow-x:auto;margin:0 -2px}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:400;text-align:left;padding:6px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+.tbl td{padding:8px 6px;border-bottom:1px solid var(--rule);white-space:nowrap;vertical-align:top}
+.tbl td small{display:block;color:var(--muted);font-size:11.5px;white-space:normal;max-width:260px}
+.tbl .r{text-align:right}
+.tbl .num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.tbl tr[data-tx]{cursor:pointer}.tbl tr[data-tx]:hover td{background:var(--paper)}
+.tbl tr.sub td{font-weight:600;border-bottom:1.5px solid var(--ink)}
+.thsort{background:none;border:0;padding:0;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+.thsort::after{content:" ↕";opacity:.5}.thsort.on{color:var(--ink)}.thsort.on::after{content:" ●";opacity:1;font-size:8px;vertical-align:middle}
+.bintbl .binact{display:flex;gap:6px;justify-content:flex-end}
+.binask{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dupwarn{border:2px solid var(--signal);padding:10px 12px;display:grid;gap:8px}
+.dupwarn>b{color:var(--signal)}
+.duprow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
+.duprow small{display:block;color:var(--muted);font-size:12px}
+.dupbtns{display:flex;gap:6px;flex-wrap:wrap}
+.dupcard .duprow:last-of-type{border-bottom:0}
+@media (max-width:560px){.dupcard .duprow{grid-template-columns:minmax(0,1fr)}}

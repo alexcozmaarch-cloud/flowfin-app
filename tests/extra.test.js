@@ -330,6 +330,29 @@ module.exports = async function () {
     h.eq(await pg.inputValue('#wshare'), '36.15', 'form shows the share');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('wealth: foreign-currency accounts take this month’s rate to CHF when you open Wealth, once a month', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    data.NetWorthEntry.push({ id: 'gbp1', name: 'UK pension', institution: 'Royal London', account_type: 'private_pension', currency: 'GBP', exchange_rate: 1.06, current_value: 30000 });
+    var app = await h.openApp({ data: data, hash: 'wealth' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(1500); await h.settled(app);
+    var e = app.store.NetWorthEntry.gbp1; h.eq(+e.exchange_rate, 0.8, 'rate refreshed (the test rate service answers 0.8)');
+    h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'fx_acct_gbp1'; }), 'stamped for this month');
+    var n = app.gas.log.length; await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(300); await pg.evaluate(function () { location.hash = 'wealth'; }); await pg.waitForTimeout(1200);
+    h.eq(app.gas.log.filter(function (l, i) { return i >= n && /NetWorthEntry/.test(JSON.stringify(l)); }).length, 0, 'not again this month');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('phone bar: Ideas in the bar; Goals, Monthly, Behaviour, Owed, Settings behind More', async function () {
+    var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
+    var bar = await pg.innerText('#bottomnav'); h.assert(/Ideas/.test(bar) && /More/.test(bar) && !/Goals/.test(bar), 'bar: ' + bar);
+    await pg.click('[data-act=morenav]'); await pg.waitForTimeout(200);
+    var sheet = await pg.innerText('.moresheet'); h.assert(/Goals/.test(sheet) && /Monthly/.test(sheet) && /Behaviour/.test(sheet) && /Settings/.test(sheet), 'sheet: ' + sheet);
+    await pg.click('.moresheet [data-nav=goals]'); await pg.waitForTimeout(400);
+    h.eq(await pg.evaluate(function () { return location.hash; }), '#goals', 'went to Goals');
+    h.assert(!(await pg.locator('.moresheet').count()), 'sheet closed');
+    h.assert(await pg.locator('#bottomnav [data-act=morenav].on').count() === 1, 'More marked while on Goals');
+    await pg.click('[data-act=morenav]'); await pg.waitForTimeout(150); await pg.click('h1, .topbar, #view', { position: { x: 5, y: 5 } }).catch(function () {}); await pg.waitForTimeout(200);
+    h.assert(!(await pg.locator('.moresheet').count()), 'tapping outside closes it');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('wealth: month-end update saves a value', async function () {
     var app = await h.openApp({ data: demo.data, hash: 'wealth' }), pg = app.page;
     await pg.locator('[data-act=wupdate]').first().click(); await pg.waitForTimeout(400);
@@ -721,6 +744,7 @@ module.exports = async function () {
   await h.test('Wealth › Exposure: Claude’s look-through arrives via Drive; asset classes, regions, companies, accounts; ideas say what you already own', async function () {
     var data = JSON.parse(JSON.stringify(demo.data));
     data.NetWorthEntry.push({ id: 'rlx', name: 'UK Workplace pension', institution: 'Royal London', account_type: 'private_pension', currency: 'GBP', exchange_rate: 1.1, current_value: 20000, total_invested: 15000 });
+    data.Settings = (data.Settings || []).concat([{ id: 'fxst', key: 'fx_acct_rlx', value: new Date().toISOString().slice(0, 10) + ' 1.1' }]);   // rate already refreshed this month
     var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
     var d = require('./demo-data').ymd(new Date());
     app.gas.drive.push({ id: 'x1', name: 'FlowFin ideas inbox expo.json', created: new Date(), text: JSON.stringify({ ideas: [{ n: 'Nvidia', t: 'NVDA', d: d, s: 'colleague', v: { d: d, r: 'small', p: 3, x: 'Small.' } }],

@@ -35,6 +35,22 @@ function txSavedInMonth(k) {
   if (!list.length) return null;
   return calcTotals(list, t).netCashFlow;
 }
+var FX_RAN = false;
+// Foreign-currency accounts on Wealth (e.g. a UK pension in GBP): once a month, when you open Wealth, take today's rate to CHF from the same
+// service the transactions use, so the CHF value, the wealth chart and Exposure don't drift. Added 2.12.2026.
+function refreshAccountRates() {
+  var month = new Date().toISOString().slice(0, 7), stamp = function (e) { return setting('fx_acct_' + e.id, ''); };
+  var due = (DATA.NetWorthEntry || []).filter(function (e) { return e.currency && e.currency !== 'CHF' && !/^tmp-/.test(e.id || '') && String(stamp(e)).slice(0, 7) !== month; });
+  var chain = Promise.resolve();
+  due.forEach(function (e) {
+    chain = chain.then(function () { return fxRate(e.currency); }).then(function (r) {
+      r = Math.round(r * 10000) / 10000; if (!(r > 0) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+      var old = +e.exchange_rate || 0, p = Math.abs(r - old) / (old || r) > 0.0005 ? saveRow('NetWorthEntry', Object.assign({}, e, { exchange_rate:r })) : Promise.resolve();
+      return p.then(function () { return saveSetting('fx_acct_' + e.id, new Date().toISOString().slice(0, 10) + ' ' + r); });
+    }).catch(function () {});
+  });
+  return chain;
+}
 function snapsByEntry() {
   var m = {};
   (DATA.AssetSnapshot || []).forEach(function (s) { if (s.entry_id && s.date) (m[s.entry_id] = m[s.entry_id] || []).push(s); });
@@ -115,6 +131,7 @@ function lastSnapshotDate() { var d = ''; (DATA.AssetSnapshot || []).forEach(fun
 function sgn0(v) { return (v >= 0 ? '+' : '−') + sw0(Math.abs(v)); }
 
 function wealthHTML() {
+  if (!FX_RAN) { FX_RAN = true; setTimeout(function () { refreshAccountRates(); }, 300); }
   var acc = activeAccounts(), arch = accounts().filter(isArchived), h = topbar('Wealth &amp; Assets', false, '<button class="btn" data-act="waddacct">+ Account</button><button class="btn primary" data-act="wupdate">Update values</button>');
   if (!acc.length && !arch.length) {
     return h + '<section class="card"><h3>No accounts yet</h3><p class="soon" style="margin:0">Import NetWorthEntry.csv and AssetSnapshot.csv in <button class="navlink" data-nav="settings">Settings → Import data</button>, or add your first account.</p></section>';
@@ -306,7 +323,7 @@ function drawAcct() {
     '<div class="field"><label for="wshare">Your share %</label><input id="wshare" type="number" step="0.01" min="0.01" max="100" inputmode="decimal" value="' + esc(WFORM.share) + '"></div>' +
     '<div class="field"><label for="winv">Invested (cost), for investments</label><input id="winv" type="number" step="0.01" value="' + esc(e.total_invested) + '"></div>' +
     '<div class="field"><label for="winst">Bank or provider</label><input id="winst" value="' + esc(e.institution) + '"></div>' +
-    '<div class="field"><label for="wrate">Rate to CHF (foreign currency)</label><input id="wrate" type="number" step="0.0001" value="' + esc(e.exchange_rate || 1) + '"></div>' +
+    '<div class="field"><label for="wrate">Rate to CHF (updated each month)</label><input id="wrate" type="number" step="0.0001" value="' + esc(e.exchange_rate || 1) + '"></div>' +
     '</div>' + (WFORM.err ? '<div class="err">' + esc(WFORM.err) + '</div>' : '') +
     '<p class="soon" style="font-size:12px;margin:0">For an account you share (e.g. joint savings), enter the full balance and your share: your wealth counts only your part. Changing the value here doesn’t add a point to the history chart. Use “Update values” for that.</p>' +
     '<div class="actions">' + (e.id ? (WFORM.confirm ? '<span class="left"><button class="btn danger" data-act="wdelyes">Yes, delete with its history</button> <button class="btn" data-act="wdelno">Keep</button></span>' : '<span class="left"><button class="btn danger" data-act="wdel">Delete</button> <button class="btn" data-act="warch" data-id="' + esc(e.id) + '">' + (isArchived(e) ? 'Restore' : 'Archive') + '</button></span>') : '') +

@@ -793,6 +793,29 @@ module.exports = async function () {
     var o = await pg.innerText('.id-own'); h.assert(/already own about CHF 1[’']200/.test(o) && /Royal London/.test(o), 'idea shows what you already own: ' + o);
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Exposure › Sectors: shares split by where they are, compared with the world, and the idea says what it adds', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), d = require('./demo-data').ymd(new Date());
+    data.NetWorthEntry.push({ id: 'rlx', name: 'UK Workplace pension', institution: 'Royal London', account_type: 'private_pension', currency: 'CHF', exchange_rate: 1, current_value: 22000, total_invested: 15000 });
+    var ex = { d: d, names: { NVDA: 'Nvidia' }, sectors: { NVDA: 'Information technology' },
+      idx: { world: { n: 'Test world', d: '2026-10-30', sec: { 'Information technology': 40, Financials: 30, 'Health care': 30 } }, uk: { n: 'Test UK', sec: { Financials: 60, 'Health care': 40 } } },
+      accounts: [{ n: 'Royal London · Dynamic', match: 'royal london', src: 'sheet', note: '', mix: { classes: { shares: 80, bonds: 20 }, regions: { UK: 100 }, ccy: { GBP: 100 }, co: { NVDA: 5 }, parts: [{ n: 'Global shares', p: 50, idx: 'world' }, { n: 'UK shares', p: 50, idx: 'uk' }] } },
+        { n: 'Bonds only', match: 'no-such', fallback: 10000, mix: { classes: { bonds: 100 }, regions: { Switzerland: 100 }, ccy: { CHF: 100 } } }] };
+    data.Settings = (data.Settings || []).concat([{ id: 'exv', key: 'exposure_v', value: JSON.stringify(ex) }]);
+    data.Settings.push({ id: 'idn', key: 'idea_nv', value: JSON.stringify({ id: 'nv', name: 'Nvidia', ticker: 'NVDA', added: d, views: [{ d: d, r: 'small', pct: 3, x: 'x' }] }) });
+    var app = await h.openApp({ data: data, hash: 'wealth' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(500);
+    await pg.click('[data-act=exview][data-v=sec]'); await pg.waitForTimeout(200);
+    var t = await pg.innerText('.ex-card');
+    // 17'600 in shares: IT 3'520 (20% vs 40%), financials 2'640 + 5'280 = 45% vs 30%
+    h.assert(/−20/.test(t) && /light on information technology/.test(t), 'biggest gap: ' + t.slice(0, 600));
+    h.eq(await pg.locator('.sx-r').count(), 3, 'three sectors');
+    h.assert(/17[’']600/.test(t), 'only the shares part');
+    await pg.click('summary:has-text("Where the tilt comes from")'); await pg.waitForTimeout(150);
+    t = await pg.innerText('.sx-where'); h.assert(/UK shares[\s\S]*8[’']800[\s\S]*financials 60%/.test(t), 'where: ' + t);
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(800);
+    await pg.click('.id-li:has-text("Nvidia") .id-row'); await pg.waitForTimeout(400);
+    var o = await pg.innerText('.id-own'); h.assert(/Sector: Information technology, 20% of your shares vs 40%[\s\S]*20 points light/.test(o), 'idea sector line: ' + o);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);

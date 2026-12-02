@@ -1062,3 +1062,23 @@ details.fold>summary:hover h3{color:var(--muted)}
 .sf-months i.now{border:2px solid var(--signal)}
 .sf-months i.late{border-color:var(--signal);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--signal) 3px 4px)}
 @media (max-width:420px){.sf-months{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+/* Exposure › Sectors (2.12.2026) */
+.sx-tilt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:12px 0 8px}
+.sx-tilt>div{background:var(--paper);padding:10px 12px;display:grid;gap:3px;min-width:0}
+.sx-tilt b{font-size:16px;font-weight:500}.sx-tilt b.neg{color:var(--signal)}.sx-tilt span{font-size:12px;color:var(--muted);line-height:1.4}
+.sx-key{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);align-items:center;margin:6px 0}
+.sx-key i{display:inline-block;vertical-align:middle;margin-right:6px}.sx-key .r{margin-left:auto}
+.sx-key .k1{width:14px;height:9px;background:var(--ink)}.sx-key .k2{width:2px;height:13px;background:var(--signal)}.sx-key .k3{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--good)}
+.sx-r{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 64px 32px;gap:10px;align-items:center;font-size:13px;padding:5px 0;border-bottom:1px solid var(--rule)}
+.sx-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sx-b{position:relative;height:12px;background:var(--cal1)}
+.sx-b .me{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.sx-b .w{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--signal)}
+.sx-b .af{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;border:1.5px solid var(--good);background:var(--paper);box-sizing:border-box}
+.sx-v{text-align:right}.sx-v small{display:block;font-size:10.5px;color:var(--muted)}
+.sx-d{text-align:right;color:var(--muted)}.sx-d.over{color:var(--ink);font-weight:500}.sx-d.under{color:var(--signal);font-weight:500}
+.sx-where summary{cursor:pointer;font-size:13px;font-weight:500;padding:8px 0 4px}.sx-where td small{display:block;color:var(--muted);font-size:11px}
+.id-sec b{font-weight:500;color:var(--ink)}
+@media (max-width:560px){.sx-tilt{grid-template-columns:1fr}.sx-r{grid-template-columns:minmax(0,1fr) 56px 30px}.sx-b{grid-column:1/-1;grid-row:2}}
+.sx-where{min-width:0;max-width:100%}.sx-where td:last-child{white-space:normal;min-width:180px}.sx-rows{min-width:0}

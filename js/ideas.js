@@ -12,7 +12,7 @@ import { behaviourModel } from './behaviour.js';
 import { capHTML, VIX, SPX, GAUGE_FROM } from './capitulation.js';
 import { brokersHTML, sliceAdvice } from './brokers.js';
 import { holdingsHTML, taxHTML, holdingSymbols, buysOf, positions } from './holdings.js';
-import { ownedFor } from './exposure.js';
+import { ownedFor, sectorFor } from './exposure.js';
 
 var BENCH_DEFAULT = 'VWRL.SW';   // Vanguard FTSE All-World, traded in CHF on SIX
 // the yardsticks every idea is drawn and compared against (Yahoo symbols)
@@ -443,15 +443,22 @@ function listHTML(all) {
   return h;
 }
 // what you already own of this company through pensions, funds and the broker (from Wealth › Exposure)
+function sectorLine(i) {
+  var S = sectorFor(i.ticker); if (!S) return '';
+  var d = Math.round(S.me - S.w);
+  return '<p class="soon id-sec">Sector: <b>' + esc(S.s) + '</b>, ' + Math.round(S.me) + '% of your shares vs ' + Math.round(S.w) + '% in the world · ' +
+    (d <= -2 ? 'adds where you’re ' + -d + ' points light' : d >= 2 ? 'adds to a sector you already hold ' + d + ' points more of' : 'about neutral for you') + '.</p>';
+}
 function ownedHTML(i) {
   if (!i.ticker) return '';
   var O = ownedFor(i.ticker); if (!O) return '';
+  var sl = sectorLine(i);
   var L = latest(i), yr = L && L.pct > 0 ? investable() * L.pct / 100 * 12 : 0;
-  if (!O.total) return '<div class="id-own"><b>You don’t own it yet</b><p class="soon">Not in your pensions, funds or holdings as far as the look-through shows' + (isEtf(i) ? ' (fund look-through counts companies, not the fund itself)' : '') + '.</p></div>';
+  if (!O.total) return '<div class="id-own"><b>You don’t own it yet</b><p class="soon">Not in your pensions, funds or holdings as far as the look-through shows' + (isEtf(i) ? ' (fund look-through counts companies, not the fund itself)' : '') + '.</p>' + sl + '</div>';
   return '<div class="id-own"><b>You already own about CHF ' + chf0(O.total) + '</b><span class="soon">' + (O.total / O.all * 100).toFixed(1) + '% of everything looked through</span>' +
     O.parts.map(function (p) { return '<div class="ow-l"><span>' + esc(p.n) + '</span><span class="num">' + chf0(p.v) + '</span></div>'; }).join('') +
     (yr ? '<p class="soon">Your ' + L.pct + '% adds about CHF ' + chf0(yr / 12) + ' a month at what’s available now, about ' + chf0(yr) + ' in a year, next to the ' + chf0(O.total) + ' you hold through the rest.</p>' : '') +
-    '<p class="soon">From Wealth › Exposure; amounts inside funds are estimates.</p></div>';
+    sl + '<p class="soon">From Wealth › Exposure; amounts inside funds are estimates.</p></div>';
 }
 // the trigger card on an idea's page: what would move it, how close, move it up, or set your own
 function trigCardHTML(i) {

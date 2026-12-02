@@ -193,6 +193,99 @@ function threeA(year) {
   return { year:year, paid:Math.min(THREEA_MAX, inTx + marked), inTx:inTx, marked:marked, max:THREEA_MAX };
 }
 
+
+// ─── 4 · safety net: a real scale, what counts, how it moved ─────────────
+function safetyHTML(m) {
+  var out = m.outflow, safe = m.risk.safe, mo = m.months, prevEnd = periodAt(-1).end, prevSafe = null;
+  try { prevSafe = riskOn(prevEnd, m.ov).safe || null; } catch (e) {}   // nothing on Wealth back then → no comparison
+  var prevMo = prevSafe !== null && out > 0 ? prevSafe / out : null, d = prevMo !== null ? mo - prevMo : null;
+  var top = Math.max(8, Math.ceil(mo + 0.5)), W = 640, x = function (v) { return Math.max(0, Math.min(W, v / top * W)); };
+  var ticks = ''; for (var i = 0; i <= top; i++) ticks += '<line x1="' + x(i) + '" x2="' + x(i) + '" y1="48" y2="' + (i === SAFETY[0] || i === SAFETY[1] ? 58 : 54) + '"/>';
+  var labels = ''; for (var j = 0; j <= top; j++) labels += '<text x="' + x(j) + '" y="68" text-anchor="' + (j === 0 ? 'start' : j === top ? 'end' : 'middle') + '"' + (j === SAFETY[0] || j === SAFETY[1] ? ' fill="var(--ink)"' : '') + '>' + j + (j === top ? ' mo' : '') + '</text>';
+  var svg = '<svg class="sf-scale" viewBox="0 0 ' + W + ' 98" role="img" aria-label="' + mo.toFixed(1) + ' months of outflows in cash, on a scale of 0 to ' + top + ' months; target ' + SAFETY[0] + ' to ' + SAFETY[1] + '">' +
+    '<g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' +
+    '<rect x="' + x(SAFETY[0]) + '" y="18" width="' + (x(SAFETY[1]) - x(SAFETY[0])) + '" height="30" class="sf-zone"/>' +
+    '<text x="' + ((x(SAFETY[0]) + x(SAFETY[1])) / 2) + '" y="12" text-anchor="middle" class="sf-zt">target ' + SAFETY[0] + '–' + SAFETY[1] + ' months</text>' +
+    '<rect x="0" y="26" width="' + x(mo) + '" height="14" fill="var(--ink)"/>' +
+    '<line x1="0" x2="' + W + '" y1="48" y2="48" stroke="var(--ink)" stroke-width="1.5"/><g stroke="var(--ink)">' + ticks + '</g>' + labels +
+    (out > 0 ? '<text x="' + x(SAFETY[0]) + '" y="84" text-anchor="middle">' + chf0(SAFETY[0] * out) + '</text><text x="' + x(SAFETY[1]) + '" y="84" text-anchor="middle">' + chf0(SAFETY[1] * out) + '</text>' : '') +
+    (prevMo !== null && Math.abs(x(prevMo) - x(mo)) > 3 ? '<line x1="' + x(prevMo) + '" x2="' + x(prevMo) + '" y1="20" y2="46" stroke="var(--muted)" stroke-dasharray="2 2"/><text x="' + x(prevMo) + '" y="97" text-anchor="' + (x(prevMo) > W - 60 ? 'end' : x(prevMo) < 60 ? 'start' : 'middle') + '" font-size="10">last period ' + prevMo.toFixed(1) + '</text>' : '') +
+    '<line x1="' + x(mo) + '" x2="' + x(mo) + '" y1="16" y2="48" stroke="var(--signal)" stroke-width="2"/><text x="' + Math.min(W - 24, x(mo) + 4) + '" y="14" fill="var(--ink)" font-weight="500">' + mo.toFixed(1) + '</text></g></svg>';
+  var floor = SAFETY[0] * out, full = SAFETY[1] * out, pace = m.mean && m.mean.left > 0 ? m.mean.left : 0;
+  var f1 = safe >= floor ? '<div><b class="num">' + chf0(safe - floor) + '</b><span>above the ' + SAFETY[0] + '-month floor: what you could use and still be safe</span></div>'
+    : '<div><b class="num neg">' + chf0(floor - safe) + '</b><span>still to save to reach the ' + SAFETY[0] + '-month floor</span></div>';
+  var f2 = safe >= full ? '<div><b class="num pos">' + chf0(safe - full) + '</b><span>above the full ' + SAFETY[1] + ' months: room for investing</span></div>'
+    : '<div><b class="num">' + chf0(full - safe) + '</b><span>to the full ' + SAFETY[1] + ' months' + (pace ? ' · about ' + Math.max(1, Math.ceil((full - safe) / pace)) + ' period' + (Math.ceil((full - safe) / pace) > 1 ? 's' : '') + ' at your pace' : '') + '</span></div>';
+  var f3 = prevMo !== null ? '<div><b class="num">' + prevMo.toFixed(1) + ' → ' + mo.toFixed(1) + '</b><span>since ' + periodDay(prevEnd) + ' · cash ' + (safe >= prevSafe ? '+' : '−') + chf0(Math.abs(safe - prevSafe)) + '</span></div>'
+    : '<div><b class="num">–</b><span>needs a Wealth update for last period to compare</span></div>';
+  var cash = m.risk.list.filter(function (x) { return x.lab === 'safe' && x.v; }).sort(function (a, b) { return b.v - a.v; });
+  var rows = cash.map(function (x) {
+    var sh = x.e.id ? acctShare(x.e) : 1;
+    return '<tr><td>' + esc(x.e.name || '') + (sh < 1 ? '<small>your ' + +(sh * 100).toFixed(2) + '% of ' + chf0((+x.e.current_value || 0) * ((x.e.currency && x.e.currency !== 'CHF') ? (+x.e.exchange_rate || 1) : 1)) + '</small>' : '') + '</td><td>' + esc(acctTypeLabel(x.e)) + '</td><td class="r num">' + chf0(x.v) + '</td></tr>';
+  }).join('');
+  return '<section class="card bh-card sf-card"><h3>Emergency cash<span class="r">months you could cover</span></h3>' +
+    '<div class="sf-hero"><div class="sf-big num">' + mo.toFixed(1) + '<small>months</small></div><div class="sf-side"><b class="num">' + chf0(safe) + '</b> in cash ÷ <b class="num">' + chf0(out) + '</b> a month' +
+      (d !== null && Math.abs(d) >= 0.05 ? '<br><span class="' + (d > 0 ? 'pos' : 'neg') + '">' + (d > 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(1) + '</span> since the last period' : '') +
+      ' · target ' + SAFETY[0] + '–' + SAFETY[1] + (mo >= SAFETY[0] ? ' ✓' : '') + '</div></div>' + svg +
+    '<div class="sf-facts">' + f1 + f2 + f3 + '</div>' +
+    '<details class="sf-what" data-act="sfwhat"' + (UI.sfOpen ? ' open' : '') + '><summary>What counts</summary>' + (cash.length ?
+      '<div class="tblwrap"><table class="tbl"><thead><tr><th>Account</th><th>Kind</th><th class="r">Counts</th></tr></thead><tbody>' + rows +
+      '<tr class="sub"><td>Cash you can reach in days</td><td></td><td class="r num">' + chf0(safe) + '</td></tr></tbody></table></div>' : '<p class="soon">No cash accounts on Wealth yet.</p>') +
+    '<p class="soon">Not counted: 3a, pensions, investments, collectibles (they take time to sell or can lose value in a hurry). Outflows: your monthly average, household and your own spending, refunds netted; investing and 3a payments left out.</p></details></section>';
+}
+function acctTypeLabel(e) { var t = acctType(e.account_type); return (t && t[0]) || 'Cash'; }
+function periodDay(d) { return d.getDate() + '.' + (d.getMonth() + 1) + '.'; }
+
+// ─── 4b · 3a as a year: payments on a timeline, next year as twelve months ─
+function threeAPays(year) {
+  return txs().filter(function (tx) { return tx.category === 'Retirement 3a' && String(tx.date).slice(0, 4) === String(year) && tx.type !== 'refund' && tx.type !== 'income'; })
+    .map(function (tx) { return { d:pd(tx.date), a:+tx.amount || 0 }; }).sort(function (a, b) { return a.d - b.d; });
+}
+function lastSafeDay(year) {   // about five working days before 31 December, skipping weekends and Christmas
+  var d = new Date(year, 11, 31), n = 0;
+  while (n < 5) { d = addDays(d, -1); var w = d.getDay(), hol = d.getMonth() === 11 && (d.getDate() === 25 || d.getDate() === 26); if (w !== 0 && w !== 6 && !hol) n++; }
+  return d;
+}
+function threeAHTML(m) {
+  var t = today(), ta = m.threeA, full = ta.paid >= ta.max, pays = threeAPays(ta.year), W = 640, monthly = ta.max / 12;
+  var X = function (d) { return (d.getMonth() + (d.getDate() - 1) / 31) / 12 * W; }, Y = function (v) { return 52 - Math.min(1, v / ta.max) * 44; };
+  var cum = 0, path = 'M0 52', dots = '', lbl = '';
+  pays.forEach(function (p, i) {
+    var x = X(p.d); path += ' L' + x.toFixed(1) + ' ' + Y(cum).toFixed(1); cum += p.a; path += ' L' + x.toFixed(1) + ' ' + Y(cum).toFixed(1);
+    dots += '<circle cx="' + x.toFixed(1) + '" cy="' + Y(cum).toFixed(1) + '" r="3.5" fill="var(--ink)"/>';
+    lbl += '<text x="' + x.toFixed(1) + '" y="' + (Y(cum) - 6).toFixed(1) + '" text-anchor="' + (x > W - 50 ? 'end' : 'middle') + '">' + chf0(p.a) + '</text>';
+  });
+  var endX = ta.year === t.getFullYear() ? X(t) : W; path += ' L' + endX.toFixed(1) + ' ' + Y(cum).toFixed(1);
+  if (ta.marked) { cum += ta.marked; path += ' L' + endX.toFixed(1) + ' ' + Y(cum).toFixed(1); }
+  var mon = 'JFMAMJJASOND'.split(''), ml = mon.map(function (c, i) { return '<text x="' + (i / 12 * W) + '" y="68">' + c + '</text>'; }).join('');
+  var svg = '<svg class="sf-scale" viewBox="0 0 ' + W + ' 74" role="img" aria-label="3a payments in ' + ta.year + ': ' + chf0(ta.paid) + ' of ' + chf0(ta.max) + '"><g font-family="IBM Plex Mono,monospace" font-size="10.5" fill="var(--muted)">' +
+    '<line x1="0" x2="' + W + '" y1="52" y2="52" stroke="var(--ink)" stroke-width="1.5"/><line x1="0" x2="' + W + '" y1="8" y2="8" class="sf-max"/><text x="' + W + '" y="6" text-anchor="end" class="sf-zt">max ' + chf0(ta.max) + '</text>' +
+    '<path d="' + path + '" fill="none" stroke="var(--ink)" stroke-width="2"/>' + dots + lbl + ml + '</g></svg>';
+  // the year to plan: this one until it's maxed, then the next
+  var py = full ? ta.year + 1 : ta.year, P = full ? threeA(py) : ta, cells = '';
+  for (var i = 0; i < 12; i++) {
+    var need = (i + 1) * monthly, isNow = py === t.getFullYear() && i === t.getMonth(), past = py < t.getFullYear() || (py === t.getFullYear() && i < t.getMonth());
+    var cls = P.paid >= need - 0.5 ? 'paid' : past ? 'late' : isNow ? 'now' : '';
+    cells += '<div><i class="' + cls + '"></i>' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i] + '</div>';
+  }
+  var expect = py === t.getFullYear() ? (t.getMonth() + 1) * monthly : 0, behind = Math.max(0, expect - P.paid);
+  var lsd = lastSafeDay(py), rate = parseFloat(setting('marginal_tax', '')) || 0;
+  var f1 = '<div><b class="num' + (P.paid >= P.max ? ' pos' : '') + '">' + chf0(P.paid) + ' / ' + chf0(P.max) + '</b><span>paid for ' + py + (P.paid >= P.max ? ' · maxed ✓' : behind > 1 ? ' · ' + chf0(behind) + ' behind a monthly pace' : py > t.getFullYear() ? ' · on track from 1 January' : ' · on track') + '</span></div>';
+  var f2 = '<div><b class="num">' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][lsd.getDay()] + ' ' + lsd.getDate() + ' Dec</b><span>last safe day for a ' + py + ' payment to land by 31 December (banks need a few working days)</span></div>';
+  var f3 = rate > 0 ? '<div><b class="num">≈ ' + chf0(P.max * rate / 100) + '</b><span>less tax for a full year, at the ' + +rate.toFixed(1) + '% marginal rate you set (estimate) · <button type="button" class="linkbtn" data-act="taxrate">change</button></span></div>'
+    : '<div><b class="num">–</b><span>tax saving: <button type="button" class="linkbtn" data-act="taxrate">set your marginal rate</button> (about 25–30% for a family income in Zürich; your tax assessment shows it)</span></div>';
+  return '<section class="card bh-card sf-card"><h3>Pillar 3a<span class="r">' + chf0(P.max) + ' a year · ' + chf0(monthly) + ' a month</span></h3>' +
+    '<div class="sf-hero"><div class="sf-big num">' + chf0(ta.paid) + '<small>/ ' + chf0(ta.max) + '</small></div><div class="sf-side"><b>' + ta.year + (full ? ' maxed ✓' : '') + '</b> · ' + pays.length + ' payment' + (pays.length === 1 ? '' : 's') + (ta.marked ? ' + ' + chf0(ta.marked) + ' paid outside FlowFin' : '') +
+      '<br>' + (full ? 'deductible on your ' + ta.year + ' tax return' : chf0(ta.max - ta.paid) + ' still fits in ' + ta.year) + '</div></div>' + svg +
+    '<div class="sf-plan"><span class="lbl">' + py + ' · ' + chf0(monthly) + ' a month gets you to the maximum</span><div class="sf-months" role="img" aria-label="' + py + ': ' + chf0(P.paid) + ' paid of ' + chf0(P.max) + '">' + cells + '</div>' +
+      '<p class="soon">Each month fills green as payments to 3a land in your transactions (category Retirement 3a); a month that’s behind shows hatched red. Paying it all in one go fills them all. A lump sum in January is invested for the whole year; the tax saving is the same either way.</p></div>' +
+    '<div class="sf-facts">' + f1 + f2 + f3 + '</div>' +
+    (UI.taxEdit ? '<div class="bh-3a"><label for="taxIn">Your marginal tax rate (%)</label><div class="bh-btns"><input id="taxIn" inputmode="decimal" value="' + (rate || '') + '" placeholder="e.g. 27"><button class="btn primary" data-act="taxsave">Save</button><button class="btn" data-act="taxrate">Cancel</button></div></div>' : '') +
+    '<p class="soon">' + (UI.bh3aEdit ? '' : '<button type="button" class="linkbtn" data-act="bh3a">' + (ta.marked ? 'Change what was paid outside FlowFin in ' + ta.year : 'Paid into 3a outside FlowFin?') + '</button>') + '</p>' +
+    (UI.bh3aEdit ? '<div class="bh-3a"><label for="bh3aIn">Paid into 3a outside FlowFin in ' + ta.year + '</label><div class="bh-btns"><input id="bh3aIn" inputmode="decimal" value="' + (ta.marked || '') + '" placeholder="' + ta.max + '">' +
+      '<button class="btn primary" data-act="bh3asave" data-y="' + ta.year + '">Save</button><button class="btn" data-act="bh3afull" data-y="' + ta.year + '">Maxed</button><button class="btn" data-act="bh3a">Cancel</button></div></div>' : '') + '</section>';
+}
+
 // ─── whole page model ─────────────────────────────────────────────────────
 function behaviourModel() {
   var ov = overrides(), r = roles(), avg = monthlyAverages(), hist = capHistory(), now = hist[hist.length - 1];
@@ -309,20 +402,8 @@ function behaviourHTML() {
   h += moneyHTML(m);
   h += quickHTML(m);
 
-  // 4 · safety net and 3a
-  var ta = m.threeA, full = ta.paid >= ta.max, dleft = daysBetween(today(), new Date(ta.year, 11, 31));
-  var monthsCells = ''; for (var i = 1; i <= 6; i++) monthsCells += '<i class="' + (m.months >= i ? 'on' : m.months > i - 1 ? 'part' : '') + (i >= SAFETY[0] ? ' zone' : '') + '"' + (m.months > i - 1 && m.months < i ? ' style="--p:' + Math.round((m.months - i + 1) * 100) + '%"' : '') + '></i>';
-  h += '<section class="card bh-card"><h3>Safety net and 3a</h3>' +
-    '<div class="lbl">Emergency cash · months covered</div><div class="bh-gauge" role="img" aria-label="' + m.months.toFixed(1) + ' months of ' + SAFETY[1] + '">' + monthsCells + '</div>' +
-    '<p class="soon"><b class="num">' + m.months.toFixed(1) + '</b> months of outflows (' + chf0(m.outflow) + ' a month) · target ' + SAFETY[0] + '–' + SAFETY[1] +
-      (m.months < SAFETY[0] ? ' · ≈ ' + chf0(SAFETY[0] * m.outflow - m.risk.safe) + ' to reach ' + SAFETY[0] : ' ✓') + '</p>' +
-    '<div class="lbl">3a in ' + ta.year + '</div><div class="bh-meter"><span class="fill' + (full ? ' good' : '') + '" style="width:' + Math.min(100, ta.paid / ta.max * 100).toFixed(1) + '%"></span></div>' +
-    '<div class="bh-scale"><span' + (full ? ' class="pos"' : '') + '>' + chf0(ta.paid) + (full ? ' · maxed ✓' : '') + '</span><span>' + chf0(ta.max) + '</span></div>' +
-    '<p class="soon">' + (full ? 'Next year opens on 1 January: ' + chf0(ta.max / 12) + ' a month gets there.' :
-      (today().getMonth() >= 10 ? '<b class="neg">' + dleft + ' days left</b>: ' : '') + chf0(ta.max - ta.paid) + ' still fits in ' + ta.year + '; payments must reach the 3a account by 31 December.') +
-      (UI.bh3aEdit ? '' : ' <button type="button" class="linkbtn" data-act="bh3a">' + (ta.marked ? 'Change what was paid outside FlowFin' : 'Paid outside FlowFin?') + '</button>') + '</p>' +
-    (UI.bh3aEdit ? '<div class="bh-3a"><label for="bh3aIn">Paid into 3a outside FlowFin in ' + ta.year + '</label><div class="bh-btns"><input id="bh3aIn" inputmode="decimal" value="' + (ta.marked || '') + '" placeholder="' + ta.max + '">' +
-      '<button class="btn primary" data-act="bh3asave" data-y="' + ta.year + '">Save</button><button class="btn" data-act="bh3afull" data-y="' + ta.year + '">Maxed</button><button class="btn" data-act="bh3a">Cancel</button></div></div>' : '') + '</section>';
+  // 4 · safety net and 3a (precise version approved 2.12.2026, mockup "FlowFin Safety Net")
+  h += safetyHTML(m) + threeAHTML(m);
 
   // 5 · investing: the pot fills with every day under your room, and is split between ETFs and cash
   h += investHTML(m);

@@ -1035,3 +1035,30 @@ details.fold>summary:hover h3{color:var(--muted)}
 .bottomnav .moresheet button{border:0;border-bottom:1px solid var(--rule);color:var(--ink);font-size:16px;text-align:left;padding:14px 16px;overflow:visible}
 .bottomnav .moresheet button:last-child{border-bottom:0}
 .bottomnav .moresheet button.on{font-weight:700;border-top:0;box-shadow:inset 3px 0 0 var(--signal)}
+
+/* Safety net + 3a, precise version (2.12.2026) */
+.sf-card .sf-hero{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:4px 0 10px}
+.sf-big{font-size:40px;line-height:1;font-weight:500;letter-spacing:-.02em}
+.sf-big small{font-size:14px;color:var(--muted);margin-left:6px;letter-spacing:0}
+.sf-side{font-size:13px;color:var(--muted);line-height:1.5;min-width:0}
+.sf-side b{color:var(--ink);font-weight:500}.sf-side .pos{color:var(--good)}.sf-side .neg{color:var(--signal)}
+.sf-scale{display:block;width:100%;height:auto;margin:6px 0 4px;overflow:visible}
+.sf-zone{fill:var(--cal1);stroke:var(--good);stroke-width:1;stroke-dasharray:3 2}
+.sf-zt{fill:var(--good)}
+.sf-max{stroke:var(--good);stroke-dasharray:4 3}
+.sf-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:10px 0}
+.sf-facts>div{background:var(--paper);padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.sf-facts b{font-size:16px;font-weight:500}.sf-facts b.pos{color:var(--good)}.sf-facts b.neg{color:var(--signal)}
+.sf-facts span{font-size:12px;color:var(--muted);line-height:1.4}
+@media (max-width:560px){.sf-facts{grid-template-columns:1fr}.sf-big{font-size:34px}}
+.sf-what summary{cursor:pointer;font-size:13px;font-weight:500;padding:6px 0}
+.sf-what td small{display:block;color:var(--muted);font-size:11px}
+.sf-what tr.sub td{font-weight:500;border-top:1px solid var(--ink)}
+.sf-plan{margin:10px 0 4px}.sf-plan .lbl{font-size:12px;color:var(--muted)}
+.sf-months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin:6px 0}
+.sf-months>div{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--muted);font-family:var(--f-mono)}
+.sf-months i{display:block;width:100%;height:22px;background:var(--cal1);border:1px solid var(--rule);box-sizing:border-box}
+.sf-months i.paid{background:var(--good);border-color:var(--good)}
+.sf-months i.now{border:2px solid var(--signal)}
+.sf-months i.late{border-color:var(--signal);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--signal) 3px 4px)}
+@media (max-width:420px){.sf-months{grid-template-columns:repeat(6,minmax(0,1fr))}}

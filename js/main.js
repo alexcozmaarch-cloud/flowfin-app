@@ -311,6 +311,7 @@ function openDrill(el) {
 }
 document.addEventListener('toggle', function (e) {
   var d = e.target;
+  if (d.matches && d.matches('details[data-act=sxwhere]')) { UI.sxWhere = d.open; return; }
   if (d.matches && d.matches('details[data-act=sfwhat]')) { UI.sfOpen = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhhow]')) { UI.bhHow = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhlabels]')) { UI.bhLabels = d.open; return; }

@@ -3,12 +3,16 @@
 // Wealth accounts it matches (month-end values), and from Holdings for the broker. Approved 30.11.2026 (mockup "FlowFin Exposure").
 //
 // exposure_v = { d, accounts:[{ k, n, match, fallback, src, note, mix }], funds:{ SYM:{ n, mix } }, names:{ TICKER:'Name' } }
-// mix = { classes:{ shares, bonds, property, commodities, cash }, regions:{…}, ccy:{…}, co:{ TICKER: % of the account } }
+// mix = { classes:{ shares, bonds, property, commodities, cash }, regions:{…}, ccy:{…}, co:{ TICKER: % of the account },
+//         parts:[{ n:'UK shares', p:% of the account's shares, idx:'uk' }] }   → sectors, through D.idx[idx].sec
+// D.idx = { world:{ n, d, sec:{ 'Information technology':31.2, … } }, uk:{…}, ch:{…} }   (world = the benchmark, ≈ VWRA)
+// D.sectors = { TICKER:'Information technology' } for single shares (broker holdings and ideas). Sectors added 2.12.2026.
 import { chf0, esc, ownShare } from './core.js';
 import { positions, posValue } from './holdings.js';
 import { setting } from './transactions.js';
 
-var VIEWS = [['classes', 'Asset classes'], ['regions', 'Regions'], ['ccy', 'Currencies'], ['co', 'Companies'], ['acc', 'Accounts']];
+var VIEWS = [['classes', 'Asset classes'], ['regions', 'Regions'], ['ccy', 'Currencies'], ['sec', 'Sectors'], ['co', 'Companies'], ['acc', 'Accounts']];
+var DEFENSIVE = ['Health care', 'Consumer staples', 'Financials'], WHAT_IF = 50000;
 var CLASS_N = { shares:'Shares', bonds:'Bonds', property:'Property', commodities:'Commodities', cash:'Cash' };
 var SHADES = ['var(--ink)', 'var(--s2)', 'var(--signal)', 'var(--s3)', 'var(--s4)', 'var(--shade)', 'var(--paper)'];
 
@@ -18,7 +22,7 @@ function acctVal(e) { return (+e.current_value || 0) * ((e.currency && e.currenc
 
 function model() {
   var D = data(); if (!D) return null;
-  var out = { d:D.d, total:0, classes:{}, regions:{}, ccy:{}, co:{}, accounts:[], names:D.names || {} };
+  var out = { d:D.d, total:0, classes:{}, regions:{}, ccy:{}, co:{}, accounts:[], names:D.names || {}, sec:{}, secT:0, parts:{}, idx:D.idx || {}, sectors:D.sectors || {} };
   function add(map, k, v) { map[k] = (map[k] || 0) + v; }
   function take(name, value, mix, src, note, est) {
     if (!(value > 0) || !mix) return;
@@ -27,6 +31,17 @@ function model() {
     ['classes', 'regions', 'ccy'].forEach(function (g) { var m = mix[g] || {}; Object.keys(m).forEach(function (k) { add(out[g], k, value * m[k] / 100); }); });
     Object.keys(mix.co || {}).forEach(function (t) { var v = value * mix.co[t] / 100, k = key(t); A.co[k] = (A.co[k] || 0) + v; (out.co[k] = out.co[k] || { t:k, v:0, by:{} }).v += v; out.co[k].by[name] = (out.co[k].by[name] || 0) + v; });
     out.accounts.push(A);
+    // sectors: only the shares part of an account, split by where its shares are (world / UK / Swiss …)
+    var sh = value * ((mix.classes || {}).shares || 0) / 100; if (!(sh > 0)) return;
+    var parts = mix.parts || (mix.sec ? [{ n:'Shares', p:100, sec:mix.sec }] : [{ n:'Shares', p:100, idx:'world' }]);
+    parts.forEach(function (pt) {
+      var v = sh * pt.p / 100, sec = pt.sec || (out.idx[pt.idx] || {}).sec; if (!(v > 0)) return;
+      var k = pt.idx || pt.n, P = out.parts[k] = out.parts[k] || { n:pt.n, idx:pt.idx, v:0, by:{} }; P.v += v; P.by[name] = (P.by[name] || 0) + v;
+      out.secT += v;
+      if (!sec) { add(out.sec, 'Unclassified', v); return; }
+      var tot = Object.keys(sec).reduce(function (s, x) { return s + sec[x]; }, 0) || 100;
+      Object.keys(sec).forEach(function (x) { add(out.sec, x, v * sec[x] / tot); });
+    });
   }
   // pensions and other accounts, matched to the Wealth tab by name
   (D.accounts || []).forEach(function (a) {
@@ -41,7 +56,7 @@ function model() {
     positions().forEach(function (p) {
       if (!(p.sh > 1e-9)) return; var v = posValue(p), k = key(p.t), f = funds[k];
       if (f) { take((f.n || k) + ' · IBKR', v, f.mix, 'fund look-through', '', true); return; }
-      take((p.n || p.t) + ' · IBKR', v, { classes:{ shares:100 }, regions:{ 'Direct shares':100 }, ccy:(function () { var c = {}; c[p.ccy || 'USD'] = 100; return c; })(), co:(function () { var c = {}; c[k] = 100; return c; })() }, 'Holdings', '', false);
+      take((p.n || p.t) + ' · IBKR', v, { classes:{ shares:100 }, regions:{ 'Direct shares':100 }, ccy:(function () { var c = {}; c[p.ccy || 'USD'] = 100; return c; })(), co:(function () { var c = {}; c[k] = 100; return c; })(), sec:(function () { var c = {}; c[(D.sectors || {})[k] || 'Unclassified'] = 100; return c; })() }, 'Holdings', '', false);
     });
   } catch (e) {}
   return out;
@@ -52,6 +67,43 @@ function ownedFor(ticker) {
   var M = model(); if (!M) return null;
   var c = M.co[key(ticker)]; if (!c) return { total:0, parts:[], all:M.total };
   return { total:c.v, parts:Object.keys(c.by).map(function (n) { return { n:n, v:c.by[n] }; }).sort(function (a, b) { return b.v - a.v; }), all:M.total };
+}
+
+// your share of one sector against the world, for the idea page
+function sectorFor(ticker) {
+  var M = model(); if (!M || !M.secT) return null;
+  var s = M.sectors[key(ticker)], W = (M.idx.world || {}).sec || {}; if (!s) return null;
+  return { s:s, me:(M.sec[s] || 0) / M.secT * 100, w:W[s] || 0 };
+}
+function signed(x) { var r = Math.round(x); return r > 0 ? '+' + r : r < 0 ? '−' + Math.abs(r) : '0'; }
+function sectorsHTML(M) {
+  var T = M.secT, W = (M.idx.world || {}).sec || {}; if (!T) return '<p class="soon">No sector data yet: the next look-through adds it.</p>';
+  var names = Object.keys(M.sec).concat(Object.keys(W)).filter(function (x, i, a) { return a.indexOf(x) === i; });
+  var rows = names.map(function (n) { var me = (M.sec[n] || 0) / T * 100, w = W[n] || 0, af = ((M.sec[n] || 0) + WHAT_IF * w / 100) / (T + WHAT_IF) * 100; return { n:n, me:me, w:w, af:af, v:M.sec[n] || 0 }; })
+    .filter(function (r) { return r.me >= 0.05 || r.w >= 0.05; }).sort(function (a, b) { return (b.w || b.me / 10) - (a.w || a.me / 10); });
+  var top = Math.max(10, Math.ceil(Math.max.apply(null, rows.map(function (r) { return Math.max(r.me, r.w, r.af); })) / 5) * 5 + 2), pct = function (x) { return (x / top * 100).toFixed(1) + '%'; };
+  var def = function (k) { return DEFENSIVE.reduce(function (s, n) { var r = rows.filter(function (x) { return x.n === n; })[0]; return s + (r ? r[k] : 0); }, 0); };
+  var gap = rows.slice().sort(function (a, b) { return Math.abs(b.me - b.w) - Math.abs(a.me - a.w); })[0], it = rows.filter(function (r) { return r.n === gap.n; })[0];
+  var dm = def('me'), dw = def('w');
+  var h = '<div class="sx-tilt"><div><b>' + (dm - dw >= 3 ? 'Defensive' : dm - dw <= -3 ? 'Growth-leaning' : 'Close to the world') + '</b><span>health care, staples and financials together ' + Math.round(dm) + '% · world ' + Math.round(dw) + '%</span></div>' +
+    '<div><b class="num' + (gap.me < gap.w ? ' neg' : '') + '">' + signed(gap.me - gap.w) + '</b><span>points ' + (gap.me < gap.w ? 'light' : 'heavy') + ' on ' + esc(gap.n.toLowerCase()) + ' (' + Math.round(gap.me) + '% vs ' + Math.round(gap.w) + '%), your biggest gap</span></div>' +
+    '<div><b class="num">≈ ' + Math.round(it.af) + '%</b><span>' + esc(gap.n.toLowerCase()) + ' after ' + chf0(WHAT_IF) + ' more in VWRA (green dot)</span></div></div>' +
+    '<div class="sx-key"><span><i class="k1"></i>you</span><span><i class="k2"></i>world (' + esc((M.idx.world || {}).n || 'MSCI ACWI ≈ VWRA') + ')</span><span><i class="k3"></i>after ' + chf0(WHAT_IF) + ' more in VWRA</span><span class="num r">± 3 points</span></div>' +
+    '<div class="sx-rows" role="table" aria-label="Your shares by sector against the world">' + rows.map(function (r) {
+      var d = r.me - r.w, cls = d >= 2 ? 'over' : d <= -2 ? 'under' : '';
+      return '<div class="sx-r" role="row"><span class="sx-n" role="cell">' + esc(r.n) + '</span><span class="sx-b" role="cell" aria-label="you ' + r.me.toFixed(0) + '%, world ' + r.w.toFixed(0) + '%"><i class="me" style="width:' + pct(r.me) + '"></i>' +
+        (W[r.n] !== undefined ? '<i class="af" style="left:' + pct(r.af) + '"></i><i class="w" style="left:' + pct(r.w) + '"></i>' : '') + '</span>' +
+        '<span class="num sx-v" role="cell">' + Math.round(r.me) + '%<small>' + chf0(r.v) + '</small></span><span class="num sx-d ' + cls + '" role="cell">' + (W[r.n] !== undefined ? signed(d) : '') + '</span></div>';
+    }).join('') + '</div>';
+  var P = Object.keys(M.parts).map(function (k) { return M.parts[k]; }).sort(function (a, b) { return b.v - a.v; });
+  h += '<details class="sx-where" data-act="sxwhere"' + (UI.sxWhere ? ' open' : '') + '><summary>Where the tilt comes from</summary><div class="tblwrap"><table class="tbl"><thead><tr><th>Part of your shares</th><th class="r">CHF</th><th>Leans towards</th></tr></thead><tbody>' +
+    P.map(function (p) {
+      var sec = (M.idx[p.idx] || {}).sec || {}, ks = Object.keys(sec).sort(function (a, b) { return sec[b] - sec[a]; }).slice(0, 3), tech = sec['Information technology'];
+      return '<tr><td>' + esc(p.n) + '<small>' + esc(Object.keys(p.by).map(function (n) { return n.split(' · ')[0]; }).join(', ')) + '</small></td><td class="r num">' + chf0(p.v) + '</td><td>' +
+        (p.idx === 'world' ? 'the world mix' + (tech ? ': tech ' + Math.round(tech) + '%' : '') : esc(ks.map(function (k) { return k.toLowerCase() + ' ' + Math.round(sec[k]) + '%'; }).join(', ')) + (tech !== undefined ? '; tech ' + Math.round(tech) + '%' : '')) + '</td></tr>';
+    }).join('') + '</tbody></table></div></details>';
+  var src = Object.keys(M.idx).map(function (k) { var x = M.idx[k]; return x.n + (x.d ? ' (' + String(x.d).split('-').reverse().join('.') + ')' : ''); });
+  return h + '<p class="soon">Only the ' + chf0(T) + ' you hold in shares; bonds, property funds and cash aren’t split. Each fund’s shares are split by where they are (world, UK, Swiss), then by that market’s index sectors' + (src.length ? ': ' + esc(src.join(', ')) : '') + '. Estimates, about ±3 points; the monthly broker check refreshes them.</p>';
 }
 
 function stackHTML(map, total, names) {
@@ -74,6 +126,7 @@ function exposureHTML() {
   if (view === 'classes') h += stackHTML(M.classes, T, CLASS_N);
   else if (view === 'regions') h += stackHTML(M.regions, T, {});
   else if (view === 'ccy') h += stackHTML(M.ccy, T, { CHF:'Swiss franc', USD:'US dollar', EUR:'Euro', GBP:'Pound', JPY:'Yen', Emerging:'Emerging-market currencies' });
+  else if (view === 'sec') h += sectorsHTML(M);
   else if (view === 'co') {
     var ideaT = {}; (DATA.Settings || []).forEach(function (r) { if (/^idea_/.test(r.key || '')) try { var o = JSON.parse(r.value); if (o.ticker) ideaT[key(o.ticker)] = 1; } catch (e) {} });
     var accN = M.accounts.map(function (a) { return a.n; });
@@ -92,4 +145,4 @@ function exposureHTML() {
   return h + '</section>';
 }
 
-export { exposureHTML, ownedFor, model as exposureModel, key as exposureKey };
+export { exposureHTML, ownedFor, sectorFor, model as exposureModel, key as exposureKey };

@@ -543,14 +543,36 @@ module.exports = async function () {
     data.Transaction.push({ id: 'cx1', date: ds, description: 'Booster box - Cardmarket', category: 'Collectibles', subcategory: 'TCG Investing', amount: 120, type: 'investment', account: 'credit_card', tags: 'sealed' });
     var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await pg.waitForTimeout(800); await h.settled(app, 10000);
     var t = await pg.innerText('#view');
-    ['Where it went', 'Collectibles this period', 'Your wealth by risk', 'Safety net and 3a'].forEach(function (x) { h.assert(t.indexOf(x) > -1, x + ' missing'); });
+    ['Where it went', 'Collectibles this period', 'Your wealth by risk', 'Emergency cash', 'Pillar 3a'].forEach(function (x) { h.assert(t.indexOf(x) > -1, x + ' missing'); });
     h.assert(/cap 9% · /.test(t), 'starting share 9%');
     h.eq(app.store.Transaction.cx1.type, 'expense', 'card purchase logged as investment is now spending');
-    h.assert(/3A IN \d{4}[\s\S]*7.258 · maxed/i.test(t) || new Date().getFullYear() > 2026, '3a 2026 marked as maxed');
+    h.assert(/Pillar 3a[\s\S]*2026 maxed/i.test(t) || new Date().getFullYear() > 2026, '3a 2026 marked as maxed');
     await pg.click('summary:has-text("How this cap was set")'); await pg.waitForTimeout(150);
     h.eq(await pg.locator('.bh-checks li').count(), 6, 'six checks');
     await pg.click('[data-act=bhview][data-v=avg]'); await pg.waitForTimeout(200);
     h.assert(/Average of the last/.test(await pg.innerText('#view')), 'average view');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Safety net, precise: months on a scale, what counts with shares, 3a timeline, months grid, tax rate', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    data.NetWorthEntry.push({ id: 'jsav', name: 'Joint savings', account_type: 'savings_account', currency: 'CHF', current_value: 10000, total_invested: 0, exchange_rate: 1 });
+    data.Settings.push({ id: 'shj', key: 'acct_share_jsav', value: '40' });
+    var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000);
+    var t = await pg.innerText('#view');
+    h.assert(/\d+\.\d\s*months/.test(t), 'months figure');
+    h.assert(/in cash ÷/.test(t) && /target 3–6/.test(t), 'cash ÷ outflow line');
+    h.eq(await pg.locator('.sf-card .sf-scale').count(), 2, 'scale + 3a timeline');
+    h.assert(/3-month floor/.test(t) && /full 6 months/.test(t), 'facts');
+    await pg.click('summary:has-text("What counts")'); await pg.waitForTimeout(150);
+    var w = await pg.innerText('.sf-what');
+    h.assert(/Joint savings[\s\S]*your 40% of 10.000[\s\S]*4.000/.test(w), 'joint account at your share: ' + w.slice(0, 300));
+    h.assert(/Not counted: 3a/.test(w), 'what is left out');
+    h.eq(await pg.locator('.sf-months > div').count(), 12, 'twelve months');
+    h.assert(/last safe day/.test(t), 'last safe day');
+    await pg.click('[data-act=taxrate]'); await pg.waitForTimeout(150);
+    await pg.fill('#taxIn', '27'); await pg.click('[data-act=taxsave]'); await h.settled(app);
+    h.assert(/≈ 1.960/.test(await pg.innerText('#view')), 'tax saving shown at 27% of 7258');
+    await h.settled(app, 8000); h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'marginal_tax' && String(r.value) === '27'; }), 'rate saved: ' + JSON.stringify(Object.values(app.store.Settings).filter(function (r) { return /tax/.test(r.key); })));
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Behaviour labels: moving Collectibles to Personal takes it out of the cap', async function () {

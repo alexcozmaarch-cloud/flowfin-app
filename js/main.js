@@ -48,6 +48,8 @@ document.addEventListener('click', function (e) {
   if (act === 'delyes') { var id = FORM.id, d = FORM.description; closeModal(); return removeWithUndo('“' + (d || 'Transaction') + '”', [['Transaction', id]]); }
   if (act === 'wkmail') return saveSetting('weekly_email', a.getAttribute('data-v')).then(function () { toast(a.getAttribute('data-v') === 'off' ? 'Weekly e-mail off' : 'Weekly e-mail on'); draw(); });
   if (act === 'morenav') { UI.moreOpen = !UI.moreOpen; return drawNav(); }
+  if (act === 'taxrate') { UI.taxEdit = !UI.taxEdit; return draw(); }
+  if (act === 'taxsave') { var tr = parseFloat((($('taxIn') || {}).value || '').replace(',', '.')); if (!(tr >= 0 && tr < 60)) return toast('Enter a percent, e.g. 27'); UI.taxEdit = false; return saveSetting('marginal_tax', tr ? String(tr) : '').then(function () { toast('Tax rate saved'); draw(); }); }
   if (act === 'owedsort') { UI.owedSort = a.getAttribute('data-v'); return draw(); }
   if (act === 'binempty') { UI.binAsk = true; return draw(); }
   if (act === 'binemptyno') { UI.binAsk = false; return draw(); }
@@ -309,6 +311,7 @@ function openDrill(el) {
 }
 document.addEventListener('toggle', function (e) {
   var d = e.target;
+  if (d.matches && d.matches('details[data-act=sfwhat]')) { UI.sfOpen = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhhow]')) { UI.bhHow = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhlabels]')) { UI.bhLabels = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhpattern]')) { UI.bhPattern = d.open; return; }

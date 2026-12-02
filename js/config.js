@@ -45,8 +45,10 @@ var NAV = [
   { label:'Wealth',   items:[['wealth','Wealth & Assets']] },
   { label:'App',      items:[['settings','Settings']] }
 ];
-var APP_VERSION = '01.12.2026 · 3';   // shown in Settings so you can check the phone has the latest
-var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['goals','Goals'],['monthly','Monthly'],['wealth','Wealth']];
+var APP_VERSION = '02.12.2026 · 1';   // shown in Settings so you can check the phone has the latest
+var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['ideas','Ideas'],['wealth','Wealth'],['more','More']];
+// behind “More” on phones (2.12.2026: Ideas moved into the bar)
+var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['settings','Settings']];
 var BUILT = { ideas:1, behaviour:1, dashboard:1, transactions:1, budgets:1, goals:1, subscriptions:1, anomalies:1, monthly:1, wealth:1, settings:1 };
 
 // Day / Evening / Automatic (follows the phone). Applied here, before anything is drawn, so the page never flashes.

@@ -11,7 +11,7 @@ import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel
 import { COLL_KEY, DCHART_KEY, FOLD_KEY, PROJ_KEY, foldState, periodDay, savingsChart } from './dashboard.js';
 import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoal, readGoal, recordContribs, saveGoal } from './goals.js';
 import { importFiles } from './import.js';
-import { draw, go } from './nav.js';
+import { draw, drawNav, go } from './nav.js';
 import { saveSetting } from './settings.js';
 import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel } from './ideas.js';
 import { lastSalary } from './payday.js';
@@ -25,6 +25,7 @@ import { WFORM, accounts, closeWForm, deleteAcct, drawAcct, isArchived, openAcct
 
 // ─── events (delegated) ───────────────────────────────────────────────────
 document.addEventListener('click', function (e) {
+  if (UI.moreOpen && !e.target.closest('#bottomnav')) { UI.moreOpen = false; drawNav(); }
   var n = e.target.closest('[data-nav]'); if (n) return go(n.getAttribute('data-nav'));
   var tx = e.target.closest('[data-tx]'); if (tx) return openTx(tx.getAttribute('data-tx'));
   var dr = e.target.closest('[data-drill]'); if (dr) return openDrill(dr);
@@ -46,6 +47,7 @@ document.addEventListener('click', function (e) {
   if (act === 'delno') { readForm(); FORM._confirmDelete = false; return drawModal(); }
   if (act === 'delyes') { var id = FORM.id, d = FORM.description; closeModal(); return removeWithUndo('“' + (d || 'Transaction') + '”', [['Transaction', id]]); }
   if (act === 'wkmail') return saveSetting('weekly_email', a.getAttribute('data-v')).then(function () { toast(a.getAttribute('data-v') === 'off' ? 'Weekly e-mail off' : 'Weekly e-mail on'); draw(); });
+  if (act === 'morenav') { UI.moreOpen = !UI.moreOpen; return drawNav(); }
   if (act === 'owedsort') { UI.owedSort = a.getAttribute('data-v'); return draw(); }
   if (act === 'binempty') { UI.binAsk = true; return draw(); }
   if (act === 'binemptyno') { UI.binAsk = false; return draw(); }

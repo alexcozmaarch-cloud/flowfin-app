@@ -26,10 +26,13 @@ function drawNav() {
   }); });
   $('side').innerHTML = '<div class="brand">FlowFin<b>.</b></div><nav class="navlinks" aria-label="Pages">' + links + '</nav>' +
     '<button class="navlink' + (UI.page === 'settings' ? ' on' : '') + '" data-nav="settings">Settings</button>';
+  var inMore = MORE_NAV.some(function (m) { return m[0] === UI.page; });
   $('bottomnav').innerHTML = MOBILE_NAV.map(function (it) {
     if (it[0] === 'add') return '<button class="plus" data-act="addtx" aria-label="Add transaction">+</button>';
+    if (it[0] === 'more') return '<button class="' + (inMore || UI.moreOpen ? 'on' : '') + '" data-act="morenav" aria-expanded="' + !!UI.moreOpen + '" aria-controls="moresheet">More</button>';
     return '<button class="' + (UI.page === it[0] ? 'on' : '') + '" data-nav="' + it[0] + '">' + it[1] + navBadge(it[0]) + '</button>';
-  }).join('');
+  }).join('') + (UI.moreOpen ? '<div class="moresheet" id="moresheet" role="menu">' + MORE_NAV.map(function (m) {
+      return '<button role="menuitem" class="' + (UI.page === m[0] ? 'on' : '') + '" data-nav="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' : '');
 }
 // Transactions carries the count of transactions waiting for review
 function navBadge(page) {
@@ -37,7 +40,7 @@ function navBadge(page) {
   var n = reviewCount(); return n ? ' <span class="nbadge" aria-label="' + n + ' to review">' + n + '</span>' : '';
 }
 function reviewCount() { return anomalyList().filter(function (x) { return !x.tx.anomaly_status; }).length + priceAlerts().length; }
-function go(page) { if (page === 'transactions') UI.txTab = 'all'; UI.page = page; location.hash = page; window.scrollTo(0, 0); draw(); }
+function go(page) { UI.moreOpen = false; if (page === 'transactions') UI.txTab = 'all'; UI.page = page; location.hash = page; window.scrollTo(0, 0); draw(); }
 
 // ─── draw dispatcher (pages never call each other) ────────────────────────
 function draw() {

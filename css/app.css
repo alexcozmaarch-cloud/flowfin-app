@@ -892,8 +892,9 @@ details.fold>summary:hover h3{color:var(--muted)}
 @media print{body.print-tax *{visibility:hidden}body.print-tax #hd-tax,body.print-tax #hd-tax *{visibility:visible}body.print-tax #hd-tax{position:absolute;left:0;top:0;width:100%;border:0}body.print-tax #hd-tax .bh-btns,body.print-tax #hd-tax .seg2{display:none}}
 
 /* payday checklist (Dashboard) */
-.pd-card{border:2px solid var(--ink);display:grid;gap:12px;margin-bottom:18px}
-.pd-prog{display:flex;gap:4px}.pd-prog i{flex:1;height:6px;background:var(--shade)}.pd-prog i.on{background:var(--ink)}
+.pd-card{border:2px solid var(--ink);display:grid;gap:12px;margin-bottom:18px;padding:14px 16px 16px}
+.pd-card h3{margin:0}
+.pd-prog{display:flex;gap:4px;width:100%}.pd-prog i{display:block;flex:1 1 0;height:6px;background:var(--rule)}.pd-prog i.on{background:var(--ink)}
 .pd-steps{display:grid}
 .pd-step{display:grid;grid-template-columns:30px minmax(0,1fr) auto 28px;gap:4px 10px;align-items:start;padding:10px 0;border-top:1px solid var(--rule)}
 .pd-box{width:24px;height:24px;border:2px solid var(--ink);background:transparent;color:var(--paper);display:grid;place-items:center;font-size:14px;cursor:pointer;padding:0;margin-top:1px}
@@ -1027,3 +1028,10 @@ details.fold>summary:hover h3{color:var(--muted)}
 .dupbtns{display:flex;gap:6px;flex-wrap:wrap}
 .dupcard .duprow:last-of-type{border-bottom:0}
 @media (max-width:560px){.dupcard .duprow{grid-template-columns:minmax(0,1fr)}}
+
+.pd-step .pd-hide{width:28px;height:28px;min-width:28px;min-height:28px;padding:0;display:grid;place-items:center;font-size:14px}
+/* "More" on the phone bar (2.12.2026: Ideas in the bar; Goals, Monthly, Behaviour, Owed, Settings behind More) */
+.moresheet{position:absolute;right:max(8px,env(safe-area-inset-right,0px));bottom:calc(100% + 2px);background:var(--bg);border:2px solid var(--ink);display:grid;min-width:200px;box-shadow:0 -6px 24px rgba(0,0,0,.18)}
+.bottomnav .moresheet button{border:0;border-bottom:1px solid var(--rule);color:var(--ink);font-size:16px;text-align:left;padding:14px 16px;overflow:visible}
+.bottomnav .moresheet button:last-child{border-bottom:0}
+.bottomnav .moresheet button.on{font-weight:700;border-top:0;box-shadow:inset 3px 0 0 var(--signal)}

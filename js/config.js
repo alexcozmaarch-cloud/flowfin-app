@@ -6,7 +6,7 @@ var URL_KEY = 'ff_url_v1';
 var CACHE_KEY = 'ff_cache_v1';
 var KEY_KEY = 'ff_key_v1';
 var _cache = null;                         // last good data payload (also in localStorage)
-var TABLES = ['Transaction','Rule','Budget','CategorySettings','FundAllocation','FinancialGoal','GoalContribution','Subscription','NetWorthEntry','AssetSnapshot','Settings','Category'];
+var TABLES = ['Transaction','Rule','Budget','CategorySettings','FundAllocation','FinancialGoal','GoalContribution','Subscription','NetWorthEntry','AssetSnapshot','Settings','Category','JointTx'];
 var DATA = {};                              // table name → rows
 var UI = { page:'dashboard', periodOffset:0, sync:'idle', syncMsg:'', lastSync:null,
            tx:{ scope:'period', q:'', type:'', category:'', account:'', sub:'', from:'', to:'', tag:'', dayToDay:false } };
@@ -42,14 +42,14 @@ var NAV = [
   { label:'Overview', items:[['dashboard','Dashboard'],['transactions','Transactions']] },
   { label:'Planning', items:[['budgets','Budgets'],['goals','Goals']] },
   { label:'Analysis', items:[['monthly','Monthly'],['behaviour','Behaviour'],['ideas','Ideas']] },
-  { label:'Wealth',   items:[['wealth','Wealth & Assets']] },
+  { label:'Wealth',   items:[['wealth','Wealth & Assets'],['joint','Joint account']] },
   { label:'App',      items:[['settings','Settings']] }
 ];
-var APP_VERSION = '03.12.2026 · 1';   // shown in Settings so you can check the phone has the latest
+var APP_VERSION = '03.12.2026 · 2';   // shown in Settings so you can check the phone has the latest
 var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['ideas','Ideas'],['wealth','Wealth'],['more','More']];
 // behind “More” on phones (2.12.2026: Ideas moved into the bar)
-var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['settings','Settings']];
-var BUILT = { ideas:1, behaviour:1, dashboard:1, transactions:1, budgets:1, goals:1, subscriptions:1, anomalies:1, monthly:1, wealth:1, settings:1 };
+var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['joint','Joint account'],['settings','Settings']];
+var BUILT = { joint:1, ideas:1, behaviour:1, dashboard:1, transactions:1, budgets:1, goals:1, subscriptions:1, anomalies:1, monthly:1, wealth:1, settings:1 };
 
 // Day / Evening / Automatic (follows the phone). Applied here, before anything is drawn, so the page never flashes.
 var THEME_KEY = 'ff_theme_v1';

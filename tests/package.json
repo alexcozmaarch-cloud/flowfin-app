@@ -6,9 +6,12 @@
     "test": "node run.js"
   },
   "devDependencies": {
-    "playwright": "1.63.0",
-    "chart.js": "4.4.1",
     "acorn": "8.19.0",
-    "acorn-walk": "8.3.5"
+    "acorn-walk": "8.3.5",
+    "chart.js": "4.4.1",
+    "playwright": "1.63.0"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^3.11.174"
   }
 }

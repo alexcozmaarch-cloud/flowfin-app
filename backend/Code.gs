@@ -27,15 +27,16 @@ var TABLES = {
   NetWorthEntry:    ['id','name','account_type','is_liability','currency','current_value','total_invested','institution','account_number','icon','color','exchange_rate','notes','last_updated','created_date','updated_date'],
   AssetSnapshot:    ['id','entry_id','date','value','total_invested','exchange_rate','created_date','updated_date'],
   Settings:         ['id','key','value','updated_date'],
-  Category:         ['id','category','subcategory','sort','created_date','updated_date']   // one row per subcategory; an empty subcategory = the category itself
+  Category:         ['id','category','subcategory','sort','created_date','updated_date'],   // one row per subcategory; an empty subcategory = the category itself
+  JointTx:          ['id','date','booking_date','description','detail','amount','balance','card','kind','grp','sub','ord','created_date','updated_date']   // the joint account, imported from UBS (API 8)
 };
 
-var NUMERIC = ['sort','orig_amount','fx_rate','fx_fee','priority','amount','monthly_limit','pct','target_amount','current_amount','saving_pct','net','current_value','total_invested','exchange_rate','value'];
+var NUMERIC = ['sort','balance','ord','orig_amount','fx_rate','fx_fee','priority','amount','monthly_limit','pct','target_amount','current_amount','saving_pct','net','current_value','total_invested','exchange_rate','value'];
 var BOOLEAN = ['is_default','rollover_enabled','is_liability','auto_detected'];
 
 var SS_ = null;
 function ss_() { return SS_ || (SS_ = SpreadsheetApp.openById(SHEET_ID)); }   // opened once per request
-var API_VERSION = 7;   // 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
+var API_VERSION = 8;   // 8: JointTx table (joint account), created on first save · 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
 
 function setup() {
   var ss = ss_();
@@ -322,8 +323,14 @@ function batch_(ops) {
   return results;
 }
 
+// a table added in a newer version gets its tab on first save, even before setup() is run again
+function sheetFor_(table) {
+  var ss = ss_(), sh = ss.getSheetByName(table);
+  if (!sh) { sh = ss.insertSheet(table); sh.getRange(1, 1, 1, TABLES[table].length).setValues([TABLES[table]]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
 function upsert_(table, row) {
-  var sh = ss_().getSheetByName(table);
+  var sh = sheetFor_(table);
   var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   var now = new Date().toISOString();
   if (!row.id) { row.id = Utilities.getUuid(); row.created_date = now; }
@@ -344,7 +351,7 @@ function upsert_(table, row) {
 
 // Many rows in one go: one read, one write for changed rows, one write for new rows
 function upsertMany_(table, rows) {
-  var sh = ss_().getSheetByName(table);
+  var sh = sheetFor_(table);
   var lastCol = sh.getLastColumn(), lastRow = sh.getLastRow();
   var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
   var data = lastRow > 1 ? sh.getRange(2, 1, lastRow - 1, lastCol).getValues() : [];

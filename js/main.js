@@ -20,6 +20,7 @@ import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js'
 import { behaviourModel, quickSave, readBhForm, saleRow, saveLabel, wantPark, wantDone } from './behaviour.js';
 import { startMic, voicePreview } from './voicetest.js';
 import { keepBoth } from './dupes.js';
+import { importFile, logPayback, saveImport, saveOverride } from './jointacct.js';
 import { FORM, addCustomSub, autofill, fxInfo, paintTagChips, searchWithout, toggleTag, closeModal, drawModal, filteredTx, hideSugg, openTx, paintSugg, pickSugg, readForm, recalcFx, ruleFromForm, saveForm, saveMany, splitRest, subsOf, suggestedRules, tagsOf } from './transactions.js';
 import { WFORM, accounts, closeWForm, deleteAcct, drawAcct, isArchived, openAcct, openUpdate, readAcct, saveAcct, saveUpdate } from './wealth.js';
 
@@ -50,6 +51,14 @@ document.addEventListener('click', function (e) {
   if (act === 'morenav') { UI.moreOpen = !UI.moreOpen; return drawNav(); }
   if (act === 'taxrate') { UI.taxEdit = !UI.taxEdit; return draw(); }
   if (act === 'taxsave') { var tr = parseFloat((($('taxIn') || {}).value || '').replace(',', '.')); if (!(tr >= 0 && tr < 60)) return toast('Enter a percent, e.g. 27'); UI.taxEdit = false; return saveSetting('marginal_tax', tr ? String(tr) : '').then(function () { toast('Tax rate saved'); draw(); }); }
+  if (act === 'jtmonth') { UI.jtMonth = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
+  if (act === 'jtfilter') { UI.jtFilter = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
+  if (act === 'jtall') { UI.jtAll = true; return draw(); }
+  if (act === 'jtedit') { UI.jtEdit = a.getAttribute('data-id') || ''; return draw(); }
+  if (act === 'jtsave') return saveOverride(a.getAttribute('data-id'), ($('jtsub') || {}).value);
+  if (act === 'jtlog') return logPayback(a.getAttribute('data-id'));
+  if (act === 'jtimpno') { UI.jtImport = null; return draw(); }
+  if (act === 'jtimpsave') { if ((UI.api || 0) < 8) return toast('Update the Apps Script first: paste the new Code.gs and deploy a new version'); return saveImport(); }
   if (act === 'owedsort') { UI.owedSort = a.getAttribute('data-v'); return draw(); }
   if (act === 'binempty') { UI.binAsk = true; return draw(); }
   if (act === 'binemptyno') { UI.binAsk = false; return draw(); }
@@ -312,6 +321,8 @@ function openDrill(el) {
 document.addEventListener('toggle', function (e) {
   var d = e.target;
   if (d.matches && d.matches('details[data-act=sxwhere]')) { UI.sxWhere = d.open; return; }
+  if (d.matches && d.matches('details[data-act=jtgrp]')) { UI.jtOpen = UI.jtOpen || {}; UI.jtOpen[d.getAttribute('data-g')] = d.open; return; }
+  if (d.matches && d.matches('details[data-act=jtdefs]')) { UI.jtDefs = d.open; return; }
   if (d.matches && d.matches('details[data-act=sfwhat]')) { UI.sfOpen = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhhow]')) { UI.bhHow = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhlabels]')) { UI.bhLabels = d.open; return; }
@@ -358,10 +369,12 @@ document.addEventListener('input', function (e) {
   if (id === 'mamt' && FORM && FORM.orig_currency && FORM.orig_currency !== 'CHF') { FORM._chfManual = String(e.target.value).trim() !== ''; FORM.amount = e.target.value; var fi = $('mfxinfo'); if (fi) fi.innerHTML = fxInfo(); }
   if (FORM && FORM._split && (/^sp_a\d+$/.test(id) || id === 'mamt')) { readForm(); var sr = $('sprest'); if (sr) { var rv = splitRest(); sr.textContent = fmtCHF.format(rv); sr.className = 'num' + (rv < 0 ? ' neg' : ''); } }
   if (id.indexOf('wr_') === 0) e.target.dataset.touched = '1';
+  if (id === 'jtq') { UI.jtQ = e.target.value; var jp = e.target.selectionStart; draw(); var jq = $('jtq'); if (jq) { jq.focus(); jq.setSelectionRange(jp, jp); } return; }
   if (id === 'fq') { UI.tx.q = e.target.value; var pos = e.target.selectionStart; draw(); var q = $('fq'); q.focus(); q.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', function (e) {
   var id = e.target.id;
+  if (id === 'jtfile') return importFile(e.target.files && e.target.files[0]);
   if (FORM && /^sp_c\d+$/.test(id)) { readForm(); return drawModal(); }
   if (id === 'fscope') { UI.tx.scope = e.target.value; draw(); }
   if (id === 'ftype') { UI.tx.type = e.target.value; draw(); }

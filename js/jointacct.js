@@ -42,7 +42,7 @@ var GENERIC = [
   [/swisscom|sunrise|\bsalt\b|wingo|yallo/i, 'Home', 'Phone & internet'],
   [/\bekz\b|\bewz\b|elektrizit/i, 'Home', 'Electricity'],
   [/ikea|\bobi\b|jumbo|hornbach|bauhaus|s(ø|o)strene|tchibo|maison|micasa|pfister/i, 'Home', 'Furniture & DIY'],
-  [/helsana|\bcss\b|swica|sanitas|visana|concordia|groupe mutuel|\bkpt\b|assura/i, 'Health', 'Health insurance'],
+  [/helsana|\bcss\b|swica|sanitas|visana|concordia|groupe mutuel|\bkpt\b|\bassura\b/i, 'Health', 'Health insurance'],
   [/tierspital|kleintier|tierarzt|tierklinik|vet\b/i, 'Pets', 'Vet'],
   [/apotheke|pharma|amavita|toppharm|sunstore|drogerie/i, 'Health', 'Pharmacy'],
   [/spital|klinik|praxis(?!.*klein)|arzt|ärzt|aerzt/i, 'Health', 'Doctors & hospital'],
@@ -122,7 +122,10 @@ function fixedList(M) {
   return Object.keys(by).map(function (k) {
     var F = by[k], ds = Object.keys(F.pays).sort(), last = ds[ds.length - 1], n = ds.length, d = pd(last);
     var every = F.every;
-    if (every === 1 && n >= 2) { var gap = (pd(last) - pd(ds[0])) / 864e5 / Math.max(1, n - 1); if (gap > 75 && gap < 110) every = 3; }
+    if (every && n >= 2) {   // seen more than once: trust the gaps between payments over the default
+      var gap = (pd(last) - pd(ds[0])) / 864e5 / (n - 1) / 30.44;
+      every = [1, 3, 6, 12].reduce(function (b, x) { return Math.abs(Math.log(x / gap)) < Math.abs(Math.log(b / gap)) ? x : b; }, 1);
+    }
     F.last = F.pays[last]; F.n = n; F.lastDate = d;
     F.perMonth = every ? F.last / every : F.total / Math.min(12, months);
     F.next = every ? (d.getDate() >= 28 ? new Date(d.getFullYear(), d.getMonth() + every + 1, 0) : new Date(d.getFullYear(), d.getMonth() + every, d.getDate())) : null;   // end-of-month bills stay at the end
@@ -145,7 +148,7 @@ function jointAcctHTML() {
   var payDays = M.L.filter(function (x) { return x.s === 'You' && x.a > 1000; }).map(function (x) { return x.d.getDate(); }).sort(function (a, b) { return a - b; });
   var payDay = payDays.length ? payDays[Math.floor(payDays.length / 2)] : 0, bal = M.last ? +M.last.r.balance : 0;
   h += '<section class="card jt-card"><h3>' + esc(cycleName(key)) + (isNow ? ' so far' : '') + '<span class="r">' + dm(rg.from) + ' – ' + dm(rg.to) + ' · the joint month starts on the ' + M.start + '.</span></h3>' +
-    '<div class="jt-months" role="radiogroup" aria-label="Joint month">' + M.keys.slice(-8).map(function (k) { var part = cycleRange(k, M.start).from < M.first; return '<button role="radio" aria-checked="' + (k === key) + '" class="' + (k === key ? 'on' : '') + '" data-act="jtmonth" data-v="' + k + '"' + (part ? ' title="Only partly imported"' : '') + '>' + cycleName(k) + (part ? ' (part)' : '') + '</button>'; }).join('') + '</div>' +
+    '<div class="jt-months" role="radiogroup" aria-label="Joint month">' + M.keys.slice(-14).map(function (k) { var part = cycleRange(k, M.start).from < M.first; return '<button role="radio" aria-checked="' + (k === key) + '" class="' + (k === key ? 'on' : '') + '" data-act="jtmonth" data-v="' + k + '"' + (part ? ' title="Only partly imported"' : '') + '>' + cycleName(k) + (part ? ' (part)' : '') + '</button>'; }).join('') + '</div>' +
     '<div class="jt-hero">' +
       '<div' + (bal < 1000 ? ' class="warn"' : '') + '><b class="num">' + fmtCHF.format(bal) + '</b><span>balance on ' + dm(M.last.d) + (payDay ? ' · your transfers usually arrive around the ' + payDay + '.' : '') + '</span></div>' +
       '<div><b class="num">' + chf0(inAll) + '</b><span>paid in · you ' + chf0(inYou) + ', ' + esc(C.partner || 'partner') + ' ' + chf0(inPar) + (inAll - inYou - inPar > 0.5 ? ', other ' + chf0(inAll - inYou - inPar) : '') + '</span></div>' +
@@ -356,7 +359,8 @@ function parseCsv(text) {
     if (!l.trim()) return; var c = split(l), d = isoDate(c[cD]); if (!d) return;
     var de = num(c[cDe]), cr = num(c[cCr]), amt = de !== null && de !== 0 ? -Math.abs(de) : cr !== null && cr !== 0 ? Math.abs(cr) : num(c[cAmt]);
     if (amt === null) return;
-    out.push(finish({ date:d, booking_date:isoDate(c[cB]), description:c[cDesc[0]] || '', detail:[c[cDesc[1]], c[cDesc[2]], c[cDesc[3]]].filter(Boolean).join('; '), amount:amt, balance:num(c[cBal]) }));
+    var d1 = String(c[cDesc[0]] || '').split(';');   // "Name;street; town": the name is what the PDF shows
+    out.push(finish({ date:d, booking_date:isoDate(c[cB]), description:d1[0].trim(), detail:[c[cDesc[1]], c[cDesc[2]], c[cDesc[3]]].filter(Boolean).join('; '), amount:amt, balance:num(c[cBal]) }));
   });
   return out;
 }

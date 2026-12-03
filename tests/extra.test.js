@@ -868,6 +868,32 @@ module.exports = async function () {
     var csv = await pg.evaluate(function () { return import('./js/jointacct.js').then(function (m) { return m.parseCsv('Kontonummer:;0000\nAbschlussdatum;Abschlusszeit;Buchungsdatum;Valutadatum;Währung;Belastung;Gutschrift;Einzelbetrag;Saldo;Transaktions-Nr.;Beschreibung1;Beschreibung2;Beschreibung3;Fussnoten\n' +
       '01.12.2026;;02.12.2026;02.12.2026;CHF;-12.90;;;1\'515.24;123;Coop-1409 ZH;11111481-0 01/29;Debit card payment;\n30.11.2026;;30.11.2026;30.11.2026;CHF;;6\'700.00;;1\'528.14;124;Max Muster;e-banking credit;;\n'); }); });
     h.eq(csv.length, 2, 'two CSV lines'); h.eq(csv[0].amount, -12.9, 'debit'); h.eq(csv[1].amount, 6700, 'credit with apostrophes'); h.eq(csv[0].card, '11111481-0', 'card from the description'); h.eq(csv[0].balance, 1515.24, 'balance');
+    var csv2 = await pg.evaluate(function () { return import('./js/jointacct.js').then(function (m) { return m.parseCsv('\ufeffAccount number:;0000;\n\nTrade date;Trade time;Booking date;Value date;Currency;Debit;Credit;Individual amount;Balance;Transaction no.;Description1;Description2;Description3;Footnotes;\n2026-01-25;16:45:35;2026-01-27;2026-01-25;CHF;-79.00;;;6271.68;993;"Restaurant Blume;8000 Zürich";"11111481-0 03/28; Debit card payment";Transaction no. 993;;\n'); }); });
+    h.eq(csv2.length, 1, 'English export'); h.eq(csv2[0].description, 'Restaurant Blume', 'name without the address'); h.eq(csv2[0].kind, 'card', 'card payment');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Month-end history for one Wealth account from the Drive inbox: fills empty months only; asks when unsure', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), d = require('./demo-data').ymd(new Date());
+    data.NetWorthEntry.push({ id: 'jsv', name: 'Shared savings', account_type: 'savings_account', currency: 'CHF', current_value: 10000, exchange_rate: 1, total_invested: 0 });
+    data.Settings.push({ id: 'shj', key: 'acct_share_jsv', value: '40' });
+    data.AssetSnapshot.push({ id: 'jsv1', entry_id: 'jsv', date: '2025-02-28', value: 9999, exchange_rate: 1 });
+    var app = await h.openApp({ data: data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var pkg = { label: 'shared savings', re: 'shared', now: 10000, values: [{ m: '2025-01', v: 8000 }, { m: '2025-02', v: 8500 }, { m: '2025-03', v: 9000 }] };
+    app.gas.drive.push({ id: 's1', name: 'FlowFin ideas inbox s1.json', created: new Date(), text: JSON.stringify({ snapshots: pkg }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800);
+    var S = Object.values(app.store.AssetSnapshot).filter(function (r) { return r.entry_id === 'jsv'; });
+    h.eq(S.length, 3, 'two months added, the existing one kept');
+    h.assert(S.some(function (r) { return String(r.date).slice(0, 10) === '2025-02-28' && +r.value === 9999; }), 'your own February value wins');
+    h.assert(S.some(function (r) { return String(r.date).slice(0, 10) === '2025-01-31' && +r.value === 8000; }), 'January at month end');
+    // can't tell which account → Wealth asks
+    pkg = { label: 'other savings', re: 'nomatch', values: [{ m: '2025-04', v: 1 }] };
+    app.gas.drive.push({ id: 's2', name: 'FlowFin ideas inbox s2.json', created: new Date(), text: JSON.stringify({ snapshots: pkg }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800);
+    await pg.evaluate(function () { location.hash = 'wealth'; }); await pg.waitForTimeout(1000);
+    h.assert(/Month-end history ready/.test(await pg.innerText('#view')), 'asks which account');
+    await pg.selectOption('#snapAcct', 'jsv'); await pg.click('[data-act=snapapply]'); await h.settled(app, 8000); await pg.waitForTimeout(400);
+    h.assert(Object.values(app.store.AssetSnapshot).some(function (r) { return r.entry_id === 'jsv' && String(r.date).slice(0, 7) === '2025-04'; }), 'applied to the chosen account');
+    h.assert(!/Month-end history ready/.test(await pg.innerText('#view')), 'card gone');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {

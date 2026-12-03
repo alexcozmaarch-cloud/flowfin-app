@@ -12,6 +12,7 @@ import { calendarHTML } from './calendar.js';
 import { behaviourHTML } from './behaviour.js';
 import { ideasHTML } from './ideas.js';
 import { jointAcctHTML } from './jointacct.js';
+import { pendingHTML } from './snapimport.js';
 import { goalsHTML } from './goals.js';
 import { monthlyChart, monthlyHTML } from './monthly.js';
 import { settingsHTML, soonHTML } from './settings.js';
@@ -54,7 +55,7 @@ function draw() {
   else if (UI.page === 'transactions') v.innerHTML = transactionsHTML();
   else if (UI.page === 'settings') v.innerHTML = settingsHTML();
   else if (UI.page === 'budgets') v.innerHTML = budgetsHTML();
-  else if (UI.page === 'wealth') v.innerHTML = wealthHTML();
+  else if (UI.page === 'wealth') v.innerHTML = pendingHTML() + wealthHTML();
   else if (UI.page === 'goals') v.innerHTML = goalsHTML();
   else if (UI.page === 'monthly') v.innerHTML = monthlyHTML();
   else if (UI.page === 'calendar') v.innerHTML = calendarHTML();

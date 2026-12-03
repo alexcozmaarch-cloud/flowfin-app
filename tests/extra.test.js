@@ -827,6 +827,49 @@ module.exports = async function () {
     h.assert(await pg.locator('[data-act=idwho][data-v=cembalest], option[value=cembalest]').count() >= 1, 'filter option');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Joint account: UBS PDF import (dedupe), months from the 20th, groups, fixed costs, cards by person, paybacks, rule fixes, CSV', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), path = require('path');
+    data.Settings.push({ id: 'jcfg', key: 'joint_cfg', value: JSON.stringify({ account: '···0000', startDay: 20, partner: 'Erika', cards: { '481': 'you', '563': 'partner' },
+      people: { you: '^Max Muster$', partner: '^Erika Muster$', savings: 'u/o' }, rules: [['Kita Sonnenschein', 'Kids', 'Daycare']] }) });
+    var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000);
+    h.assert(/Import a UBS export/.test(await pg.innerText('#view')), 'empty state');
+    var pdf = path.join(__dirname, 'fixtures', 'ubs-joint-fake.pdf');
+    await pg.setInputFiles('#jtfile', pdf); await pg.waitForFunction(function () { return UI.jtImport; }, null, { timeout: 15000 });
+    h.assert(/12 new lines/.test(await pg.innerText('#jtimp')), 'twelve lines read');
+    await pg.click('[data-act=jtimpsave]'); await h.settled(app, 10000); await pg.waitForTimeout(500);
+    h.eq(Object.values(app.store.JointTx || {}).length, 12, 'saved to the JointTx tab');
+    await pg.setInputFiles('#jtfile', pdf); await pg.waitForFunction(function () { return UI.jtImport; }, null, { timeout: 15000 });
+    h.assert(/0 new lines, 12 already in/.test(await pg.innerText('#jtimp')), 'second import skips everything: ' + await pg.innerText('#jtimp'));
+    await pg.click('[data-act=jtimpno]');
+    await pg.click('[data-act=jtmonth][data-v="2026-10"]'); await pg.waitForTimeout(200);
+    var t = await pg.innerText('#view');
+    // Oct = 20 Oct – 19 Nov: in 8'000; spent 2'000 + 800 + 50.40 + 120.10 + 64.50 + 19.90 = 3'054.90; moved 55 + 1'500
+    h.assert(/8[’']000\s*paid in · you 5[’']000, Erika 3[’']000/.test(t), 'paid in: ' + t.slice(0, 600));
+    h.assert(/3[’']055\s*spent · fixed 2[’']800, day to day 255/.test(t), 'spent with fixed split');
+    h.assert(/1[’']555\s*moved, not spent · 1[’']500 to joint savings, 55 paid back/.test(t), 'moved');
+    h.assert(/Kita Sonnenschein[\s\S]*Kids › Daycare · monthly/.test(t), 'fixed costs from the personal rule');
+    h.assert(/You · ···481[\s\S]*Erika · ···563/.test(t), 'card spending by person');
+    // payback to you is not in FlowFin yet: log it
+    await pg.click('[data-act=jtfilter][data-v=move]'); await pg.waitForTimeout(150);
+    await pg.click('[data-act=jtlog]'); await h.settled(app, 8000);
+    h.assert(Object.values(app.store.Transaction).some(function (r) { return r.type === 'refund' && +r.amount === 55 && /joint/.test(r.tags); }), 'household refund logged');
+    h.assert(/✓ in your FlowFin/.test(await pg.innerText('#jtlist')), 'now matched');
+    // To check → give it a group; the rule follows the name
+    await pg.click('[data-act=jtfilter][data-v=check]'); await pg.waitForTimeout(150);
+    h.assert(/Mystery Shop/.test(await pg.innerText('#jtlist')), 'unmatched line listed');
+    await pg.click('#jtlist .jt-tx .n'); await pg.waitForTimeout(150);
+    await pg.selectOption('#jtsub', 'Shopping|Clothes & shoes'); await pg.click('[data-act=jtsave]'); await h.settled(app, 8000);
+    h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'joint_over' && /mystery shop/.test(r.value); }), 'override saved');
+    await pg.click('[data-act=jtfilter][data-v=partner]'); await pg.waitForTimeout(150);
+    t = await pg.innerText('#jtlist'); h.assert(/Mystery Shop GmbH\s*Shopping › Clothes & shoes/.test(t) && /Migros/.test(t) && !/Restaurant Blume/.test(t), 'partner card filter + new group: ' + t.slice(0, 500));
+    // your own budget doesn't see any of it
+    h.assert(!Object.values(app.store.Transaction).some(function (r) { return /Kita Sonnenschein/.test(r.description); }), 'not in your transactions');
+    // CSV export (German headers, ; separated)
+    var csv = await pg.evaluate(function () { return import('./js/jointacct.js').then(function (m) { return m.parseCsv('Kontonummer:;0000\nAbschlussdatum;Abschlusszeit;Buchungsdatum;Valutadatum;Währung;Belastung;Gutschrift;Einzelbetrag;Saldo;Transaktions-Nr.;Beschreibung1;Beschreibung2;Beschreibung3;Fussnoten\n' +
+      '01.12.2026;;02.12.2026;02.12.2026;CHF;-12.90;;;1\'515.24;123;Coop-1409 ZH;11111481-0 01/29;Debit card payment;\n30.11.2026;;30.11.2026;30.11.2026;CHF;;6\'700.00;;1\'528.14;124;Max Muster;e-banking credit;;\n'); }); });
+    h.eq(csv.length, 2, 'two CSV lines'); h.eq(csv[0].amount, -12.9, 'debit'); h.eq(csv[1].amount, 6700, 'credit with apostrophes'); h.eq(csv[0].card, '11111481-0', 'card from the description'); h.eq(csv[0].balance, 1515.24, 'balance');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);

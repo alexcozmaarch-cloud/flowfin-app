@@ -272,6 +272,7 @@ function applyInbox(obj, list, changed) {
     if (o.trig !== undefined) setTrigger(have, o.trig, 'Claude');
     changed[have.id] = have;
   });
+  if (obj.joint_cfg && changed) changed._jointcfg = obj.joint_cfg;   // joint account: whose card, holders' names, personal rules (3.12.2026)
   if (obj.exposure && obj.exposure.d && changed && (!changed._exposure || changed._exposure.d <= obj.exposure.d)) changed._exposure = obj.exposure;
   if (obj.brokers && obj.brokers.d && obj.brokers.list && changed && (!changed._brokers || changed._brokers.d < obj.brokers.d)) changed._brokers = obj.brokers;
   if (obj.market && obj.market.d && changed) { changed._market = (changed._market || []).concat([{ d:obj.market.d, items:obj.market.items || [] }]); }
@@ -297,7 +298,9 @@ function syncInbox(force) {
     var market = changed._market; delete changed._market;
     var brokers = changed._brokers; delete changed._brokers;
     var expo = changed._exposure; delete changed._exposure;
+    var jcfg = changed._jointcfg; delete changed._jointcfg;
     var ids = Object.keys(changed), chain = Promise.resolve();
+    if (jcfg) chain = chain.then(function () { return saveSetting('joint_cfg', JSON.stringify(jcfg)); });
     if (expo) chain = chain.then(function () {   // Claude's look-through of pensions and funds: a newer one replaces the old
       var cur = null; try { cur = JSON.parse(setting('exposure_v', '') || 'null'); } catch (e) {}
       if (cur && cur.d > expo.d) return;

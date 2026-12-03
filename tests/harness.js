@@ -83,6 +83,8 @@ async function openApp(opts) {
       return answer(route, gas.get(params));
     }
     if (/frankfurter|currency-api/.test(u)) return route.fulfill({ body: JSON.stringify({ rates: { CHF: 0.8 }, usd: { chf: 0.8 } }), contentType: 'application/json', headers: CORS });
+    var pj = u.match(/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js\/[\d.]+\/(pdf(?:\.worker)?\.min\.js)/);
+    if (pj) return route.fulfill({ path: path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', pj[1]), contentType: 'text/javascript', headers: CORS });
     if (/chart\.umd/.test(u)) { var cp = chartPath(); return cp ? route.fulfill({ path: cp, contentType: 'text/javascript' }) : route.continue(); }
     if (/fonts\.(googleapis|gstatic)\.com/.test(u)) return route.fulfill({ body: '', contentType: 'text/css' });
     return route.abort();

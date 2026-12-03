@@ -21,6 +21,7 @@ import { behaviourModel, quickSave, readBhForm, saleRow, saveLabel, wantPark, wa
 import { startMic, voicePreview } from './voicetest.js';
 import { keepBoth } from './dupes.js';
 import { importFile, logPayback, saveImport, saveOverride } from './jointacct.js';
+import { applyPending, dropPending } from './snapimport.js';
 import { FORM, addCustomSub, autofill, fxInfo, paintTagChips, searchWithout, toggleTag, closeModal, drawModal, filteredTx, hideSugg, openTx, paintSugg, pickSugg, readForm, recalcFx, ruleFromForm, saveForm, saveMany, splitRest, subsOf, suggestedRules, tagsOf } from './transactions.js';
 import { WFORM, accounts, closeWForm, deleteAcct, drawAcct, isArchived, openAcct, openUpdate, readAcct, saveAcct, saveUpdate } from './wealth.js';
 
@@ -51,6 +52,8 @@ document.addEventListener('click', function (e) {
   if (act === 'morenav') { UI.moreOpen = !UI.moreOpen; return drawNav(); }
   if (act === 'taxrate') { UI.taxEdit = !UI.taxEdit; return draw(); }
   if (act === 'taxsave') { var tr = parseFloat((($('taxIn') || {}).value || '').replace(',', '.')); if (!(tr >= 0 && tr < 60)) return toast('Enter a percent, e.g. 27'); UI.taxEdit = false; return saveSetting('marginal_tax', tr ? String(tr) : '').then(function () { toast('Tax rate saved'); draw(); }); }
+  if (act === 'snapapply') return applyPending();
+  if (act === 'snapdrop') return dropPending();
   if (act === 'jtmonth') { UI.jtMonth = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
   if (act === 'jtfilter') { UI.jtFilter = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
   if (act === 'jtall') { UI.jtAll = true; return draw(); }

@@ -816,6 +816,17 @@ module.exports = async function () {
     var o = await pg.innerText('.id-own'); h.assert(/Sector: Information technology, 20% of your shares vs 40%[\s\S]*20 points light/.test(o), 'idea sector line: ' + o);
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Ideas: Cembalest is a named investor with his own chip and filter', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var d = require('./demo-data').ymd(new Date()), S = 'Michael Cembalest (JPMorgan) · Diary of a CEO';
+    app.gas.drive.push({ id: 'c1', name: 'FlowFin ideas inbox c1.json', created: new Date(), text: JSON.stringify({ ideas: [
+      { n: 'GE Vernova', t: 'GEV', d: d, s: S, m: { act: 'long', note: 'bullish' }, v: { d: d, r: 'watch', p: 0, x: 'x' }, trig: { k: 'below', v: 760, to: { r: 'small', p: 3 } } }] }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800);
+    var t = await pg.innerText('#view');
+    h.assert(/Cembalest ▲ bullish/.test(t), 'chip: ' + t.slice(0, 800));
+    h.assert(await pg.locator('[data-act=idwho][data-v=cembalest], option[value=cembalest]').count() >= 1, 'filter option');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);

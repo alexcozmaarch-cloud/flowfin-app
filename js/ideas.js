@@ -46,7 +46,8 @@ function addMention(i, date, source) {   // true if it's a new mention
 }
 // ─── who's behind an idea, and what they did (approved 30.11.2026, mockup "FlowFin Ideas Triggers") ───
 var INVESTORS = [{ k:'buffett', n:'Buffett', re:/buffett|berkshire/i }, { k:'ackman', n:'Ackman', re:/ackman|pershing/i }, { k:'gerstner', n:'Gerstner', re:/gerstner|altimeter/i },
-  { k:'pabrai', n:'Pabrai', re:/pabrai|dalal/i }, { k:'burry', n:'Burry', re:/burry|cassandra|scion/i }];
+  { k:'pabrai', n:'Pabrai', re:/pabrai|dalal/i }, { k:'burry', n:'Burry', re:/burry|cassandra|scion/i },
+  { k:'cembalest', n:'Cembalest', re:/cembalest/i }];   // JPMorgan, added 3.12.2026
 function investorOf(src) { for (var k = 0; k < INVESTORS.length; k++) if (INVESTORS[k].re.test(src || '')) return INVESTORS[k]; return null; }
 var UPS = { new:1, up:1, long:1 }, DOWNS = { down:1, out:1, bear:1 };
 function setMove(i, date, source, m) {   // m = { act:'new|up|down|out|hold|none|bear', note:'+25%' }

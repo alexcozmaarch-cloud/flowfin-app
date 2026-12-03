@@ -388,6 +388,12 @@ function saveImport() {
   var chunks = []; for (var i = 0; i < rowsOut.length; i += 250) chunks.push(rowsOut.slice(i, i + 250));
   return chunks.reduce(function (p, ch) { return p.then(function () { return saveMany('JointTx', ch); }); }, Promise.resolve()).then(function () { toast('Imported ' + rowsOut.length + ' lines'); draw(); });
 }
+// rows delivered by Claude through the Drive inbox (file key joint_rows): same dedupe as a file import
+function importRows(list) {
+  prepareImport('Claude’s import', (list || []).map(function (r) { return Object.assign({}, r); }));
+  if (!UI.jtImport.add.length) { UI.jtImport = null; return Promise.resolve(); }
+  return saveImport();
+}
 function saveOverride(id, val) {
   var r = (DATA.JointTx || []).filter(function (x) { return x.id === id; })[0]; if (!r || !val) return Promise.resolve();
   var p = val.split('|'), O = overrides(); O[norm(r.description)] = [p[0], p[1]]; UI.jtEdit = '';
@@ -399,4 +405,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { jointAcctHTML, importFile, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

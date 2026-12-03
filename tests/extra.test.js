@@ -896,6 +896,17 @@ module.exports = async function () {
     h.assert(!/Month-end history ready/.test(await pg.innerText('#view')), 'card gone');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Drive inbox: joint-account lines arrive and are deduplicated; a file with an unknown key stays for a newer version', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var R = function (d, a, b) { return { date: d, booking_date: d, description: 'Coop-1 ZH', detail: '11111481-0 01/29; Debit card payment', amount: a, balance: b, card: '11111481-0', kind: 'card' }; };
+    app.gas.drive.push({ id: 'j1', name: 'FlowFin ideas inbox j1.json', created: new Date(), text: JSON.stringify({ joint_rows: [R('2026-11-02', -10, 90), R('2026-11-01', -5, 100), R('2026-11-01', -5, 100)] }) });
+    app.gas.drive.push({ id: 'z1', name: 'FlowFin ideas inbox z1.json', created: new Date(), text: JSON.stringify({ future_thing: 1 }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800); await h.settled(app, 8000);
+    h.eq(Object.values(app.store.JointTx || {}).length, 2, 'two lines, the duplicate skipped');
+    var done = Object.values(app.store.Settings).filter(function (r) { return r.key === 'ideas_inbox_done'; })[0];
+    h.assert(done && /j1/.test(done.value) && !/z1/.test(done.value), 'unknown file kept in the inbox: ' + (done && done.value));
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);

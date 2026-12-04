@@ -448,6 +448,17 @@ document.addEventListener('ff:loaded', function () {
   if (Date.now() - INBOX_AT < 60000) return; INBOX_AT = Date.now();
   syncInbox(true).then(function (n) { if (!n) return; toast('Claude’s updates arrived: ' + (UI.inboxWhat || []).join(', ')); draw(); });
 });
+// a newer build on GitHub than the one running: offer a reload (checked after each load, at most every 2 minutes)
+var VER_AT = 0;
+document.addEventListener('ff:loaded', function () {
+  if (Date.now() - VER_AT < 120000 || location.protocol !== 'https:') return; VER_AT = Date.now();
+  fetch('js/config.js?v=' + Date.now(), { cache:'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+    var m = t.match(/APP_VERSION = '([^']*)'/); if (!m || m[1] === APP_VERSION || $('verBar')) return;
+    var b = document.createElement('div'); b.id = 'verBar'; b.className = 'ver-bar';
+    b.innerHTML = '<span>A newer FlowFin is ready (' + esc(m[1]) + ')</span><button class="btn primary" onclick="location.reload()">Reload</button>';
+    document.body.appendChild(b);
+  }).catch(function () {});
+});
 // a new build: say so once, so it's clear the phone has it
 (function () { var seen = lsGet('ff_seen_version'); if (seen && seen !== APP_VERSION) setTimeout(function () { toast('FlowFin updated to ' + APP_VERSION); }, 1200); lsSet('ff_seen_version', APP_VERSION); })();
 

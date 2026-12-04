@@ -30,7 +30,7 @@ module.exports = async function () {
     var before = app.posts.length;
     // reload twice: the Sheet now returns the flags as numbers; nothing may be written again
     for (var i = 0; i < 2; i++) { await pg.reload(); await pg.waitForTimeout(1200); }
-    var again = app.posts.slice(before).filter(function (p) { return p.action !== 'readAll' && p.action !== 'readBank'; });
+    var again = app.posts.slice(before).filter(function (p) { return ['readAll', 'readBank', 'ideasSync'].indexOf(p.action) < 0; });
     h.eq(again.length, 0, 'writes on reload: ' + JSON.stringify(again).slice(0, 200));
     h.assert(!app.store.FinancialGoal['6abcdd8dc07aa2a0e69e164a'], 'Black Porche came back');
     h.noErrors(app); await app.ctx.close();
@@ -981,6 +981,15 @@ module.exports = async function () {
     h.eq(n, 300, 'history back from IndexedDB after a reload');
     await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
     h.assert(/Over time|Where it goes/.test(await pg.innerText('#view')), 'joint page draws from the stored copy');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Claude’s inbox files arrive by themselves after the app loads, on any page, with a note saying what came', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000);
+    app.gas.drive.push({ id:'auto1', name:'FlowFin ideas inbox auto1.json', created:new Date(), text:JSON.stringify({ joint_cfg:{ account:'···0000', startDay:20, cards:{}, people:{}, rules:[] }, joint_plan:{ year:2099, steps:[] } }) });
+    await pg.reload(); await pg.waitForTimeout(2500); await h.settled(app, 10000);
+    var s = Object.values(app.store.Settings).filter(function (r) { return r.key === 'joint_cfg' || r.key === 'joint_plan'; });
+    h.eq(s.length, 2, 'rules and plan saved without opening Ideas');
+    h.assert(/Claude’s updates arrived: joint account rules, saving plan/.test(await pg.innerText('body')), 'note says what arrived');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Everything else, habits and the saving plan: groups outside the big five, weekday and small-payment habits, a plan from the inbox', async function () {

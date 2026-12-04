@@ -441,6 +441,15 @@ draw();
 bootBank();
 if (wantAdd) openTx(null);
 loadAll();
+// Claude's files in the Drive inbox are picked up by themselves after every load (opening the app, coming back
+// to it, Reload), on any page, not only on Ideas; a note says what arrived (4.12.2026)
+var INBOX_AT = 0;
+document.addEventListener('ff:loaded', function () {
+  if (Date.now() - INBOX_AT < 60000) return; INBOX_AT = Date.now();
+  syncInbox(true).then(function (n) { if (!n) return; toast('Claude’s updates arrived: ' + (UI.inboxWhat || []).join(', ')); draw(); });
+});
+// a new build: say so once, so it's clear the phone has it
+(function () { var seen = lsGet('ff_seen_version'); if (seen && seen !== APP_VERSION) setTimeout(function () { toast('FlowFin updated to ' + APP_VERSION); }, 1200); lsSet('ff_seen_version', APP_VERSION); })();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(function (r) { if (r) r.update(); }).catch(function () {}); } catch (e) {} }
 

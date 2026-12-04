@@ -37,7 +37,7 @@ var BOOLEAN = ['is_default','rollover_enabled','is_liability','auto_detected'];
 
 var SS_ = null;
 function ss_() { return SS_ || (SS_ = SpreadsheetApp.openById(SHEET_ID)); }   // opened once per request
-var API_VERSION = 9;   // 9: PersonalTx table (personal account history) · 8: JointTx table (joint account), created on first save · 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
+var API_VERSION = 10;   // 10: bank history read separately (readAll skip, readBank) so opening the app stays light · 9: PersonalTx table (personal account history) · 8: JointTx table (joint account), created on first save · 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
 
 function setup() {
   var ss = ss_();
@@ -88,7 +88,11 @@ function checkKey_(key) {
   if (bad >= 30) throw new Error('Too many wrong access keys: locked for 15 minutes');
   if (key !== expected) { cache.put('ff_bad_keys', String(bad + 1), 900); throw new Error('Wrong or missing access key'); }
 }
-function readAll_() { var all = {}; Object.keys(TABLES).forEach(function (t) { all[t] = readTable_(t); }); return all; }
+function readAll_(skip) { var all = {}; Object.keys(TABLES).forEach(function (t) { if (!skip || skip.indexOf(t) < 0) all[t] = readTable_(t); }); return all; }
+// the bank history (thousands of lines) has its own change counter, so the app only fetches it when it changed (API 10)
+var BANK_TABLES = ['JointTx', 'PersonalTx'];
+function brev_() { var p = PropertiesService.getScriptProperties(), r = p.getProperty('BREV'); if (!r) { r = String(Date.now()); p.setProperty('BREV', r); } return r; }
+function bumpBrev_(tables) { if ((tables || []).some(function (t) { return BANK_TABLES.indexOf(t) > -1; })) PropertiesService.getScriptProperties().setProperty('BREV', String(Date.now()) + '-' + Math.floor(Math.random() * 1e6)); }
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -118,6 +122,8 @@ function doGet(e) {
 //   { "action": "batch", "ops": [ {action, table, row|id|ids}, ... ] }      (API 4)
 //   { "action": "readAll", "rev": "..." }  → { unchanged: true } when nothing changed (API 4)
 //   { "action": "readAll" }   → same as a plain GET, but the key travels in the body instead of the address
+//   { "action": "readAll", "skip": ["JointTx","PersonalTx"] }   → everything but those tabs (API 10)
+//   { "action": "readBank", "brev": "..." }   → the bank history tabs, or { unchanged: true } (API 10)
 function doPost(e) {
   var lock = null, out;
   try {
@@ -128,21 +134,27 @@ function doPost(e) {
     if (body.action === 'readAll') {
       var rev = rev_();
       if (body.rev && String(body.rev) === rev) return json_({ ok: true, api: API_VERSION, rev: rev, unchanged: true });
-      return json_({ ok: true, api: API_VERSION, rev: rev, data: readAll_() });
+      return json_({ ok: true, api: API_VERSION, rev: rev, data: readAll_(body.skip) });
+    }
+    if (body.action === 'readBank') {
+      var br = brev_();
+      if (body.brev && String(body.brev) === br) return json_({ ok: true, api: API_VERSION, brev: br, unchanged: true });
+      var bank = {}; BANK_TABLES.forEach(function (t) { bank[t] = readTable_(t); });
+      return json_({ ok: true, api: API_VERSION, brev: br, data: bank });
     }
     if (body.action === 'syncBase44') return json_({ ok: true, result: syncFromBase44() });
     if (body.action === 'ideasSync') return json_({ ok: true, api: API_VERSION, files: ideasSync_(body.done || [], body.export) });
     if (body.action === 'prices') return json_({ ok: true, api: API_VERSION, prices: prices_(body.symbols || [], body.from) });
     lock = LockService.getScriptLock();
     if (!lock.tryLock(20000)) { lock = null; throw new Error('The Sheet is busy with another save; try again in a minute'); }
-    if (body.action === 'batch') { var prev = rev_(); out = { ok: true, prevRev: prev, results: batch_(body.ops || []) }; out.rev = bumpRev_(); return json_(out); }
+    if (body.action === 'batch') { var prev = rev_(); out = { ok: true, prevRev: prev, results: batch_(body.ops || []) }; out.rev = bumpRev_(); bumpBrev_((body.ops || []).map(function (o) { return o.table; })); return json_(out); }
     if (!TABLES[body.table]) throw new Error('Unknown table: ' + body.table);
     if (body.action === 'upsert') out = { ok: true, row: upsert_(body.table, body.row) };
     else if (body.action === 'upsertMany') out = { ok: true, rows: upsertMany_(body.table, body.rows || []) };
     else if (body.action === 'delete') out = { ok: true, deleted: delete_(body.table, body.id) };
     else if (body.action === 'deleteMany') out = { ok: true, deleted: deleteMany_(body.table, body.ids || []) };
     else throw new Error('Unknown action: ' + body.action);
-    out.prevRev = rev_(); out.rev = bumpRev_();
+    out.prevRev = rev_(); out.rev = bumpRev_(); bumpBrev_([body.table]);
   } catch (err) {
     out = { ok: false, error: String(err) };
   } finally {
@@ -301,7 +313,7 @@ function bumpRev_() {
   return r;
 }
 // Runs by itself whenever you edit the Sheet by hand, so the app knows to fetch again
-function onEdit(e) { bumpRev_(); }
+function onEdit(e) { bumpRev_(); try { bumpBrev_([e.range.getSheet().getName()]); } catch (x) {} }
 // Several saves and deletes in one request, in order. Runs of saves to the same tab are written together.
 function batch_(ops) {
   var results = [], i = 0;

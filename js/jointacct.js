@@ -379,6 +379,7 @@ function overTimeHTML(M) {
   var spent = {}; M.L.forEach(function (x) { if (x.t !== 'spend' || x.s === 'Card fraud') return; var g = top.indexOf(x.g) > -1 ? x.g : 'Other'; var o = spent[x.cy] = spent[x.cy] || {}; o[g] = (o[g] || 0) - x.a; });
   var last = mIdx(ks[ks.length - 1]), first = mIdx(ks[0]), from = rng ? Math.max(first, last - rng + 1) : first, have = {};
   ks.forEach(function (k) { have[mIdx(k)] = k; });
+  while (from < last && !have[from]) from++;   // a range that starts in a gap starts at the first month with statements
   var series = function (g) {   // [{i, v, k}] per joint month; a 3-month average needs all three months present
     var pts = [];
     for (var i = first; i <= last; i++) {

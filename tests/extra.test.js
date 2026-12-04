@@ -950,6 +950,9 @@ module.exports = async function () {
     await pg.click('[data-act=jtsmooth][data-v="1"]'); await pg.waitForTimeout(300);
     var gapPaths = await pg.$$eval('svg.jt-over path', function (ps) { return ps.map(function (p) { return (p.getAttribute('d').match(/M/g) || []).length; }); });
     h.assert(gapPaths.some(function (n) { return n >= 2; }), 'a line breaks over the missing months: ' + gapPaths);
+    for (var rv of ['12', '36', '0']) { await pg.click('[data-act=jtrange][data-v="' + rv + '"]'); await pg.waitForTimeout(250); h.assert(await pg.$('[data-act=jtrange][data-v="' + rv + '"].on'), 'range ' + rv + ' takes effect'); }
+    for (var rr = 2; rr <= 30; rr++) { await pg.evaluate(function (n) { UI.jtRange = n; }, rr); await pg.click('[data-act=jtsmooth][data-v="1"]'); }   // a range that starts inside the gap must still draw
+    await pg.evaluate(function () { UI.jtRange = 0; }); await pg.click('[data-act=jtsmooth][data-v="1"]'); await pg.waitForTimeout(200);
     await pg.click('svg.jt-over text[data-act=jtonly][data-v=Health]'); await pg.waitForTimeout(300);
     h.eq((await pg.$$('svg.jt-over path')).length, 1, 'tap a name: that line alone');
     await pg.click('[data-act=jtmonth][data-v=years]'); await pg.waitForTimeout(400);

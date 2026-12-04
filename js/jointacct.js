@@ -7,7 +7,8 @@
 //   joint_cfg = { account:'···1234', startDay:20, partner:'Sam', cards:{ '123':'you', '456':'partner' },
 //                 people:{ you:'regex', partner:'regex', savings:'regex' }, rules:[[regex, group, sub]], alias:{ 'Full name':'Short' } }
 // Your own fixes: Settings joint_over = { 'normalised name':[group, sub] } (give one line a group, every line with that name follows).
-import { $, addDays, chf0, esc, fmtCHF, pd, today, toast, txs, ymd } from './core.js';
+import { $, addDays, chf0, esc, fmtCHF, ownShare, pd, today, toast, txs, ymd } from './core.js';
+import { activeAccounts } from './wealth.js';
 import { saveRow } from './api.js';
 import { draw } from './nav.js';
 import { saveSetting } from './settings.js';
@@ -159,6 +160,7 @@ function jointAcctHTML() {
   var h = '<div class="pagehead"><h2>' + A.name + '</h2><span class="r">' + esc(C.account ? 'UBS ' + C.account : 'UBS') + (isJ ? ' · not counted in your own budget' : ' · history from your bank statements, not counted in your budget') + '</span></div>' +
     '<span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' + Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') + '</span>';
   if (!M.L.length) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
+  BALVIEW = null; h += balanceHTML(M);
   if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
     return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
       yearsHTML(M) + overTimeHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
@@ -224,6 +226,139 @@ function fixedHTML(M) {
     (gone.length ? '<p class="soon">Stopped, not counted: ' + gone.map(function (x) { return esc(x.name) + ' (last ' + dm(x.lastDate) + String(x.lastDate.getFullYear()).slice(2) + ')'; }).join(' · ') + '</p>' : '') +
     (regular ? '<p class="soon">You both pay in about ' + chf0(regular) + ' a month; after fixed costs that leaves about <b>' + chf0(regular - tot) + '</b> for day-to-day spending and savings. Quarterly bills count ÷ 3, yearly ÷ 12; a yearly bill seen once is marked “yearly?”.</p>' : '') + '</section>';
 }
+
+
+// ─── money over time: month-end balances with a projection, like Wealth over time (approved 4.12.2026, mockup "FlowFin Account Projections") ───
+// Joint: the joint account plus the joint savings account (its month-end values on Wealth). Personal: the account alone.
+function savingsEntry(C) {
+  var acc = activeAccounts();
+  if (C.savingsEntry === 'none') return null;
+  if (C.savingsEntry) return acc.filter(function (e) { return e.id === C.savingsEntry; })[0] || null;
+  var re = /joint|gemeinsam|savings|spar|varonier/i;
+  var hits = acc.filter(function (e) { return e.account_type === 'savings_account' && ownShare(e) < 1; });
+  if (hits.length !== 1) hits = acc.filter(function (e) { return re.test([e.name, e.institution, e.notes].join(' ')) && ownShare(e) < 1; });
+  return hits.length === 1 ? hits[0] : null;
+}
+function monthKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function addMon(k, n) { var d = new Date(+k.slice(0, 4), +k.slice(5) - 1 + n, 1); return monthKey(d); }
+function mLab(k, long) { return new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString('en-GB', long ? { month:'long', year:'numeric' } : { month:'short', year:'2-digit' }); }
+function fkk(v) { return (v < 0 ? '−' : '') + Math.round(Math.abs(v) / 1000) + 'k'; }
+function sgn(v) { return (v >= 0 ? '+' : '−') + chf0(Math.abs(v)); }
+function balModel(M) {
+  var isJ = acct() === ACCTS.joint, cur = monthKey(today()), end = {}, oneoff = {};
+  // the account's balance at each month end (rows are newest first, so the first row seen in a month is its last)
+  // on the last day with lines, the closing balance is the one no other line of that day started from (file order can't be trusted)
+  var lastDay = {};
+  M.L.forEach(function (x) { if (x.r.balance === '' || x.r.balance === null || x.r.balance === undefined) return; var k = monthKey(x.d), ds = String(x.r.date).slice(0, 10); if (!lastDay[k] || ds > lastDay[k].d) lastDay[k] = { d:ds, L:[] }; if (ds === lastDay[k].d) lastDay[k].L.push(x); });
+  Object.keys(lastDay).forEach(function (k) {
+    var L = lastDay[k].L, starts = L.map(function (x) { return Math.round((+x.r.balance - x.a) * 100); });
+    var close = L.filter(function (x) { return starts.indexOf(Math.round(+x.r.balance * 100)) < 0; });
+    end[k] = +(close.length === 1 ? close[0] : L[0]).r.balance;
+  });
+  // money passing through for the flat purchase isn't the family's: take out purchase payments still to come
+  // (the big payment in that funded it, within 60 days before the first purchase payment, and the payments themselves)
+  var buys = M.L.filter(function (x) { return x.s === 'Home purchase'; }), paid = -buys.reduce(function (s, b) { return s + b.a; }, 0), funds = [];
+  if (buys.length) { var b0 = Math.min.apply(null, buys.map(function (b) { return +b.d; })); funds = M.L.filter(function (x) { return x.t === 'in' && x.a >= paid * 0.5 && +x.d <= b0 && b0 - x.d < 60 * 864e5; }); }
+  Object.keys(end).forEach(function (k) { var me = new Date(+k.slice(0, 4), +k.slice(5), 0, 23, 59); funds.concat(buys).forEach(function (b) { if (b.d <= me) end[k] -= b.a; }); });
+  // one-offs left out of the trend: a single payment in of 5'000 or more that isn't from the two of you
+  M.L.forEach(function (x) { if (x.s === 'Other money in' && x.a >= 5000) { var k = monthKey(x.d); oneoff[k] = (oneoff[k] || 0) + x.a; } });
+  var se = isJ ? savingsEntry(M.C) : null, sv = {};
+  if (se) (DATA.AssetSnapshot || []).filter(function (s) { return s.entry_id === se.id && s.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (s) { sv[String(s.date).slice(0, 7)] = +s.value || 0; });
+  var ks = Object.keys(end).filter(function (k) { return k < cur && (!se || sv[k] !== undefined); }).sort();
+  var H = ks.map(function (k) { var parts = se ? [end[k], sv[k]] : [end[k]]; return { k:k, parts:parts, tot:parts.reduce(function (s, v) { return s + v; }, 0) }; });
+  var ch = []; for (var i = 1; i < H.length; i++) if (addMon(H[i - 1].k, 1) === H[i].k) ch.push({ k:H[i].k, v:H[i].tot - H[i - 1].tot - (oneoff[H[i].k] || 0) });
+  var r = ch.slice(-12), avg = r.length ? r.reduce(function (s, x) { return s + x.v; }, 0) / r.length : 0;
+  var sd = r.length ? Math.sqrt(r.reduce(function (s, x) { return s + Math.pow(x.v - avg, 2); }, 0) / r.length) : 0;
+  var left = Object.keys(oneoff).filter(function (k) { return r.some(function (x) { return x.k === k; }); });
+  // the what-if: daycare still being paid, stopped from a month you pick
+  var dc = isJ ? fixedList(M).filter(function (x) { return x.s === 'Daycare' && !x.stopped; })[0] : null;
+  return { H:H, avg:avg, sd:sd, n:r.length, oneoff:oneoff, left:left, se:se, isJ:isJ, dc:dc };
+}
+function balProject(B, months, from) {
+  var last = B.H[B.H.length - 1], out = [], v = last.tot, w = last.tot, extra = B.dc ? B.dc.perMonth : 0;
+  for (var i = 1; i <= months; i++) { var k = addMon(last.k, i), sp = B.sd * Math.sqrt(Math.min(i, 24)) * 0.8; v += B.avg; w += B.avg + (extra && k >= from ? extra : 0); out.push({ k:k, mid:v, lo:v - sp, hi:v + sp, alt:extra ? w : null }); }
+  return out;
+}
+var BALVIEW = null;
+function balanceHTML(M) {
+  var isJ = acct() === ACCTS.joint;
+  if (isJ && !savingsEntry(M.C) && M.C.savingsEntry !== 'none') {
+    var acc = activeAccounts().filter(function (e) { return /saving|current/.test(e.account_type || ''); });
+    if (acc.length) return '<section class="card jt-card"><h3>Joint money over time</h3><p class="soon">Which account on Wealth is your joint savings? Its month-end values go in this chart with the joint account.</p><div class="bh-btns"><select id="jtSavAcct">' +
+      acc.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>'; }).join('') + '</select><button class="btn primary" data-act="jtsavacct">Use this account</button><button class="btn" data-act="jtsavnone">No joint savings</button></div></section>';
+  }
+  var B = balModel(M); if (B.H.length < 3) return '';
+  var yrs = UI.jtProjY || 1, nxt = new Date(today().getFullYear() + 1, 0, 1), opts = [monthKey(nxt), monthKey(new Date(nxt.getFullYear(), 7, 1)), monthKey(new Date(nxt.getFullYear() + 1, 7, 1))];
+  var from = opts.indexOf(UI.jtKgFrom) > -1 ? UI.jtKgFrom : opts[0];
+  var P = balProject(B, yrs * 12, from), last = B.H[B.H.length - 1], prev = B.H[B.H.length - 2], e = P[P.length - 1], mchg = last.tot - (addMon(prev.k, 1) === last.k ? prev.tot : last.tot);
+  BALVIEW = { B:B, P:P };
+  var dcName = B.dc ? B.dc.name : '';
+  return '<section class="card wo-card jt-bal"><h3>' + (isJ ? 'Joint money over time' : 'Account over time') + '<span class="r"><span class="seg2" role="radiogroup" aria-label="Projection">' + [1, 3, 5, 10].map(function (y) {
+      return '<button role="radio" aria-checked="' + (y === yrs) + '" class="' + (y === yrs ? 'on' : '') + '" data-act="jtprojy" data-v="' + y + '">' + y + (y === 1 ? ' yr' : ' yrs') + '</button>'; }).join('') + '</span></span></h3>' +
+    '<div class="wo-hero"><div><b class="num big">' + chf0(last.tot) + '</b><span>' + (B.se ? 'joint account + ' + esc(B.se.name) : 'on the account') + ' · end of ' + esc(mLab(last.k, true)) + '</span></div>' +
+      '<div><b class="num ' + (mchg >= 0 ? 'pos' : 'neg') + '">' + sgn(mchg) + '</b><span>in ' + esc(mLab(last.k, true)) + '</span></div>' +
+      '<div><b class="num ' + (B.avg >= 0 ? 'pos' : 'neg') + '">' + sgn(B.avg) + '</b><span>a month on average, last ' + B.n + ' months' + (B.left.length ? ', one-offs left out' : '') + '</span></div>' +
+      '<div><b class="num">≈ ' + chf0(Math.round(e.mid / 1000) * 1000) + '</b><span>in ' + yrs + ' year' + (yrs > 1 ? 's' : '') + ' · likely ' + fkk(e.lo) + '–' + fkk(e.hi) + '</span></div></div>' +
+    '<div class="wo-keys">' + (B.se ? '<span><i style="background:var(--s5)"></i>Joint account</span><span><i style="background:var(--s2)"></i>' + esc(B.se.name) + '</span>' : '<span><i style="background:var(--s5)"></i>Balance</span>') +
+      '<span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Projection · likely range</span>' +
+      (B.dc ? '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/></svg>Without ' + esc(dcName) + '</span>' : '') + '</div>' +
+    '<div class="wo-chart">' + balSvg(B, P) + '</div><div class="wo-ro" id="jtBalRo">' + balRead(B, P, B.H.length - 1) + '</div>' +
+    '<div class="lbl">The projection assumes</div><div class="wo-ass">' +
+      '<div><b class="num">' + sgn(B.avg) + ' a month</b><span>the average change over the last ' + B.n + ' months, kept up' + (B.se ? ' (bills paid from savings, like Now Health and taxes, are in it)' : '') + '</span></div>' +
+      '<div><b class="num">± ' + chf0(B.sd) + '</b><span>a typical month’s swing; the band widens with it for two years, then holds</span></div>' +
+      B.left.map(function (k) { return '<div><b class="num">' + chf0(B.oneoff[k]) + ' left out</b><span>came in once in ' + esc(mLab(k, true)) + ': a one-off, not a trend</span></div>'; }).join('') +
+      (B.dc ? '<div><b class="num">+' + chf0(B.dc.perMonth) + ' a month</b><span>no more ' + esc(dcName) + ' from <select id="jtKgFrom" aria-label="Daycare ends">' + opts.map(function (o) { return '<option value="' + o + '"' + (o === from ? ' selected' : '') + '>' + esc(mLab(o, true)) + '</option>'; }).join('') + '</select></span></div>' : '') + '</div>' +
+    '<p class="soon">' + (B.dc ? 'The green line is the same projection without ' + esc(dcName) + ' from the month you pick: ≈ ' + chf0(Math.round(e.alt / 1000) * 1000) + ' in ' + yrs + ' year' + (yrs > 1 ? 's' : '') + '. ' : '') + (B.se ? 'Interest on the savings is left out (close to zero). ' : '') + 'The band is a likely range from how much months have swung so far, not a promise. Tap the chart to read a month.' +
+      (B.se && B.H[0].k > M.keys[0] ? ' The chart starts in ' + esc(mLab(B.H[0].k, true)) + ', the first month with a savings value.' : '') + '</p></section>';
+}
+function balSvg(B, P) {
+  var H = B.H, nh = H.length, N = nh + P.length, W = 760, R = 52, PW = W - R, T = 14, Bt = 260, last = H[nh - 1], e = P[P.length - 1];
+  var hw = PW * Math.max(0.35, (nh - 1) / (N - 1)), x = function (i) { return i <= nh - 1 ? i / (nh - 1) * hw : hw + (i - (nh - 1)) / (N - nh) * (PW - hw); };
+  var vals = H.map(function (h) { return h.tot; }).concat(P.map(function (p) { return p.hi; }), P.map(function (p) { return p.alt || 0; }));
+  var top = Math.max.apply(null, vals.concat([1000])), bot = Math.min.apply(null, [0].concat(P.map(function (p) { return p.lo; }), H.map(function (h) { return h.tot; })));
+  var st = [1000, 2000, 5000, 10000, 20000, 25000, 50000, 100000, 200000].filter(function (s) { return s * 5 >= (top - bot) * 1.05; })[0] || 500000;
+  var mx = st * Math.ceil(top * 1.05 / st), mn = st * Math.floor(bot / st), y = function (v) { return Bt - (v - mn) / (mx - mn) * (Bt - T); }, g = '', v;
+  for (v = mn; v <= mx; v += st) g += '<line x1="0" x2="' + PW + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (PW + 6) + '" y="' + (y(v) + 3.5).toFixed(1) + '" class="t">' + fkk(v) + '</text>';
+  var base = H.map(function () { return 0; }), cols = B.se ? ['var(--s5)', 'var(--s2)'] : ['var(--s5)'];
+  cols.forEach(function (c, p) {
+    var up = H.map(function (h, k) { return base[k] + Math.max(0, h.parts[p]); });
+    g += '<polygon points="' + up.map(function (u, k) { return x(k).toFixed(1) + ',' + y(u).toFixed(1); }).concat(base.slice().reverse().map(function (b0, j) { return x(nh - 1 - j).toFixed(1) + ',' + y(b0).toFixed(1); })).join(' ') + '" fill="' + c + '" opacity=".95"/>';
+    base = up;
+  });
+  var tx = x(nh - 1), start = tx.toFixed(1) + ',' + y(last.tot).toFixed(1);
+  g += '<polygon points="' + [start].concat(P.map(function (p, k) { return x(nh + k).toFixed(1) + ',' + y(p.hi).toFixed(1); }), P.slice().reverse().map(function (p, k) { return x(N - 1 - k).toFixed(1) + ',' + y(p.lo).toFixed(1); })).join(' ') + '" fill="var(--ink)" opacity=".1"/>';
+  g += '<polyline points="' + [start].concat(P.map(function (p, k) { return x(nh + k).toFixed(1) + ',' + y(p.mid).toFixed(1); })).join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 3"/>';
+  if (B.dc) g += '<polyline points="' + [start].concat(P.map(function (p, k) { return x(nh + k).toFixed(1) + ',' + y(p.alt).toFixed(1); })).join(' ') + '" fill="none" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/><text x="' + (PW - 4) + '" y="' + (y(e.alt) - 8).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--good)">' + fkk(e.alt) + '</text>';
+  g += '<polyline points="' + H.map(function (h, k) { return x(k).toFixed(1) + ',' + y(h.tot).toFixed(1); }).join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="2.2"/>';
+  H.forEach(function (h, k) { g += '<circle cx="' + x(k).toFixed(1) + '" cy="' + y(h.tot).toFixed(1) + '" r="' + (nh > 40 ? 2 : 3) + '" fill="var(--ink)"/>'; });
+  g += '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + T + '" y2="' + Bt + '" stroke="var(--ink)"/><text x="' + (tx + 4).toFixed(1) + '" y="' + (T + 8) + '" class="t" style="fill:var(--ink)">today</text>';
+  g += '<text x="' + (PW - 4) + '" y="' + (y(e.mid) + (B.dc && e.alt > e.mid ? 16 : -8)).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--ink)">' + fkk(e.mid) + '</text>';
+  g += '<text x="0" y="' + (Bt + 16) + '" class="t">' + esc(mLab(H[0].k)) + '</text><text x="' + tx.toFixed(1) + '" y="' + (Bt + 16) + '" text-anchor="middle" class="t">' + esc(mLab(last.k)) + '</text>';
+  P.forEach(function (p, k) { if (p.k.slice(5) === '01' && x(nh + k) - tx > 40 && PW - x(nh + k) > 20) g += '<text x="' + x(nh + k).toFixed(1) + '" y="' + (Bt + 16) + '" text-anchor="middle" class="t">' + p.k.slice(0, 4) + '</text>'; });
+  g += '<line x1="0" x2="' + PW + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="var(--ink)"/>';
+  BALVIEW.g = { nh:nh, N:N, hw:hw, PW:PW, W:W };
+  return '<svg id="jtBalSvg" viewBox="0 0 ' + W + ' ' + (Bt + 22) + '" role="img" aria-label="' + (B.se ? 'Joint account and savings' : 'Account balance') + ' by month since ' + esc(mLab(H[0].k, true)) + ', with a projection">' + g + '<line id="jtBalCross" x1="-10" x2="-10" y1="' + T + '" y2="' + Bt + '" stroke="var(--muted)" stroke-dasharray="2 2"/></svg>';
+}
+function balRead(B, P, i) {
+  var nh = B.H.length;
+  if (i < nh) { var h = B.H[i]; return '<b>' + esc(mLab(h.k, true)) + '</b>' + (B.se ? '<span>account</span> ' + chf0(h.parts[0]) + ' <span>savings</span> ' + chf0(h.parts[1]) + ' <span>together</span> ' + chf0(h.tot) : '<span>balance</span> ' + chf0(h.tot)); }
+  var p = P[i - nh];
+  return '<b>' + esc(mLab(p.k, true)) + ' · projected</b><span>likely</span> ' + chf0(p.mid) + ' <span>range</span> ' + chf0(p.lo) + '–' + chf0(p.hi) + (p.alt !== null ? ' <span>without ' + esc(B.dc.name) + '</span> ' + chf0(p.alt) : '');
+}
+// tap / hover reads a month without redrawing the page
+function wireBal() {
+  var s = document.getElementById('jtBalSvg'); if (!s || !BALVIEW || !BALVIEW.g || s._wired) return; s._wired = true;
+  function at(ev) {
+    var r = s.getBoundingClientRect(), V = BALVIEW.g, xx = (ev.clientX - r.left) / r.width * V.W, i;
+    i = xx <= V.hw ? Math.round(xx / (V.hw || 1) * (V.nh - 1)) : (V.nh - 1) + Math.round((xx - V.hw) / (V.PW - V.hw) * (V.N - V.nh));
+    i = Math.max(0, Math.min(V.N - 1, i));
+    var cx = i <= V.nh - 1 ? i / (V.nh - 1) * V.hw : V.hw + (i - (V.nh - 1)) / (V.N - V.nh) * (V.PW - V.hw), c = document.getElementById('jtBalCross');
+    if (c) { c.setAttribute('x1', cx); c.setAttribute('x2', cx); }
+    var ro = document.getElementById('jtBalRo'); if (ro) ro.innerHTML = balRead(BALVIEW.B, BALVIEW.P, i);
+  }
+  s.addEventListener('pointermove', at); s.addEventListener('pointerdown', at);
+}
+function saveSavingsEntry(id) { var C = cfg('joint'); C.savingsEntry = id; return saveSetting('joint_cfg', JSON.stringify(C)).then(draw); }
 
 // ─── over time: one line per big group, every joint month since the account's first line (4.12.2026) ───
 // Replaces the six-bar "Month by month". Months with no statements break the lines instead of bridging them.
@@ -535,4 +670,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

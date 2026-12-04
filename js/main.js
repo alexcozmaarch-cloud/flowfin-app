@@ -20,7 +20,7 @@ import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js'
 import { behaviourModel, quickSave, readBhForm, saleRow, saveLabel, wantPark, wantDone } from './behaviour.js';
 import { startMic, voicePreview } from './voicetest.js';
 import { keepBoth } from './dupes.js';
-import { importFile, logPayback, saveImport, saveOverride } from './jointacct.js';
+import { importFile, logPayback, saveImport, saveOverride, saveSavingsEntry } from './jointacct.js';
 import { applyPending, dropPending } from './snapimport.js';
 import { FORM, addCustomSub, autofill, fxInfo, paintTagChips, searchWithout, toggleTag, closeModal, drawModal, filteredTx, hideSugg, openTx, paintSugg, pickSugg, readForm, recalcFx, ruleFromForm, saveForm, saveMany, splitRest, subsOf, suggestedRules, tagsOf } from './transactions.js';
 import { WFORM, accounts, closeWForm, deleteAcct, drawAcct, isArchived, openAcct, openUpdate, readAcct, saveAcct, saveUpdate } from './wealth.js';
@@ -56,6 +56,9 @@ document.addEventListener('click', function (e) {
   if (act === 'snapdrop') return dropPending();
   if (act === 'jtacct') { UI.jtAcct = a.getAttribute('data-v'); UI.jtMonth = UI.jtMonth === 'years' ? 'years' : ''; UI.jtOnly = null; UI.jtYOpen = {}; UI.jtFilter = ''; UI.jtQ = ''; UI.jtImport = null; UI.jtEdit = ''; return draw(); }
   if (act === 'jtmonth') { UI.jtMonth = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
+  if (act === 'jtprojy') { UI.jtProjY = +a.getAttribute('data-v'); return draw(); }   // account projections (4.12.2026)
+  if (act === 'jtsavacct') { var sid = ($('jtSavAcct') || {}).value; return sid ? saveSavingsEntry(sid) : null; }
+  if (act === 'jtsavnone') return saveSavingsEntry('none');
   if (act === 'jtsmooth') { UI.jtSmooth = +a.getAttribute('data-v'); return draw(); }   // Over time chart (4.12.2026)
   if (act === 'jtrange') { UI.jtRange = +a.getAttribute('data-v'); return draw(); }
   if (act === 'jtonly') { var g = a.getAttribute('data-v'); UI.jtOnly = UI.jtOnly === g ? null : g; return draw(); }
@@ -383,6 +386,7 @@ document.addEventListener('input', function (e) {
 document.addEventListener('change', function (e) {
   var id = e.target.id;
   if (id === 'jtfile') return importFile(e.target.files && e.target.files[0]);
+  if (id === 'jtKgFrom') { UI.jtKgFrom = e.target.value; return draw(); }
   if (FORM && /^sp_c\d+$/.test(id)) { readForm(); return drawModal(); }
   if (id === 'fscope') { UI.tx.scope = e.target.value; draw(); }
   if (id === 'ftype') { UI.tx.type = e.target.value; draw(); }

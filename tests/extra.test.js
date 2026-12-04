@@ -961,6 +961,32 @@ module.exports = async function () {
     h.assert(/Health insurance/.test(await pg.innerText('.jt-years')), 'tap a group: its sub-groups');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Joint money over time: account + joint savings by month end, one-off left out of the trend, projection and a daycare what-if', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    data.NetWorthEntry.push({ id:'jsv2', name:'Shared savings', account_type:'savings_account', currency:'CHF', current_value:50000, exchange_rate:1 });
+    data.Settings.push({ id:'sh2', key:'acct_share_jsv2', value:'40' });
+    var D = function (monthsAgo, day) { var t = new Date(); t = new Date(t.getFullYear(), t.getMonth() - monthsAgo, day); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+    var bal = 1000, rows = [], R = function (d, desc, a) { bal += a; rows.push({ date:d, booking_date:d, description:desc, detail:'e-banking payment order', amount:a, balance:bal, card:'', kind:'order' }); };
+    for (var m = 8; m >= 1; m--) {
+      data.AssetSnapshot.push({ id:'snp' + m, entry_id:'jsv2', date:D(m, 28), value:50000 - m * 1000, total_invested:'', exchange_rate:1 });
+      R(D(m, 2), 'KITA Sonnenschein', -2000);
+      R(D(m, 25), 'Alex Example', 2000);
+      if (m === 3) R(D(m, 10), 'Matured note', 10000);   // a one-off in: stays in the balance, out of the trend
+    }
+    var app = await h.openApp({ data: data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    app.gas.drive.push({ id:'b1', name:'FlowFin ideas inbox b1.json', created:new Date(), text:JSON.stringify({
+      joint_cfg:{ account:'···0000', startDay:20, cards:{}, people:{ you:'^Alex Example' }, rules:[['KITA', 'Kids', 'Daycare']] }, joint_rows:rows.reverse() }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800); await h.settled(app, 8000);
+    await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
+    var t = await pg.innerText('.jt-bal');
+    h.assert(/Joint money over time/.test(t) && /Shared savings/.test(t), 'chart with the savings account: ' + t.slice(0, 200));
+    h.assert(/10[’']000 left out/.test(t), 'the one-off named as left out');
+    h.assert(/\+1[’']000\s*a month on average/.test(t), 'trend = savings +1000 a month, account flat: ' + t.slice(0, 400));
+    h.assert(/Without KITA Sonnenschein/.test(t) && await pg.$('#jtKgFrom'), 'daycare what-if with a month picker');
+    await pg.click('[data-act=jtprojy][data-v="3"]'); await pg.waitForTimeout(300);
+    h.assert(/in 3 years/.test(await pg.innerText('.jt-bal')), '3-year projection');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);

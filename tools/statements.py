@@ -27,6 +27,8 @@ def pdf_text(path):
 # ── PDF: the monthly account statement ──
 def parse_pdf(path):
     t = pdf_text(path)
+    if 'Account transactions' in t and 'Displayed in Assets online' in t:
+        return parse_export_pdf(t)
     acct = re.search(r'Account no\.\s+[\d-]*?(\d{6}\.\d{2})', t)
     rows, cur, hdr, skip = [], None, None, False
     opening = closing = None
@@ -83,6 +85,59 @@ def kind_of(d, amt):   # as kindOf() in jointacct.js
     return ('refund' if re.search(r'refund', d, re.I) else 'card' if re.search(r'debit card', d, re.I) else 'dd' if re.search(r'direct debit|lastschrift', d, re.I)
             else 'ebill' if re.search(r'e-?bill', d, re.I) else 'standing' if re.search(r'standing order|dauerauftrag', d, re.I)
             else 'order' if re.search(r'payment order|zahlungsauftrag', d, re.I) else 'credit' if amt > 0 else 'other')
+
+# ── PDF: the "Account transactions" export from Assets online (newest first, up to 500 lines) ──
+def parse_export_pdf(t):
+    ib = re.search(r'IBAN (CH[\d ]+)', t)
+    digits = re.sub(r'\D', '', ib.group(1))[-8:] if ib else ''
+    no = digits[:6] + '.' + digits[6:] if len(digits) == 8 else ''
+    MONEY = r'(?<!\S)-?\d{1,3}(?:,\d{3})*\.\d{2}(?!\S)'   # whole words only ("L.09450.10120 Parking" is a name)
+    rows, cur, skip, closing, opening = [], None, False, None, None
+    for l in t.split('\n'):
+        s = l.strip()
+        if 'Displayed in Assets online' in s:
+            skip = True; continue
+        if s.startswith('Closing balance'):
+            closing = float(re.findall(MONEY, s)[-1].replace(',', '')); continue
+        if s.startswith('Opening balance'):
+            opening = float(re.findall(MONEY, s)[-1].replace(',', ''))
+            if cur: rows.append(cur); cur = None
+            break
+        m = re.match(r'^(\d\d)\.(\d\d)\.(\d{4})(?:\s+(.*))?$', l.rstrip())
+        if m and m.group(4) is None and cur is not None and not skip and not cur['booking_date']:
+            cur['booking_date'] = '%s-%s-%s' % (m.group(3), m.group(2), m.group(1)); continue
+        if m and m.group(4):
+            nums = re.findall(MONEY, m.group(4))
+            if len(nums) >= 2 and re.search(r'\d\d\.\d\d\.\d{4}', m.group(4)):
+                if cur: rows.append(cur)
+                desc = re.sub(r'\s{2,}', ' ', re.split(r'\s{2,}' + MONEY, m.group(4))[0].strip())
+                a = float(nums[0].replace(',', ''))
+                cur = {'date': '%s-%s-%s' % (m.group(3), m.group(2), m.group(1)), 'booking_date': '', 'name': [desc],
+                       'amount': a, 'balance': float(nums[-1].replace(',', '')), 'lines': []}
+                skip = False; continue
+            if cur is not None and not skip:
+                if not cur['booking_date']:
+                    cur['booking_date'] = '%s-%s-%s' % (m.group(3), m.group(2), m.group(1))
+                if m.group(4).strip(): cur['name'].append(m.group(4).strip())
+                continue
+        if cur is not None and not skip and s:
+            cur['lines'].append(re.sub(r'\s{2,}', ' ', s))
+    if cur: rows.append(cur)
+    problems = []
+    for a, b in zip(rows, rows[1:]):
+        if abs(round(a['balance'] - a['amount'], 2) - b['balance']) > 0.01 and a['date'] != b['date']:   # same-day lines can be listed in any order
+            problems.append('%s %.2f: %.2f − %.2f ≠ %.2f' % (a['date'], a['amount'], a['balance'], a['amount'], b['balance']))
+    if rows and opening is not None and closing is not None and abs(round(opening + sum(r['amount'] for r in rows), 2) - closing) > 0.01:
+        problems.append('opening + all lines ≠ closing')
+    if rows and closing is not None and abs(rows[0]['balance'] - closing) > 0.01: problems.append('closing balance')
+    out = []
+    for r in rows:
+        detail = re.sub(r';\s*;', ';', '; '.join(r['lines']))
+        card = re.search(r'(\d{6,10}-\d)\s+\d\d/\d\d', detail)
+        out.append({'date': r['date'], 'booking_date': r['booking_date'] or r['date'], 'description': ' '.join(r['name']).strip(),
+                    'detail': detail[:300], 'amount': round(r['amount'], 2), 'balance': r['balance'],
+                    'card': card.group(1) if card else '', 'kind': kind_of(detail, r['amount'])})
+    return no, out, problems
 
 # ── CSV: the e-banking export ──
 def parse_csv(path):

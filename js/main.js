@@ -60,6 +60,7 @@ document.addEventListener('click', function (e) {
   if (act === 'jtsavacct') { var sid = ($('jtSavAcct') || {}).value; return sid ? saveSavingsEntry(sid) : null; }
   if (act === 'jtsavnone') return saveSavingsEntry('none');
   if (act === 'jtfixall') { UI.jtFixAll = true; return draw(); }
+  if (act === 'jtelse') { var eg = a.getAttribute('data-v'); UI.jtElse = UI.jtElse === eg ? null : eg; return draw(); }
   if (act === 'jtotmode') { UI.jtOtMode = a.getAttribute('data-v'); return draw(); }
   if (act === 'jtsmooth') { UI.jtSmooth = +a.getAttribute('data-v'); return draw(); }   // Over time chart (4.12.2026)
   if (act === 'jtrange') { UI.jtRange = +a.getAttribute('data-v'); return draw(); }

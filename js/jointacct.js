@@ -160,10 +160,10 @@ function jointAcctHTML() {
   var h = '<div class="pagehead"><h2>' + A.name + '</h2><span class="r">' + esc(C.account ? 'UBS ' + C.account : 'UBS') + (isJ ? ' · not counted in your own budget' : ' · history from your bank statements, not counted in your budget') + '</span></div>' +
     '<span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' + Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') + '</span>';
   if (!M.L.length) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
-  BALVIEW = null; h += balanceHTML(M);
+  BALVIEW = null;
   if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
     return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
-      yearsHTML(M) + overTimeHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
+      yearsHTML(M) + overTimeHTML(M) + balanceHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
   }
   var key = UI.jtMonth && M.keys.indexOf(UI.jtMonth) > -1 ? UI.jtMonth : M.keys[M.keys.length - 1], rg = cycleRange(key, M.start), cur = inCycle(M, key), isNow = key === M.nowKey;
   var inBy = {}; cur.forEach(function (x) { if (x.t === 'in') inBy[x.s] = (inBy[x.s] || 0) + x.a; });
@@ -183,7 +183,7 @@ function jointAcctHTML() {
       '<div><b class="num">' + chf0(all) + '</b><span>spent' + (isNow ? ' so far' : '') + ' · fixed ' + chf0(fix) + ', day to day ' + chf0(all - fix) + '</span></div>' +
       '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent' + (isJ ? ' · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two' : Object.keys(mvBy).length ? ' · ' + esc(Object.keys(mvBy).sort(function (a, b) { return mvBy[b] - mvBy[a]; }).slice(0, 3).map(function (k) { return k.toLowerCase() + ' ' + chf0(mvBy[k]); }).join(', ')) : '') + '</span></div></div>' +
     (M.full.length ? '<p class="soon">Average month (' + M.full.map(cycleName).join(', ') + '): <b>' + chf0(avgAll) + '</b> spent, or <b>' + chf0(avgEx) + '</b> without one-offs.</p>' : '<p class="soon">Averages start once a full joint month is imported.</p>') + '</section>';
-  h += groupsHTML(M, cur, key) + fixedHTML(M) + overTimeHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
+  h += groupsHTML(M, cur, key) + overTimeHTML(M) + balanceHTML(M) + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
   return h;
 }
 
@@ -219,10 +219,11 @@ function fixedHTML(M) {
   if (!F.length) return '';
   gone.sort(function (a, b) { return b.lastDate - a.lastDate; });
   return '<section class="card jt-card"><h3>Fixed costs<span class="r">≈ ' + chf0(tot) + ' a month</span></h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Payment</th><th>Next</th><th class="r jt-last">Last</th><th class="r">Per month</th></tr></thead><tbody>' +
-    F.map(function (x) {
+    F.map(function (x, n) {
+      if (n >= 8 && !UI.jtFixAll) return '';
       return '<tr><td>' + esc(x.name) + '<small>' + esc(x.g + ' › ' + x.s + ' · ' + x.how) + '</small></td><td class="num">' + (x.next ? (x.next < today() ? 'due' : dm(x.next) + (x.next.getFullYear() !== today().getFullYear() ? String(x.next.getFullYear()).slice(2) : '')) : '–') + '</td>' +
         '<td class="r num jt-last">' + fmtCHF.format(x.last) + '</td><td class="r num">' + chf0(x.perMonth) + '</td></tr>';
-    }).join('') + '<tr class="sub"><td>Total</td><td></td><td class="jt-last"></td><td class="r num">' + chf0(tot) + '</td></tr></tbody></table></div>' +
+    }).join('') + '<tr class="sub"><td>Total' + (F.length > 8 && !UI.jtFixAll ? ' · <button class="linkbtn" data-act="jtfixall">show all ' + F.length + '</button>' : '') + '</td><td></td><td class="jt-last"></td><td class="r num">' + chf0(tot) + '</td></tr></tbody></table></div>' +
     (gone.length ? '<p class="soon">Stopped, not counted: ' + gone.map(function (x) { return esc(x.name) + ' (last ' + dm(x.lastDate) + String(x.lastDate.getFullYear()).slice(2) + ')'; }).join(' · ') + '</p>' : '') +
     (regular ? '<p class="soon">You both pay in about ' + chf0(regular) + ' a month; after fixed costs that leaves about <b>' + chf0(regular - tot) + '</b> for day-to-day spending and savings. Quarterly bills count ÷ 3, yearly ÷ 12; a yearly bill seen once is marked “yearly?”.</p>' : '') + '</section>';
 }
@@ -302,18 +303,18 @@ function balanceHTML(M) {
       '<div><b class="num">≈ ' + chf0(Math.round(e.mid / 1000) * 1000) + '</b><span>in ' + yrs + ' year' + (yrs > 1 ? 's' : '') + ' · likely ' + fkk(e.lo) + '–' + fkk(e.hi) + '</span></div></div>' +
     '<div class="wo-keys">' + (B.se ? '<span><i style="background:var(--s5)"></i>Joint account</span><span><i style="background:var(--s2)"></i>' + esc(B.se.name) + '</span>' : '<span><i style="background:var(--s5)"></i>Balance</span>') +
       '<span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Projection · likely range</span>' +
-      (B.dc ? '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/></svg>Without ' + esc(dcName) + '</span>' : '') + '</div>' +
+      (B.dc ? '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/></svg>Without ' + esc(dcName) + ' from <select id="jtKgFrom" class="jt-sel" aria-label="Daycare ends">' + opts.map(function (o) { return '<option value="' + o + '"' + (o === from ? ' selected' : '') + '>' + esc(mLab(o, true)) + '</option>'; }).join('') + '</select> · ≈ ' + chf0(Math.round(e.alt / 1000) * 1000) + ' in ' + yrs + ' yr' + (yrs > 1 ? 's' : '') + '</span>' : '') + '</div>' +
     '<div class="wo-chart">' + balSvg(B, P) + '</div><div class="wo-ro" id="jtBalRo">' + balRead(B, P, B.H.length - 1) + '</div>' +
-    '<div class="lbl">The projection assumes</div><div class="wo-ass">' +
+    '<details class="jt-how"' + (UI.jtHowOpen ? ' open' : '') + ' data-act="jthow"><summary>How the projection works</summary><div class="wo-ass">' +
       '<div><b class="num">' + sgn(B.avg) + ' a month</b><span>the average change over the last ' + B.n + ' months, kept up' + (B.se ? ' (bills paid from savings, like Now Health and taxes, are in it)' : '') + '</span></div>' +
       '<div><b class="num">± ' + chf0(B.sd) + '</b><span>a typical month’s swing; the band widens with it for two years, then holds</span></div>' +
       B.left.map(function (k) { return '<div><b class="num">' + chf0(B.oneoff[k]) + ' left out</b><span>came in once in ' + esc(mLab(k, true)) + ': a one-off, not a trend</span></div>'; }).join('') +
-      (B.dc ? '<div><b class="num">+' + chf0(B.dc.perMonth) + ' a month</b><span>no more ' + esc(dcName) + ' from <select id="jtKgFrom" aria-label="Daycare ends">' + opts.map(function (o) { return '<option value="' + o + '"' + (o === from ? ' selected' : '') + '>' + esc(mLab(o, true)) + '</option>'; }).join('') + '</select></span></div>' : '') + '</div>' +
-    '<p class="soon">' + (B.dc ? 'The green line is the same projection without ' + esc(dcName) + ' from the month you pick: ≈ ' + chf0(Math.round(e.alt / 1000) * 1000) + ' in ' + yrs + ' year' + (yrs > 1 ? 's' : '') + '. ' : '') + (B.se ? 'Interest on the savings is left out (close to zero). ' : '') + 'The band is a likely range from how much months have swung so far, not a promise. Tap the chart to read a month.' +
-      (B.se && B.H[0].k > M.keys[0] ? ' The chart starts in ' + esc(mLab(B.H[0].k, true)) + ', the first month with a savings value.' : '') + '</p></section>';
+      (B.dc ? '<div><b class="num">+' + chf0(B.dc.perMonth) + ' a month</b><span>the green line: no more ' + esc(dcName) + ' from the month you pick</span></div>' : '') + '</div>' +
+    '<p class="soon">' + (B.se ? 'Interest on the savings is left out (close to zero). ' : '') + 'The band is a likely range from how much months have swung so far, not a promise.' +
+      (B.se && B.H[0].k > M.keys[0] ? ' The chart starts in ' + esc(mLab(B.H[0].k, true)) + ', the first month with a savings value.' : '') + '</p></details></section>';
 }
 function balSvg(B, P) {
-  var H = B.H, nh = H.length, N = nh + P.length, W = 760, R = 52, PW = W - R, T = 14, Bt = 260, last = H[nh - 1], e = P[P.length - 1];
+  var H = B.H, nh = H.length, N = nh + P.length, W = 1000, R = 56, PW = W - R, T = 14, Bt = 260, last = H[nh - 1], e = P[P.length - 1];
   var hw = PW * Math.max(0.35, (nh - 1) / (N - 1)), x = function (i) { return i <= nh - 1 ? i / (nh - 1) * hw : hw + (i - (nh - 1)) / (N - nh) * (PW - hw); };
   var vals = H.map(function (h) { return h.tot; }).concat(P.map(function (p) { return p.hi; }), P.map(function (p) { return p.alt || 0; }));
   var top = Math.max.apply(null, vals.concat([1000])), bot = Math.min.apply(null, [0].concat(P.map(function (p) { return p.lo; }), H.map(function (h) { return h.tot; })));
@@ -323,7 +324,7 @@ function balSvg(B, P) {
   var base = H.map(function () { return 0; }), cols = B.se ? ['var(--s5)', 'var(--s2)'] : ['var(--s5)'];
   cols.forEach(function (c, p) {
     var up = H.map(function (h, k) { return base[k] + Math.max(0, h.parts[p]); });
-    g += '<polygon points="' + up.map(function (u, k) { return x(k).toFixed(1) + ',' + y(u).toFixed(1); }).concat(base.slice().reverse().map(function (b0, j) { return x(nh - 1 - j).toFixed(1) + ',' + y(b0).toFixed(1); })).join(' ') + '" fill="' + c + '" opacity=".95"/>';
+    g += '<polygon points="' + up.map(function (u, k) { return x(k).toFixed(1) + ',' + y(u).toFixed(1); }).concat(base.slice().reverse().map(function (b0, j) { return x(nh - 1 - j).toFixed(1) + ',' + y(b0).toFixed(1); })).join(' ') + '" fill="' + c + '" fill-opacity="' + (p ? '.55' : '.9') + '"/>';
     base = up;
   });
   var tx = x(nh - 1), start = tx.toFixed(1) + ',' + y(last.tot).toFixed(1);
@@ -429,7 +430,7 @@ function overTimeHTML(M) {
     var base = shown[0].p.map(function () { return 0; });
     shown.forEach(function (s) {
       var up = base.map(function (b, n) { return b + (s.p[n] ? s.p[n].v : 0); });
-      segs.forEach(function (sg) { o += '<polygon points="' + sg.map(function (n) { return X(s.p[n].i).toFixed(1) + ',' + Y(up[n]).toFixed(1); }).concat(sg.slice().reverse().map(function (n) { return X(s.p[n].i).toFixed(1) + ',' + Y(base[n]).toFixed(1); })).join(' ') + '" fill="' + col(s.g) + '" opacity="' + (s.g === 'Other' ? '.7' : '.9') + '"/>'; });
+      segs.forEach(function (sg) { o += '<polygon points="' + sg.map(function (n) { return X(s.p[n].i).toFixed(1) + ',' + Y(up[n]).toFixed(1); }).concat(sg.slice().reverse().map(function (n) { return X(s.p[n].i).toFixed(1) + ',' + Y(base[n]).toFixed(1); })).join(' ') + '" fill="' + col(s.g) + '" fill-opacity="' + (s.g === 'Other' ? '.28' : '.5') + '" stroke="' + col(s.g) + '" stroke-opacity=".7" stroke-width=".75"/>'; });
       var ln = shown[0].p.length - 1; if (ln >= 0) ends.push({ g:s.g, v:s.p[ln].v, x:X(s.p[ln].i), y:Y((base[ln] + up[ln]) / 2) });
       base = up;
     });
@@ -535,7 +536,7 @@ function txListHTML(M, cur, key) {
     return !f || (f === 'fixed' ? x.fixed : f === 'day' ? x.t === 'spend' && !x.fixed : f === 'move' ? x.t === 'move' : f === 'in' ? x.t === 'in' : f === 'check' ? x.g === 'To check' : f === 'you' ? cardOwner(x.r.card, C) === 'you' : f === 'partner' ? cardOwner(x.r.card, C) === P : true);
   });
   var refunds = txs().filter(function (t) { return isJointRefund(t); });
-  var shown = all ? L : L.slice(0, 40);
+  var shown = all ? L : L.slice(0, 20);
   return '<section class="card jt-card" id="jtlist"><h3>Transactions<span class="r">' + (q ? 'all months · ' : esc(cycleName(key)) + ' · ') + L.length + ' line' + (L.length === 1 ? '' : 's') + '</span></h3>' +
     '<div class="jt-tools"><input id="jtq" type="search" placeholder="Search all months" value="' + esc(UI.jtQ || '') + '" aria-label="Search joint transactions">' +
     '<div class="jt-chips" role="radiogroup" aria-label="Filter">' + FILTERS.map(function (o) { return '<button role="radio" aria-checked="' + (f === o[0]) + '" class="chip' + (f === o[0] ? ' on' : '') + '" data-act="jtfilter" data-v="' + o[0] + '">' + esc(o[0] === 'partner' ? P + '’s card' : o[1]) + '</button>'; }).join('') + '</div></div>' +

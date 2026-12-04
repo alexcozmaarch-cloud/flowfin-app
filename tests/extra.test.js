@@ -978,6 +978,7 @@ module.exports = async function () {
       joint_cfg:{ account:'···0000', startDay:20, cards:{}, people:{ you:'^Alex Example' }, rules:[['KITA', 'Kids', 'Daycare']] }, joint_rows:rows.reverse() }) });
     await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800); await h.settled(app, 8000);
     await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
+    await pg.click('.jt-how > summary'); await pg.waitForTimeout(200);
     var t = await pg.innerText('.jt-bal');
     h.assert(/Joint money over time/.test(t) && /Shared savings/.test(t), 'chart with the savings account: ' + t.slice(0, 200));
     h.assert(/10[’']000 left out/.test(t), 'the one-off named as left out');

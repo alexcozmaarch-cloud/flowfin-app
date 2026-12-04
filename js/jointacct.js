@@ -9,7 +9,7 @@
 // Your own fixes: Settings joint_over = { 'normalised name':[group, sub] } (give one line a group, every line with that name follows).
 import { $, addDays, chf0, esc, fmtCHF, ownShare, pd, today, toast, txs, ymd } from './core.js';
 import { activeAccounts } from './wealth.js';
-import { saveRow } from './api.js';
+import { bankReady, saveRow } from './api.js';
 import { draw } from './nav.js';
 import { saveSetting } from './settings.js';
 import { saveMany, setting } from './transactions.js';
@@ -695,6 +695,9 @@ function saveImport() {
 }
 // rows delivered by Claude through the Drive inbox (file key joint_rows): same dedupe as a file import
 function importRows(list, a) {
+  return bankReady().then(function () { return importRowsNow(list, a); });   // dedupe against the full history, not a half-loaded one
+}
+function importRowsNow(list, a) {
   prepareImport('Claude’s import', (list || []).map(function (r) { return Object.assign({}, r); }), a || 'joint');
   if (!UI.jtImport.add.length) { UI.jtImport = null; return Promise.resolve(); }
   return saveImport();

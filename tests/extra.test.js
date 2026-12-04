@@ -30,7 +30,7 @@ module.exports = async function () {
     var before = app.posts.length;
     // reload twice: the Sheet now returns the flags as numbers; nothing may be written again
     for (var i = 0; i < 2; i++) { await pg.reload(); await pg.waitForTimeout(1200); }
-    var again = app.posts.slice(before).filter(function (p) { return p.action !== 'readAll'; });
+    var again = app.posts.slice(before).filter(function (p) { return p.action !== 'readAll' && p.action !== 'readBank'; });
     h.eq(again.length, 0, 'writes on reload: ' + JSON.stringify(again).slice(0, 200));
     h.assert(!app.store.FinancialGoal['6abcdd8dc07aa2a0e69e164a'], 'Black Porche came back');
     h.noErrors(app); await app.ctx.close();
@@ -959,6 +959,25 @@ module.exports = async function () {
     h.assert(heads.length >= 3 && /Group/i.test(heads[0]), 'a column per year: ' + heads);
     await pg.click('[data-act=jtyg][data-v=Health]'); await pg.waitForTimeout(300);
     h.assert(/Health insurance/.test(await pg.innerText('.jt-years')), 'tap a group: its sub-groups');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Opening the app stays light: bank history kept in IndexedDB, left out of the normal read, fetched only when it changed', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var rows = []; for (var i = 0; i < 300; i++) rows.push({ date: '2026-10-' + String(1 + i % 28).padStart(2, '0'), booking_date: '', description: 'Shop ' + i, detail: 'card', amount: -(i + 1), balance: 10000 - i, card: '', kind: 'card' });
+    app.gas.drive.push({ id: 'bk1', name: 'FlowFin ideas inbox bk1.json', created: new Date(), text: JSON.stringify({ joint_rows: rows }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 15000); await pg.waitForTimeout(1500); await h.settled(app, 8000);
+    h.eq(Object.values(app.store.JointTx || {}).length, 300, 'lines saved');
+    var ls = await pg.evaluate(function () { return localStorage.getItem('ff_cache_v1') || ''; });
+    h.assert(ls.length > 100 && ls.indexOf('Shop 1') < 0, 'bank lines not in localStorage');
+    var before = app.posts.length;
+    await pg.reload(); await pg.waitForTimeout(1500); await h.settled(app, 8000);
+    var p = app.posts.slice(before), ra = p.filter(function (x) { return x.action === 'readAll'; }), rb = p.filter(function (x) { return x.action === 'readBank'; });
+    h.assert(ra.length && ra.every(function (x) { return (x.skip || []).indexOf('JointTx') > -1; }), 'normal read skips the bank tabs: ' + JSON.stringify(ra).slice(0, 200));
+    h.assert(rb.length && rb[rb.length - 1].brev, 'bank read sends its counter');
+    var n = await pg.evaluate(function () { return (window.FF.DATA.JointTx || []).length; });
+    h.eq(n, 300, 'history back from IndexedDB after a reload');
+    await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
+    h.assert(/Over time|Where it goes/.test(await pg.innerText('#view')), 'joint page draws from the stored copy');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Joint money over time: account + joint savings by month end, one-off left out of the trend, projection and a daycare what-if', async function () {

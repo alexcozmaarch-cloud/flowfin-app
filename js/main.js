@@ -4,7 +4,7 @@ import { markPaid, writeOff } from './owed.js';
 import { normDesc, recurringItems } from './recurring.js';
 import { emptyBin, forget, removeWithUndo, restore } from './bin.js';
 import { setAnomaly } from './anomalies.js';
-import { MODE_KEY, applyData, deleteRow, loadAll, post, saveRow } from './api.js';
+import { MODE_KEY, applyData, bootBank, deleteRow, loadAll, post, saveRow } from './api.js';
 import { LOCK_KEY, PLAN_CATS, planChange, planFit, planPaint, planSave, saveBudget } from './budgets.js';
 import { netSavingsChart } from './charts.js';
 import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel, toast, today, txs, ymd } from './core.js';
@@ -436,6 +436,7 @@ if (h0) UI.page = h0;
 try { _cache = JSON.parse(lsGet(CACHE_KEY)); } catch (e) { _cache = null; }
 if (_cache && _cache.data) { applyData(_cache.data); UI.lastSync = new Date(_cache.at); UI.api = +_cache.api || 0; UI.rev = _cache.rev || ''; UI.fullAt = +_cache.fullAt || 0; }
 draw();
+bootBank();
 if (wantAdd) openTx(null);
 loadAll();
 

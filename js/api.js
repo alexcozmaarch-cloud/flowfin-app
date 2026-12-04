@@ -20,7 +20,7 @@ function loadAll(force) {
   setSync('busy');
   return (fastSync() ? fastFlush() : flushOutbox()).catch(function () {}).then(function () { return readAll(force); }).then(function (j) {
     if (!j.ok) throw new Error(j.error || 'Backend error');
-    if (j.unchanged) { UI.lastSync = new Date(); setSync('ok'); runJobs(); return; }   // the phone's copy is current: nothing to fetch
+    if (j.unchanged) { UI.lastSync = new Date(); setSync('ok'); runJobs(); return loadBank(force); }   // the phone's copy is current: nothing to fetch
     applyData(j.data);
     keepWaiting();
     UI.rev = j.rev || ''; UI.fullAt = Date.now();
@@ -31,6 +31,7 @@ function loadAll(force) {
     repairDuplicates();
     repairContribs();
     runJobs();
+    return loadBank(force);
   }).catch(function (e) {
     setSync('err', /access key/i.test(e.message) ? 'Add your access key in Settings' : 'Could not reach the Sheet: ' + e.message);
     if (/access key/i.test(e.message) && UI.page !== 'settings') { UI.page = 'settings'; draw(); }
@@ -63,6 +64,7 @@ function readAll(force) {
   var body = { action:'readAll' };
   // "anything new since then?" — and every 6 hours a full read anyway, in case a change slipped past the counter
   if (!force && UI.rev && lsGet(MODE_KEY) !== 'classic' && Date.now() - (UI.fullAt || 0) < 6 * 3600e3) body.rev = UI.rev;
+  if ((UI.api || 0) >= 10) body.skip = BANK;   // the bank history comes separately, only when it changed
   return post(body).then(function (j) { UI.backend = 'new'; UI.api = +j.api || 1; return j; }).catch(function (e) {
     if (e.offline || !/Unknown (table|action)/i.test(e.message)) throw e;
     UI.backend = 'old';
@@ -70,13 +72,64 @@ function readAll(force) {
   });
 }
 function applyData(d) {
-  TABLES.forEach(function (t) { DATA[t] = (d && d[t]) || []; });
+  TABLES.forEach(function (t) {
+    if (BANK.indexOf(t) > -1 && !(d && d[t])) { DATA[t] = DATA[t] || []; return; }   // not sent: keep the lines this phone has
+    DATA[t] = (d && d[t]) || [];
+  });
   UI.catTable = !!(d && Array.isArray(d.Category));
   applyCategories();
   var sd = (DATA.Settings || []).filter(function (s) { return s.key === 'period_start_day'; })[0];
   if (sd && +sd.value >= 1 && +sd.value <= 28) START_DAY = +sd.value;
 }
-function persistCache() { _cache = { data:DATA, at:Date.now(), api:UI.api || 0, rev:UI.rev || '', fullAt:UI.fullAt || 0 }; lsSet(CACHE_KEY, JSON.stringify(_cache)); }
+// The phone keeps a copy so the app opens instantly. The small tables go to localStorage; the bank history (4.12.2026)
+// goes to IndexedDB, written only when it changed: rewriting ~2 MB on every save made the app stall, and once
+// localStorage was full the copy stopped updating, so every opening showed old numbers first.
+function persistCache() {
+  var small = {}; Object.keys(DATA).forEach(function (t) { if (BANK.indexOf(t) < 0) small[t] = DATA[t]; });
+  _cache = { data:small, at:Date.now(), api:UI.api || 0, rev:UI.rev || '', fullAt:UI.fullAt || 0 };
+  var txt = JSON.stringify(_cache);
+  try { localStorage.setItem(CACHE_KEY, txt); } catch (e) { try { localStorage.removeItem(CACHE_KEY); } catch (x) {} }   // never leave an old copy behind
+  saveBankSoon();
+}
+function bankSig() { return BANK.map(function (t) { var L = DATA[t] || [], u = '', g = 0; L.forEach(function (r) { if (r.updated_date > u) u = r.updated_date; g += String(r.grp || '').length + String(r.sub || '').length; }); return L.length + '/' + u + '/' + g; }).join('|') + '|' + (UI.brev || ''); }
+var BANK_SIG = null, BANK_T = null;
+function saveBankSoon() {
+  if (BANK_SIG === null) return;   // the stored copy hasn't been read yet: don't overwrite it with nothing
+  var s = bankSig(); if (s === BANK_SIG) return;
+  clearTimeout(BANK_T); BANK_T = setTimeout(function () { var data = {}; BANK.forEach(function (t) { data[t] = DATA[t] || []; }); idbSet('bank', { data:data, brev:UI.brev || '', at:Date.now() }).then(function () { BANK_SIG = bankSig(); }); }, 400);
+}
+function idbOpen() { return new Promise(function (ok, no) { try { var q = indexedDB.open('flowfin', 1); q.onupgradeneeded = function () { q.result.createObjectStore('kv'); }; q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; } catch (e) { no(e); } }); }
+function idbGet(k) { return idbOpen().then(function (db) { return new Promise(function (ok) { var q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; }); }).catch(function () { return null; }); }
+function idbSet(k, v) { return idbOpen().then(function (db) { return new Promise(function (ok) { var tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = function () { ok(true); }; tx.onerror = tx.onabort = function () { ok(false); }; }); }).catch(function () { return false; }); }
+// at start: the bank history from IndexedDB (an older copy inside localStorage is moved over once)
+var BANK_BOOT = null;
+function bootBank() {
+  if (BANK_BOOT) return BANK_BOOT;
+  BANK_BOOT = idbGet('bank').then(function (b) {
+    // lines already here (an older copy from localStorage, or the Sheet answered first) win over the stored copy
+    var have = BANK.some(function (t) { return (DATA[t] || []).length; });
+    if (b && b.data && !have) { BANK.forEach(function (t) { DATA[t] = b.data[t] || []; }); UI.brev = b.brev || ''; }
+    BANK_SIG = have ? '' : bankSig();
+    if (have) persistCache();   // store them in IndexedDB, and take them out of localStorage
+    if (UI.page === 'joint' && (b || have)) draw();
+  });
+  return BANK_BOOT;
+}
+// the bank history from the Sheet, only when its own counter changed (backend API 10)
+var BANK_READY = null;
+function loadBank(force) {
+  BANK_READY = bootBank().then(function () {
+    if ((UI.api || 0) < 10) return;
+    return post({ action:'readBank', brev:force ? '' : (UI.brev || '') }).then(function (j) {
+      if (j.unchanged) return;
+      BANK.forEach(function (t) { DATA[t] = (j.data && j.data[t]) || []; });
+      UI.brev = j.brev || ''; persistCache();
+      if (UI.page === 'joint') draw();
+    });
+  }).catch(function () {});
+  return BANK_READY;
+}
+function bankReady() { return BANK_READY || bootBank(); }
 
 var PENDING = {};   // temporary id → promise of the saved row, so a quick second edit updates instead of duplicating
 function saveRow(table, row) {
@@ -343,4 +396,4 @@ function applyCategories() {
   Object.keys(next).forEach(function (k) { CATEGORIES[k] = next[k]; });
 }
 
-export { fastSync, MODE_KEY, fastFlush, readAll, applyCategories, outbox, flushOutbox, setSync, syncHTML, loadAll, post, applyData, persistCache, PENDING, saveRow, NATURAL_KEY, REPAIRING, repairDuplicates, deleteRow, deleteMany };
+export { bootBank, bankReady, loadBank, fastSync, MODE_KEY, fastFlush, readAll, applyCategories, outbox, flushOutbox, setSync, syncHTML, loadAll, post, applyData, persistCache, PENDING, saveRow, NATURAL_KEY, REPAIRING, repairDuplicates, deleteRow, deleteMany };

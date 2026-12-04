@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""FlowFin · UBS statements → Drive inbox files.
+
+Reads UBS account statements (monthly PDFs, or the CSV export from e-banking), checks every line against
+the running balance, and writes one inbox file per account that the app picks up on its next opening
+({"joint_rows": [...]} or {"personal_rows": [...]}). The app skips lines it already has (same date, amount
+and balance), so sending a month twice is harmless.
+
+No account numbers live in this file (the repo is public): pass them on the command line, e.g.
+    python3 -I tools/statements.py --account joint=235042.40 --account personal=235902.40 \
+        --out /tmp/inbox  file1.pdf file2.csv ...
+A file whose account number matches none of them is reported and left out. Exit code 2 if any balance
+check failed (the file is then left out too, so nothing wrong reaches the app).
+Needs pdftotext (poppler-utils) for PDFs.
+"""
+import argparse, csv, io, json, os, re, subprocess, sys
+from collections import defaultdict
+
+NUM = r'-?\d{1,3}(?:[ \']\d{3})*\.\d{2}'
+
+def num(s):
+    return float(s.replace(' ', '').replace("'", ''))
+
+def pdf_text(path):
+    return subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout
+
+# ── PDF: the monthly account statement ──
+def parse_pdf(path):
+    t = pdf_text(path)
+    acct = re.search(r'Account no\.\s+[\d-]*?(\d{6}\.\d{2})', t)
+    rows, cur, hdr, skip = [], None, None, False
+    opening = closing = None
+    for l in t.split('\n'):
+        if re.match(r'^Date\s+Information\s+Debits\s+Credits', l):
+            hdr = {'deb': l.index('Debits') + 6, 'cred': l.index('Credits') + 7}; skip = False; continue
+        if hdr is None or skip:
+            continue
+        s = l.strip()
+        if s.startswith('Form without signature') or 'Turnover total' in s:   # end of a page: skip its footer and the next page's header
+            if cur: rows.append(cur); cur = None
+            skip = True; continue
+        m = re.match(r'^(\d\d)\.(\d\d)\.(\d\d) (.+)$', l)
+        if m:
+            rest = m.group(4)
+            if rest.startswith('Opening balance'):
+                opening = num(re.findall(NUM, rest)[-1]); continue
+            if rest.startswith('Closing balance'):
+                closing = num(re.findall(NUM, rest)[-1])
+                if cur: rows.append(cur); cur = None
+                continue
+            nums = [(mm.group(0), mm.end() + len(l) - len(rest)) for mm in re.finditer(NUM, rest)]
+            if len(nums) >= 2:
+                if cur: rows.append(cur)
+                amt_s, end = nums[0]
+                a = num(amt_s); credit = abs(end - hdr['cred']) < abs(end - hdr['deb'])
+                cur = {'date': '20%s-%s-%s' % (m.group(3), m.group(2), m.group(1)), 'type': rest[:rest.find(amt_s)].strip(),
+                       'amount': a if credit else -a, 'balance': num(nums[-1][0]), 'lines': []}
+                continue
+        if cur is not None and s:
+            cur['lines'].append(re.sub(r'\s{2,}', ' ', s))
+    if cur: rows.append(cur)
+    # the running balance: every line must follow from the one before; an overdrawn balance has no minus sign in the text
+    problems, b = [], opening
+    for r in rows:
+        if b is not None and abs(round(b + r['amount'], 2) + r['balance']) < 0.011 and r['balance'] > 0:
+            r['balance'] = -r['balance']
+        if b is not None and abs(round(b + r['amount'], 2) - r['balance']) > 0.01:
+            problems.append('%s %s %.2f: %.2f + %.2f ≠ %.2f' % (r['date'], r['type'], r['amount'], b, r['amount'], r['balance']))
+        b = r['balance']
+    if closing is not None and b is not None and abs(b - closing) > 0.01:
+        problems.append('closing %.2f ≠ last balance %.2f' % (closing, b))
+    out = []
+    for r in rows:
+        L = [x for x in r['lines'] if not re.match(r'^(\d{4}X+\d{4}|TRANSFER$|ON \d\d\.|AMOUNT |RATE |CHARGES|TOTAL DEBIT|TWINT-ACC|\d+ times |QRR$|SI-|\d{10,}|E-BILL$|SALARZAHLUNG|[A-Z0-9]{4,5} OBJECTION|WITHIN 30 DAYS|UBS SWITZERLAND|INTERNE ABWICKLUNG)', x)]
+        card = re.search(r'(\d{4})X+(\d{4})', ' '.join(r['lines']))
+        out.append({'date': r['date'], 'booking_date': r['date'], 'description': (L[0] if L else r['type']).strip(),
+                    'detail': '; '.join([r['type']] + r['lines'])[:300], 'amount': round(r['amount'], 2), 'balance': r['balance'],
+                    'card': ('card ' + card.group(2)) if card else '',
+                    'kind': 'card' if 'DEBIT CARD' in r['type'] else 'twint' if 'TWINT' in r['type'] else 'credit' if r['amount'] > 0 else 'other'})
+    return (acct.group(1) if acct else ''), out, problems
+
+def kind_of(d, amt):   # as kindOf() in jointacct.js
+    return ('refund' if re.search(r'refund', d, re.I) else 'card' if re.search(r'debit card', d, re.I) else 'dd' if re.search(r'direct debit|lastschrift', d, re.I)
+            else 'ebill' if re.search(r'e-?bill', d, re.I) else 'standing' if re.search(r'standing order|dauerauftrag', d, re.I)
+            else 'order' if re.search(r'payment order|zahlungsauftrag', d, re.I) else 'credit' if amt > 0 else 'other')
+
+# ── CSV: the e-banking export ──
+def parse_csv(path):
+    raw = open(path, encoding='utf-8-sig', errors='replace').read()
+    acct = re.search(r'Account number:;[\d ]*?(\d{6}\.\d{2})', raw)
+    lines = raw.split('\n'); start = next((i for i, l in enumerate(lines) if l.startswith('Trade date;')), None)
+    if start is None: return (acct.group(1) if acct else ''), [], ['no transaction table found']
+    rd = list(csv.reader(io.StringIO('\n'.join(lines[start:])), delimiter=';'))
+    head, out = rd[0], []
+    ix = {k: head.index(k) for k in head if k}
+    for r in rd[1:]:
+        if len(r) < len(ix) - 1 or not r[ix['Trade date']].strip(): continue
+        g = lambda k: (r[ix[k]] if ix.get(k) is not None and ix[k] < len(r) else '').strip()
+        deb, cre, ind = g('Debit'), g('Credit'), g('Individual amount')
+        amt = float(deb or 0) + float(cre or 0) if (deb or cre) else float(ind or 0)
+        # the same fields as the app's own CSV import (jointacct.js parseCsv + finish), so its rules match either way
+        name = re.sub(r'\s{2,}', ' ', g('Description1').split(';')[0]).strip()
+        detail = re.sub(r'\s{2,}', ' ', '; '.join(x for x in [g('Description2'), g('Description3'), g('Footnotes')] if x)).strip()
+        detail = re.sub(r';?\s*Transaction no\. \S+', '', detail).strip(' ;')
+        card = re.search(r'(\d{6,10}-\d)\s+\d\d/\d\d', detail)
+        out.append({'date': g('Trade date'), 'booking_date': g('Booking date'), 'description': name,
+                    'detail': detail, 'amount': -abs(float(deb)) if deb and float(deb) else (abs(float(cre)) if cre and float(cre) else round(amt, 2)),
+                    'balance': float(g('Balance')) if g('Balance') else '', 'card': card.group(1) if card else '', 'kind': kind_of(detail, amt)})
+    # newest first in the export: each balance minus its amount is the next line's balance
+    problems = []
+    bal = [x for x in out if x['balance'] != '']
+    for a, b in zip(bal, bal[1:]):
+        if abs(round(a['balance'] - a['amount'], 2) - b['balance']) > 0.01 and a['date'] != b['date']:
+            problems.append('%s %.2f: %.2f − %.2f ≠ %.2f' % (a['date'], a['amount'], a['balance'], a['amount'], b['balance']))
+    return (acct.group(1) if acct else ''), out, problems
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--account', action='append', default=[], help='name=accountnumber, e.g. joint=123456.40')
+    ap.add_argument('--out', required=True)
+    ap.add_argument('files', nargs='+')
+    a = ap.parse_args()
+    accts = dict(x.split('=', 1)[::-1] for x in a.account)   # number → name
+    by, report, bad = defaultdict(list), [], False
+    for f in a.files:
+        kind = 'csv' if f.lower().endswith('.csv') else 'pdf'
+        no, rows, problems = (parse_csv if kind == 'csv' else parse_pdf)(f)
+        name = accts.get(no)
+        if problems: bad = True
+        report.append({'file': os.path.basename(f), 'account': name or ('unknown ' + no if no else 'unknown'), 'lines': len(rows),
+                       'from': min((r['date'] for r in rows), default=''), 'to': max((r['date'] for r in rows), default=''),
+                       'balance_check': 'ok' if not problems else problems[:5], 'used': bool(name and not problems and rows)})
+        if name and not problems: by[name] += rows
+    os.makedirs(a.out, exist_ok=True)
+    written = []
+    for name, rows in by.items():
+        seen, uniq = set(), []
+        for r in sorted(rows, key=lambda r: r['date'], reverse=True):
+            k = (r['date'], r['amount'], r['balance'])
+            if k in seen: continue
+            seen.add(k); uniq.append(r)
+        p = os.path.join(a.out, '%s_rows.json' % name)
+        json.dump({'v': 1, 'by': 'Claude', '%s_rows' % name: uniq}, open(p, 'w'), ensure_ascii=False)
+        written.append({'account': name, 'file': p, 'lines': len(uniq), 'from': uniq[-1]['date'], 'to': uniq[0]['date']})
+    print(json.dumps({'files': report, 'written': written}, ensure_ascii=False, indent=1))
+    sys.exit(2 if bad else 0)
+
+if __name__ == '__main__':
+    main()

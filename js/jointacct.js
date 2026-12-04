@@ -484,6 +484,63 @@ function planHTML(M) {
     (sav && res ? '<p class="jt-lbl" style="margin-top:18px">Reserve, then invest</p><div class="jt-split"><i style="width:' + Math.min(100, res / sav * 100).toFixed(1) + '%;background:var(--s2)">reserve ' + chf0(res) + '</i>' + (sav > res ? '<i style="width:' + ((sav - res) / sav * 100).toFixed(1) + '%;background:var(--good)">above it ' + chf0(sav - res) + '</i>' : '') + '</div><p class="soon">' + esc(B.se.name) + ' today ' + chf0(sav) + '. Reserve = ' + (P.reserveMonths || 6) + ' months of fixed costs (' + chf0(fixedM) + ' a month).' + (P.note ? ' ' + esc(P.note) : '') + '</p>' : '') + '</section>';
 }
 
+
+// ─── household: saved each month across the joint account, the joint savings and your own account (approved 4.12.2026,
+// mockup "FlowFin Three Improvements"). Shown at the top of Home. One-offs in (5'000+) are left out.
+function withAcct(a, fn) { var prev = UI.jtAcct; UI.jtAcct = a; try { return fn(); } finally { UI.jtAcct = prev; } }
+var HH_MEMO = { k:null, v:null };
+function householdModel() {   // remembered until the data behind it changes: Home redraws often
+  var k = [(DATA.JointTx || []).length, (DATA.PersonalTx || []).length, (DATA.AssetSnapshot || []).length, setting('joint_cfg', '').length, setting('personal_cfg', '').length, setting('joint_over', '').length, ymd(today())].join('|');
+  if (HH_MEMO.k === k) return HH_MEMO.v;
+  HH_MEMO = { k:k, v:householdCalc() }; return HH_MEMO.v;
+}
+function householdCalc() {
+  if (!(DATA.JointTx || []).length) return null;
+  var J = withAcct('joint', function () { return balModel(model()); }), P = (DATA.PersonalTx || []).length ? withAcct('personal', function () { return balModel(model()); }) : null;
+  var jm = {}, pm = {}; J.H.forEach(function (h) { jm[h.k] = h.tot; }); if (P) P.H.forEach(function (h) { pm[h.k] = h.tot; });
+  var ks = Object.keys(jm).filter(function (k) { return !P || pm[k] !== undefined; }).sort(), out = [];
+  for (var i = 1; i < ks.length; i++) {
+    var k = ks[i], pk = ks[i - 1]; if (addMon(pk, 1) !== k) continue;
+    var v = jm[k] - jm[pk] + (P ? pm[k] - pm[pk] : 0) - (J.oneoff[k] || 0) - (P ? P.oneoff[k] || 0 : 0);
+    out.push({ k:k, v:v });
+  }
+  return out.length >= 3 ? { M:out, withPersonal:!!P, savings:J.se ? J.se.name : '', dc:J.dc ? J.dc.perMonth : 0 } : null;
+}
+function householdHTML() {
+  var H = householdModel(); if (!H) return '';
+  var Pl = planCfg(), target = null, ty = null;
+  if (Pl && (Pl.steps || []).length) {   // the plan's year: last year's change plus the steps, spread over twelve months
+    var steps = Pl.steps.reduce(function (s, x) { return s + (x.from === 'daycare' ? Math.round(H.dc * 12 / 50) * 50 : (+x.v || 0)); }, 0);
+    var y0 = String(today().getFullYear() - 1), base = H.M.filter(function (x) { return x.k.slice(0, 4) === y0; }).reduce(function (s, x) { return s + x.v; }, 0);
+    target = (base + steps) / 12; ty = Pl.year || today().getFullYear() + 1;
+  }
+  var last = H.M[H.M.length - 1], yr = String(today().getFullYear()), thisY = H.M.filter(function (x) { return x.k.slice(0, 4) === yr; });
+  var avgY = thisY.length ? thisY.reduce(function (s, x) { return s + x.v; }, 0) / thisY.length : 0;
+  var byY = {}; H.M.forEach(function (x) { byY[x.k.slice(0, 4)] = (byY[x.k.slice(0, 4)] || 0) + x.v; });
+  var past = Object.keys(byY).filter(function (y) { return y !== yr; }).sort();
+  // chart
+  var W = Math.max(330, Math.min(1080, (window.innerWidth || 900) - 56)), Ht = 230, ml = 44, mb = 20, mt = 14, extra = target !== null ? 12 : 0, n = H.M.length + extra, bw = (W - ml) / n;
+  var vals = H.M.map(function (x) { return x.v; }).concat(target !== null ? [target] : []), mx = Math.max.apply(null, vals.concat([1000])), mn = Math.min.apply(null, vals.concat([0]));
+  var st = [1000, 2000, 5000, 10000, 20000].filter(function (s) { return (mx - mn) / s <= 8; })[0] || 50000, hi = Math.ceil(mx * 1.1 / st) * st, lo = Math.floor(mn * 1.05 / st) * st;
+  var y = function (v) { return mt + (1 - (v - lo) / (hi - lo)) * (Ht - mt - mb); }, o = '';
+  for (var t = lo; t <= hi; t += st) o += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '" stroke="' + (t === 0 ? 'var(--ink)' : 'var(--rule)') + '"/><text x="' + (ml - 5) + '" y="' + (y(t) + 4).toFixed(1) + '" text-anchor="end">' + (t ? fkk(t) : 0) + '</text>';
+  H.M.forEach(function (x, i) {
+    var bx = ml + i * bw + bw * 0.15, w = Math.max(1, bw * 0.7), c = x.v >= 0 ? 'var(--good)' : 'var(--signal)';
+    o += '<rect x="' + bx.toFixed(1) + '" y="' + Math.min(y(x.v), y(0)).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(0.5, Math.abs(y(x.v) - y(0))).toFixed(1) + '" fill="' + c + '" fill-opacity=".55" stroke="' + c + '" stroke-opacity=".7" stroke-width=".75"><title>' + esc(mLab(x.k, true) + ': ' + (x.v >= 0 ? '+' : '−') + chf0(Math.abs(x.v))) + '</title></rect>';
+    if (i === 0 || x.k.slice(5) === '01') o += '<text x="' + bx.toFixed(1) + '" y="' + (Ht - 4) + '">' + x.k.slice(0, 4) + '</text>';
+  });
+  if (target !== null) { var x0 = ml + H.M.length * bw; o += '<line x1="' + x0.toFixed(1) + '" x2="' + W + '" y1="' + y(target).toFixed(1) + '" y2="' + y(target).toFixed(1) + '" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/><text x="' + (W - 2) + '" y="' + (y(target) - 6).toFixed(1) + '" text-anchor="end" fill="var(--good)">' + ty + ' plan ' + (target >= 0 ? '+' : '−') + chf0(Math.abs(target)) + '</text><text x="' + (x0 + 4).toFixed(1) + '" y="' + (Ht - 4) + '">' + ty + '</text>'; }
+  var sg = function (v) { return (v >= 0 ? '+' : '−') + chf0(Math.abs(v)); };
+  return '<section class="card hh-card"><h3>Household: saved each month<span class="r">joint account · ' + esc(H.savings || 'joint savings') + (H.withPersonal ? ' · your account' : '') + '</span></h3>' +
+    '<p class="jt-find">' + past.map(function (y) { return y + ' <b class="num ' + (byY[y] < 0 ? 'neg' : 'pos') + '">' + sg(byY[y]) + '</b>'; }).join(', ') + (thisY.length ? ', ' + yr + ' so far <b class="num ' + (byY[yr] < 0 ? 'neg' : 'pos') + '">' + sg(byY[yr]) + '</b>' : '') + '.' + (target !== null ? ' The ' + ty + ' plan asks for about <b class="num pos">' + sg(target) + '</b> a month.' : '') + '</p>' +
+    '<div class="wo-hero"><div><b class="num ' + (last.v < 0 ? 'neg' : 'pos') + '">' + sg(last.v) + '</b><span>saved in ' + esc(mLab(last.k, true)) + '</span></div>' +
+      '<div><b class="num ' + (avgY < 0 ? 'neg' : 'pos') + '">' + sg(avgY) + '</b><span>a month on average in ' + yr + ' (' + thisY.length + ' months)</span></div>' +
+      (target !== null ? '<div><b class="num pos">' + sg(target) + '</b><span>a month in the ' + ty + ' plan</span></div>' : '<div></div>') +
+      '<div><b class="num">≈ ' + sg(Math.round(avgY * 12 / 100) * 100) + '</b><span>' + yr + ' at this pace</span></div></div>' +
+    '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + Ht + '" role="img" aria-label="Household saved each month"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + o + '</g></svg>' +
+    '<p class="soon">Saved = how much these accounts grew in the month; payments in of 5’000 or more from elsewhere are left out as one-offs. A month without a statement is skipped. <a href="#joint">Joint account</a></p></section>';
+}
+
 // ─── over time: one line per big group, every joint month since the account's first line (4.12.2026) ───
 // Replaces the six-bar "Month by month". Months with no statements break the lines instead of bridging them.
 var LINE_COL = ['var(--ink)', 'var(--s2)', 'var(--signal)', 'var(--good)', 'var(--s3)'];
@@ -849,4 +906,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

@@ -59,6 +59,7 @@ document.addEventListener('click', function (e) {
   if (act === 'jtprojy') { UI.jtProjY = +a.getAttribute('data-v'); return draw(); }   // account projections (4.12.2026)
   if (act === 'jtsavacct') { var sid = ($('jtSavAcct') || {}).value; return sid ? saveSavingsEntry(sid) : null; }
   if (act === 'jtsavnone') return saveSavingsEntry('none');
+  if (act === 'jtotmode') { UI.jtOtMode = a.getAttribute('data-v'); return draw(); }
   if (act === 'jtsmooth') { UI.jtSmooth = +a.getAttribute('data-v'); return draw(); }   // Over time chart (4.12.2026)
   if (act === 'jtrange') { UI.jtRange = +a.getAttribute('data-v'); return draw(); }
   if (act === 'jtonly') { var g = a.getAttribute('data-v'); UI.jtOnly = UI.jtOnly === g ? null : g; return draw(); }

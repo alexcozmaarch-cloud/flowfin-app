@@ -280,6 +280,8 @@ function balProject(B, months, from) {
   return out;
 }
 var BALVIEW = null;
+function kgOpts() { var nxt = new Date(today().getFullYear() + 1, 0, 1); return [monthKey(nxt), monthKey(new Date(nxt.getFullYear(), 7, 1)), monthKey(new Date(nxt.getFullYear() + 1, 7, 1))]; }
+function kgFrom() { var o = kgOpts(); return o.indexOf(UI.jtKgFrom) > -1 ? UI.jtKgFrom : o[0]; }
 function balanceHTML(M) {
   var isJ = acct() === ACCTS.joint;
   if (isJ && !savingsEntry(M.C) && M.C.savingsEntry !== 'none') {
@@ -288,8 +290,7 @@ function balanceHTML(M) {
       acc.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>'; }).join('') + '</select><button class="btn primary" data-act="jtsavacct">Use this account</button><button class="btn" data-act="jtsavnone">No joint savings</button></div></section>';
   }
   var B = balModel(M); if (B.H.length < 3) return '';
-  var yrs = UI.jtProjY || 1, nxt = new Date(today().getFullYear() + 1, 0, 1), opts = [monthKey(nxt), monthKey(new Date(nxt.getFullYear(), 7, 1)), monthKey(new Date(nxt.getFullYear() + 1, 7, 1))];
-  var from = opts.indexOf(UI.jtKgFrom) > -1 ? UI.jtKgFrom : opts[0];
+  var yrs = UI.jtProjY || 1, opts = kgOpts(), from = kgFrom();
   var P = balProject(B, yrs * 12, from), last = B.H[B.H.length - 1], prev = B.H[B.H.length - 2], e = P[P.length - 1], mchg = last.tot - (addMon(prev.k, 1) === last.k ? prev.tot : last.tot);
   BALVIEW = { B:B, P:P };
   var dcName = B.dc ? B.dc.name : '';
@@ -387,11 +388,25 @@ function overTimeHTML(M) {
     }
     return pts.filter(function (p) { return p.i >= from; });
   };
+  var stack = UI.jtOtMode === 'stack';
+  if (stack) only = null;
   var shown = (only ? [only] : names).map(function (g) { return { g:g, p:series(g) }; });
-  var mx = Math.max.apply(null, [1000].concat(shown.map(function (s) { return Math.max.apply(null, [0].concat(s.p.map(function (p) { return p.v; }))); })));
+  // stacked: a year of projected spending after the last month (4.12.2026)
+  var PJ = null;
+  if (stack && shown[0].p.length) {
+    var tots = []; for (var j = last; j >= first && tots.length < 12; j--) if (have[j]) tots.push(names.reduce(function (s, g) { return s + ((spent[have[j]] || {})[g] || 0); }, 0));
+    var pav = tots.reduce(function (s, v) { return s + v; }, 0) / tots.length, psd = Math.sqrt(tots.reduce(function (s, v) { return s + Math.pow(v - pav, 2); }, 0) / tots.length);
+    var dcx = acct() === ACCTS.joint ? fixedList(M).filter(function (x) { return x.s === 'Daycare' && !x.stopped; })[0] : null, kf = kgFrom(), PP = [];
+    for (var pi = 1; pi <= 12; pi++) { var pk = monthKey(new Date(Math.floor((last + pi) / 12), (last + pi) % 12, 1)); PP.push({ i:last + pi, k:pk, mid:pav, lo:Math.max(0, pav - psd * 0.8), hi:pav + psd * 0.8, alt:dcx ? pav - (pk >= kf ? dcx.perMonth : 0) : null }); }
+    PJ = { P:PP, avg:pav, sd:psd, n:tots.length, dc:dcx };
+  }
+  var stackTot = function (n) { return shown.reduce(function (s, x) { return s + (x.p[n] ? x.p[n].v : 0); }, 0); };
+  var mx = stack ? Math.max.apply(null, [1000].concat(shown[0].p.map(function (p, n) { return stackTot(n); }), PJ ? PJ.P.map(function (p) { return p.hi; }) : []))
+    : Math.max.apply(null, [1000].concat(shown.map(function (s) { return Math.max.apply(null, [0].concat(s.p.map(function (p) { return p.v; }))); })));
   var topV = Math.ceil(mx / 1000) * 1000, W = Math.max(330, Math.min(1080, (window.innerWidth || 900) - 56)), narrow = W < 560, H = narrow ? 260 : 320;
   var ml = 40, mr = narrow ? 132 : 156, mt = 12, mb = 26;
-  var X = function (i) { return ml + (i - from) / Math.max(1, last - from) * (W - ml - mr); }, Y = function (v) { return mt + (1 - v / topV) * (H - mt - mb); };
+  var xEnd = PJ ? last + 12 : last;
+  var X = function (i) { return ml + (i - from) / Math.max(1, xEnd - from) * (W - ml - mr); }, Y = function (v) { return mt + (1 - v / topV) * (H - mt - mb); };
   var o = '';
   // the stretches with no statements, shaded
   var gapStart = null;
@@ -401,12 +416,33 @@ function overTimeHTML(M) {
   }
   var step = topV > 6000 ? 2000 : 1000;
   for (var t = 0; t <= topV; t += step) o += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (ml - 6) + '" y="' + (Y(t) + 4).toFixed(1) + '" text-anchor="end">' + (t ? t / 1000 + 'k' : '0') + '</text>';
-  var yrs = []; for (var yy = Math.floor(from / 12); yy <= Math.floor(last / 12); yy++) if (yy * 12 >= from) yrs.push(yy);
+  var yrs = []; for (var yy = Math.floor(from / 12); yy <= Math.floor(xEnd / 12); yy++) if (yy * 12 >= from) yrs.push(yy);
   if (yrs.length < 2) yrs = [];
   else if (from % 12 && X(yrs[0] * 12) - X(from) > 60) o += '<text x="' + X(from).toFixed(1) + '" y="' + (H - 6) + '">' + MN[from % 12] + ' ' + String(Math.floor(from / 12)).slice(2) + '</text>';
   yrs.forEach(function (yy) { o += '<text x="' + X(yy * 12).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + (narrow ? '’' + String(yy).slice(2) : yy) + '</text>'; });
   if (!yrs.length) [from, last].forEach(function (i) { o += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === from ? 'start' : 'end') + '">' + MN[i % 12] + ' ' + String(Math.floor(i / 12)).slice(2) + '</text>'; });
   var ends = [];
+  if (stack) {
+    // bands bottom-up in the legend order, broken where months are missing
+    var segs = [], cur = [];
+    shown[0].p.forEach(function (p, n) { if (cur.length && p.i - shown[0].p[cur[cur.length - 1]].i !== 1) { segs.push(cur); cur = []; } cur.push(n); }); if (cur.length) segs.push(cur);
+    var base = shown[0].p.map(function () { return 0; });
+    shown.forEach(function (s) {
+      var up = base.map(function (b, n) { return b + (s.p[n] ? s.p[n].v : 0); });
+      segs.forEach(function (sg) { o += '<polygon points="' + sg.map(function (n) { return X(s.p[n].i).toFixed(1) + ',' + Y(up[n]).toFixed(1); }).concat(sg.slice().reverse().map(function (n) { return X(s.p[n].i).toFixed(1) + ',' + Y(base[n]).toFixed(1); })).join(' ') + '" fill="' + col(s.g) + '" opacity="' + (s.g === 'Other' ? '.7' : '.9') + '"/>'; });
+      var ln = shown[0].p.length - 1; if (ln >= 0) ends.push({ g:s.g, v:s.p[ln].v, x:X(s.p[ln].i), y:Y((base[ln] + up[ln]) / 2) });
+      base = up;
+    });
+    segs.forEach(function (sg) { o += '<polyline points="' + sg.map(function (n) { return X(shown[0].p[n].i).toFixed(1) + ',' + Y(base[n]).toFixed(1); }).join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="1.8"/>'; });
+    shown[0].p.forEach(function (p, n) { o += '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(base[n]).toFixed(1) + '" r="2.5" fill="var(--ink)"><title>' + esc(cycleName(p.k) + ' · ' + chf0(base[n]) + ' spent') + '</title></circle>'; });
+    if (PJ) {
+      var ln2 = shown[0].p.length - 1, sx = X(shown[0].p[ln2].i), sy = Y(base[ln2]), P0 = PJ.P;
+      o += '<line x1="' + sx.toFixed(1) + '" x2="' + sx.toFixed(1) + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="var(--ink)"/><text x="' + (sx + 4).toFixed(1) + '" y="' + (mt + 10) + '" fill="var(--ink)">today</text>';
+      o += '<polygon points="' + [sx.toFixed(1) + ',' + sy.toFixed(1)].concat(P0.map(function (p) { return X(p.i).toFixed(1) + ',' + Y(p.hi).toFixed(1); }), P0.slice().reverse().map(function (p) { return X(p.i).toFixed(1) + ',' + Y(p.lo).toFixed(1); })).join(' ') + '" fill="var(--ink)" opacity=".1"/>';
+      o += '<polyline points="' + [sx.toFixed(1) + ',' + sy.toFixed(1)].concat(P0.map(function (p) { return X(p.i).toFixed(1) + ',' + Y(p.mid).toFixed(1); })).join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 3"/>';
+      if (PJ.dc) o += '<polyline points="' + [sx.toFixed(1) + ',' + sy.toFixed(1)].concat(P0.map(function (p) { return X(p.i).toFixed(1) + ',' + Y(p.alt).toFixed(1); })).join(' ') + '" fill="none" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/>';
+    }
+  } else
   shown.forEach(function (s) {
     var d = '', prev = null;
     s.p.forEach(function (p) { d += (prev !== null && p.i - prev === 1 ? 'L' : 'M') + X(p.i).toFixed(1) + ',' + Y(p.v).toFixed(1); prev = p.i; });
@@ -422,9 +458,12 @@ function overTimeHTML(M) {
       '<text class="jt-ol" x="' + (W - mr + 12) + '" y="' + ly.toFixed(1) + '" data-act="jtonly" data-v="' + esc(e.g) + '"><tspan font-weight="600" font-family="Archivo,sans-serif" fill="var(--ink)">' + esc(e.g === 'Other' ? (narrow ? 'Other' : 'Everything else') : e.g) + '</tspan> ' + chf0(e.v) + '</text>'; });
   var seg = function (act, cur, opts) { return '<span class="seg2" role="radiogroup">' + opts.map(function (x) { return '<button role="radio" aria-checked="' + (x[0] === cur) + '" class="' + (x[0] === cur ? 'on' : '') + '" data-act="' + act + '" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</span>'; };
   return '<section class="card jt-card"><h3>Over time<span class="r">spent only, not savings or paybacks</span></h3>' +
-    '<div class="jt-octl">' + seg('jtsmooth', sm, [[3, '3-month average'], [1, 'Each month']]) + seg('jtrange', rng, [[12, '1 yr'], [36, '3 yrs'], [0, 'All']]) + '</div>' +
+    '<div class="jt-octl">' + seg('jtotmode', stack ? 'stack' : 'lines', [['lines', 'Lines'], ['stack', 'Stacked']]) + seg('jtsmooth', sm, [[3, '3-month average'], [1, 'Each month']]) + seg('jtrange', rng, [[12, '1 yr'], [36, '3 yrs'], [0, 'All']]) + '</div>' +
+    (stack && PJ ? '<div class="wo-keys"><span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Next 12 months · likely range</span>' +
+      (PJ.dc ? '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/></svg>Without ' + esc(PJ.dc.name) + ' from ' + esc(mLab(kgFrom(), true)) + '</span>' : '') + '</div>' : '') +
     '<svg class="jt-chart jt-over" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Spending by group, ' + esc(cycleName(have[from]) + ' to ' + cycleName(have[last])) + '"><g font-family="IBM Plex Mono,monospace" font-size="12" fill="var(--muted)">' + o + '</g></svg>' +
-    '<p class="soon">' + (only ? 'Showing ' + esc(only === 'Other' ? 'everything else' : only) + ' only: tap its name again to show all. ' : 'Tap a name to show that line alone. ') + (sm === 3 ? 'Each point averages that ' + ACCTS[UI.jtAcct || 'joint'].month + ' and the two before it.' : 'Each point is one ' + ACCTS[UI.jtAcct || 'joint'].month + '.') + '</p></section>';
+    (stack && PJ ? '<p class="soon">Stacked: the bands add up to everything spent in a ' + esc(ACCTS[UI.jtAcct || 'joint'].month) + '. The projection keeps the average of the last ' + PJ.n + ' months, ' + chf0(PJ.avg) + ' a month, with a likely range of ± ' + chf0(PJ.sd * 0.8) + (PJ.dc ? '; the green line drops ' + esc(PJ.dc.name) + ' (' + chf0(PJ.dc.perMonth) + ') from ' + esc(mLab(kgFrom(), true)) + ', which you can change in the card at the top' : '') + '.</p>' :
+    '<p class="soon">' + (only ? 'Showing ' + esc(only === 'Other' ? 'everything else' : only) + ' only: tap its name again to show all. ' : 'Tap a name to show that line alone. ') + (sm === 3 ? 'Each point averages that ' + ACCTS[UI.jtAcct || 'joint'].month + ' and the two before it.' : 'Each point is one ' + ACCTS[UI.jtAcct || 'joint'].month + '.') + '</p>') + '</section>';
 }
 
 // ─── years: every group per calendar year, against the year before (4.12.2026) ───

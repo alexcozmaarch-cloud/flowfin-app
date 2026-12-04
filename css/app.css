@@ -1167,3 +1167,13 @@ details.fold>summary:hover h3{color:var(--muted)}
 .ver-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);padding:8px 10px 8px 16px;font-size:14px;max-width:calc(100% - 32px)}
 .ver-bar .btn{background:var(--bg);color:var(--ink);border:0}
 .wo-keys b{font-weight:500;color:var(--muted)}
+
+/* credit card statements (4.12.2026) */
+.jt-cc{display:grid;gap:22px}@media (min-width:820px){.jt-cc{grid-template-columns:1fr 1fr}}.jt-cc>div{min-width:0}
+.jt-cc h4{font-size:13px;margin:0 0 8px}.jt-lead{margin:0 0 14px;max-width:62ch}
+.jt-drop{display:grid;gap:4px;text-align:center;border:1px dashed var(--muted);padding:16px;margin-bottom:16px;cursor:pointer}.jt-drop input{position:absolute;opacity:0;width:1px;height:1px}.jt-drop:focus-within{outline:2px solid var(--signal)}
+.jt-ccr{display:grid;grid-template-columns:minmax(0,9.5em) 1fr 5.5em 3em;gap:10px;align-items:center;border-top:1px solid var(--rule);padding:8px 0}.jt-ccr .jt-gb{height:10px}
+.jt-hatch{height:10px;background:repeating-linear-gradient(135deg,var(--rule) 0 4px,transparent 4px 8px)}
+.jt-key{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.jt-key i{width:10px;height:10px;display:inline-block;opacity:.7}
+.jt-stm{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px;font-size:13px}
+@media (max-width:560px){.jt-ccr{grid-template-columns:minmax(0,8em) 1fr 4.6em 2.6em}.jt-ccr .jt-gb{grid-column:auto;grid-row:auto}}

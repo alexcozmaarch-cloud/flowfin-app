@@ -928,6 +928,38 @@ module.exports = async function () {
     h.assert(/Import a UBS export of the joint account/.test(await pg.innerText('#view')), 'joint is still empty');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Credit card statements: a card PDF is read, checked and itemised; the card bill it explains becomes a move', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), path = require('path');
+    data.Settings.push({ id: 'pcfg', key: 'personal_cfg', value: JSON.stringify({ account: '···0000', startDay: 10, solo: true, paySub: 'Salary', income: [['SALARY PAYMENT', 'Salary']], rules: [['CARD CENTER', 'Credit card', 'Card bill']] }) });
+    var R = function (id, d, desc, det, a, b) { return { id: id, date: d, booking_date: d, description: desc, detail: det, amount: a, balance: b, card: '', kind: a > 0 ? 'credit' : 'dd' }; };
+    data.PersonalTx = [R('p1', '2026-09-24', 'ACME GMBH', 'SALARY PAYMENT; ACME GMBH', 8000, 8100), R('p2', '2026-10-28', 'C/O UBS CARD CENTER', 'DIRECT DEBIT; C/O UBS CARD CENTER', -1500, 6600), R('p3', '2025-06-28', 'C/O UBS CARD CENTER', 'DIRECT DEBIT; C/O UBS CARD CENTER', -900, 100)];
+    var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000);
+    await pg.click('[data-act=jtacct][data-v=personal]'); await pg.waitForTimeout(300);
+    var t = await pg.innerText('#jtcc');
+    h.assert(/Credit card statements/.test(t) && /none in yet/.test(t) && /Add a UBS card statement/.test(t), 'empty card section: ' + t);
+    await pg.setInputFiles('#jtcfile', path.join(__dirname, 'fixtures', 'ubs-card-fake.pdf')); await pg.waitForFunction(function () { return UI.jtImport; }, null, { timeout: 15000 });
+    h.assert(/6 new lines/.test(await pg.innerText('#jtimp')), 'six purchases (surcharge folded in): ' + await pg.innerText('#jtimp'));
+    await pg.click('[data-act=jtimpsave]'); await h.settled(app, 10000); await pg.waitForTimeout(500);
+    var saved = Object.values(app.store.PersonalTx || {}).filter(function (r) { return r.kind === 'ccard'; });
+    h.eq(saved.length, 6, 'saved to the personal table');
+    h.assert(saved.some(function (r) { return /EXAMPLE APPS/.test(r.description) && Math.abs(+r.amount + 20.35) < 0.001 && /fee 0\.35/.test(r.detail); }), 'surcharge folded into its purchase');
+    h.assert(saved.some(function (r) { return /Trattoria/.test(r.description) && r.date === '2026-09-24' && /EUR 100\.00/.test(r.detail); }), 'purchase date and currency kept');
+    t = await pg.innerText('#jtcc');
+    h.assert(/1 statement in · 1 of 2 bills itemised/.test(t), 'statement matched its bill: ' + t);
+    h.assert(/✓ the bill of 28\.10\. is now counted as these purchases/.test(t), 'bill line');
+    h.assert(/Collectibles & hobbies\s*1[’']190/.test(t) && /Subscriptions & apps\s*64/.test(t) && /Food & eating out\s*216/.test(t), 'groups: ' + t);
+    await pg.click('[data-act=jtmonth][data-v="2026-10"]'); await pg.waitForTimeout(200);
+    t = await pg.innerText('#view');
+    h.assert(/card bill \(itemised\) 1[’']500/.test(t), 'the bill is a move now: ' + t.slice(0, 900));
+    await pg.click('[data-act=jtmonth][data-v="2026-09"]'); await pg.waitForTimeout(200);
+    t = await pg.innerText('#jtlist');
+    h.assert(/Hobby Shop Muster[\s\S]*Shopping › Hobbies & collectibles · credit card/.test(t), 'purchase listed in its month: ' + t.slice(0, 600));
+    h.assert(/8[’']100|balance/.test(await pg.innerText('#view')), 'balance still from the account');
+    // the same statement again adds nothing
+    await pg.setInputFiles('#jtcfile', path.join(__dirname, 'fixtures', 'ubs-card-fake.pdf')); await pg.waitForFunction(function () { return UI.jtImport; }, null, { timeout: 15000 });
+    h.assert(/0 new lines, 6 already in/.test(await pg.innerText('#jtimp')), 'dedupe');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Joint fixed costs: a bill that stopped (old rent) drops out of the expected total; one odd small payment does not turn a yearly bill into twice a year', async function () {
     var app = await h.openApp({ data: demo.data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
     var D = function (monthsAgo, day) { var t = new Date(); t = new Date(t.getFullYear(), t.getMonth() - monthsAgo, day); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };

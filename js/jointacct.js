@@ -406,7 +406,7 @@ function overTimeHTML(M) {
   var mx = stack ? Math.max.apply(null, [1000].concat(shown[0].p.map(function (p, n) { return stackTot(n); }), PJ ? PJ.P.map(function (p) { return p.hi; }) : []))
     : Math.max.apply(null, [1000].concat(shown.map(function (s) { return Math.max.apply(null, [0].concat(s.p.map(function (p) { return p.v; }))); })));
   var topV = Math.ceil(mx / 1000) * 1000, W = Math.max(330, Math.min(1080, (window.innerWidth || 900) - 56)), narrow = W < 560, H = narrow ? 260 : 320;
-  var ml = 40, mr = narrow ? 132 : 156, mt = 12, mb = 26;
+  var ml = 40, mr = stack ? (narrow ? 64 : 80) : narrow ? 132 : 156, mt = 12, mb = 26;   // stacked: names go in a key above, the margin holds the projection's end values
   var xEnd = PJ ? last + 12 : last;
   var X = function (i) { return ml + (i - from) / Math.max(1, xEnd - from) * (W - ml - mr); }, Y = function (v) { return mt + (1 - v / topV) * (H - mt - mb); };
   var o = '';
@@ -452,6 +452,12 @@ function overTimeHTML(M) {
     s.p.forEach(function (p, n) { var end = n === s.p.length - 1; if (sm === 1 || end) o += '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (end ? 3.5 : 2) + '" fill="' + col(s.g) + '"><title>' + esc(s.g + ' · ' + cycleName(p.k) + ' · ' + chf0(p.v)) + '</title></circle>'; });
     if (s.p.length) { var e = s.p[s.p.length - 1]; ends.push({ g:s.g, v:e.v, x:X(e.i), y:Y(e.v) }); }
   });
+  if (stack && PJ) {   // the projection's end values, so the dashed lines can't be read as one of the groups
+    var pe = PJ.P[PJ.P.length - 1], ex = X(pe.i) + 6, my = Y(pe.mid), ay = PJ.dc ? Y(pe.alt) : null;
+    o += '<text x="' + ex.toFixed(1) + '" y="' + (my + 4).toFixed(1) + '" fill="var(--ink)">≈ ' + chf0(Math.round(pe.mid / 100) * 100) + '</text>';
+    if (PJ.dc) o += '<text x="' + ex.toFixed(1) + '" y="' + (Math.max(ay + 4, my + 18)).toFixed(1) + '" fill="var(--good)">≈ ' + chf0(Math.round(pe.alt / 100) * 100) + '</text>';
+  }
+  if (stack) ends = [];
   ends.sort(function (a, b) { return a.y - b.y; }); var py = -99;
   ends.forEach(function (e) { e.ly = Math.max(e.y + 4, py + 15); py = e.ly; });
   var floor = H - mb + 4; for (var q = ends.length - 1; q >= 0; q--) { floor = Math.min(ends[q].ly, floor); ends[q].ly = floor; floor -= 15; }   // keep the stack inside the chart
@@ -461,6 +467,7 @@ function overTimeHTML(M) {
   var seg = function (act, cur, opts) { return '<span class="seg2" role="radiogroup">' + opts.map(function (x) { return '<button role="radio" aria-checked="' + (x[0] === cur) + '" class="' + (x[0] === cur ? 'on' : '') + '" data-act="' + act + '" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</span>'; };
   return '<section class="card jt-card"><h3>Over time<span class="r">spent only, not savings or paybacks</span></h3>' +
     '<div class="jt-octl">' + seg('jtotmode', stack ? 'stack' : 'lines', [['lines', 'Lines'], ['stack', 'Stacked']]) + seg('jtsmooth', sm, [[3, '3-month average'], [1, 'Each month']]) + seg('jtrange', rng, [[12, '1 yr'], [36, '3 yrs'], [0, 'All']]) + '</div>' +
+    (stack ? '<div class="wo-keys jt-skeys">' + shown.slice().reverse().map(function (s) { var lp = s.p[s.p.length - 1]; return '<span><i style="background:' + col(s.g) + ';opacity:' + (s.g === 'Other' ? '.4' : '.65') + '"></i>' + esc(s.g === 'Other' ? 'Everything else' : s.g) + (lp ? ' <b class="num">' + chf0(lp.v) + '</b>' : '') + '</span>'; }).join('') + '</div>' : '') +
     (stack && PJ ? '<div class="wo-keys"><span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Next 12 months · likely range</span>' +
       (PJ.dc ? '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/></svg>Without ' + esc(PJ.dc.name) + ' from ' + esc(mLab(kgFrom(), true)) + '</span>' : '') + '</div>' : '') +
     '<svg class="jt-chart jt-over" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Spending by group, ' + esc(cycleName(have[from]) + ' to ' + cycleName(have[last])) + '"><g font-family="IBM Plex Mono,monospace" font-size="12" fill="var(--muted)">' + o + '</g></svg>' +

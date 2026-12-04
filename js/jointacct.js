@@ -210,6 +210,7 @@ function jointAcctHTML() {
     '<span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' + Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') + '</span>';
   if (!M.last) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
   BALVIEW = null;
+  if (isJ) h += householdHTML();   // the whole household's month, at the top of the joint account (moved from Home 4.12.2026)
   if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
     return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
       yearsHTML(M) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
@@ -576,7 +577,7 @@ function householdHTML() {
       (target !== null ? '<div><b class="num pos">' + sg(target) + '</b><span>a month in the ' + ty + ' plan</span></div>' : '<div></div>') +
       '<div><b class="num">≈ ' + sg(Math.round(avgY * 12 / 100) * 100) + '</b><span>' + yr + ' at this pace</span></div></div>' +
     '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + Ht + '" role="img" aria-label="Household saved each month"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + o + '</g></svg>' +
-    '<p class="soon">Saved = how much these accounts grew in the month; payments in of 5’000 or more from elsewhere are left out as one-offs. A month without a statement is skipped. <a href="#joint">Joint account</a></p></section>';
+    '<p class="soon">Saved = how much these accounts grew in the month; payments in of 5’000 or more from elsewhere are left out as one-offs. A month without a statement is skipped.</p></section>';
 }
 
 // ─── over time: one line per big group, every joint month since the account's first line (4.12.2026) ───

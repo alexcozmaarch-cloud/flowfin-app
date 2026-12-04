@@ -29,6 +29,9 @@ def parse_pdf(path):
     t = pdf_text(path)
     if 'Account transactions' in t and 'Displayed in Assets online' in t:
         return parse_export_pdf(t)
+    if 'Billing statement' in t and 'Detail statement' in t:   # a credit card statement: its lines go to the personal account
+        rows, problems = parse_card_text(t)
+        return 'card', rows, problems
     acct = re.search(r'Account no\.\s+[\d-]*?(\d{6}\.\d{2})', t)
     rows, cur, hdr, skip = [], None, None, False
     opening = closing = None
@@ -139,6 +142,52 @@ def parse_export_pdf(t):
                     'card': card.group(1) if card else '', 'kind': kind_of(detail, r['amount'])})
     return no, out, problems
 
+# ── PDF: the UBS credit card billing statement (UBS Card Center) ──
+# Purchases are written as personal-account lines of kind 'ccard' (no balance); the app then treats the card bill paid from
+# the account as a move, so nothing counts twice. Checked against the statement's card total.
+def parse_card_text(text):
+    inv = re.search(r'Date of invoice\s+(\d\d)\.(\d\d)\.(\d{4})', text)
+    if not inv: return [], ['no invoice date']
+    inv = '%s-%s-%s' % (inv.group(3), inv.group(2), inv.group(1))
+    AMT = r"-?\d{1,3}(?:'\d{3})*\.\d{2}"
+    out, cur, total, on = [], None, None, False
+    for l in text.split('\n'):
+        s = re.sub(r'\s{2,}', ' ', l.strip())
+        if s.startswith('Detail statement'): on = True; continue
+        if not on or not s: continue
+        m = re.match(r'^Card total (' + AMT + ')$', s)
+        if m: total = num(m.group(1)); cur = None; continue
+        if re.search(r'Amount carried forward|^Booking date|UBS Switzerland|Flughofstrasse|P\.O\. Box|Glattbrugg|^Tel\.|Questions and answers|ubs\.com/help|Date of invoice|Card account|^Page \d|X{4}|^\d{4}$|^Foreign currency conversion', s):
+            if 'Foreign currency conversion' in s: on = False
+            continue
+        m = re.match(r'^(\d\d)\.(\d\d)\.(\d{4}) (.+?) (' + AMT + ')$', s)
+        if m:
+            chf, desc = num(m.group(5)), m.group(4).strip()
+            if re.search(r'surcharge abroad|processing fee', desc, re.I) and cur:
+                cur['fee'] = round(cur.get('fee', 0) + chf, 2); cur['amount'] = round(cur['amount'] - chf, 2); continue
+            fx = re.search(r' ([A-Z]{3}) (' + AMT + ')$', desc)
+            if fx: desc = desc[:fx.start()].strip()
+            cur = {'date': '', 'booking_date': '%s-%s-%s' % (m.group(3), m.group(2), m.group(1)), 'description': desc, 'amount': -chf,
+                   'cat': '', 'fx': (fx.group(1) + ' ' + fx.group(2)) if fx else '', 'fee': 0}
+            out.append(cur); continue
+        if cur is None: continue
+        d = re.match(r'^(\d\d)\.(\d\d)\.(\d{4})$', s)
+        if d and not cur['date']: cur['date'] = '%s-%s-%s' % (d.group(3), d.group(2), d.group(1)); continue
+        if re.match(r'^(Exchange rate|[\d.]+% processing fee)', s): continue
+        if not cur['cat']: cur['cat'] = s
+    problems = []
+    got = round(-sum(r['amount'] for r in out), 2)
+    if total is None: problems.append('no card total found')
+    elif abs(got - total) > 0.01: problems.append('lines add up to %.2f, the statement says %.2f' % (got, total))
+    rows, seen = [], {}
+    for r in out:
+        detail = '; '.join(x for x in ['Visa statement ' + inv, r['cat'], r['fx'], ('fee %.2f' % r['fee']) if r['fee'] else ''] if x)
+        k = (r['date'], r['description'], r['amount']); seen[k] = seen.get(k, 0) + 1
+        if seen[k] > 1: detail += '; #%d' % seen[k]
+        rows.append({'date': r['date'] or r['booking_date'], 'booking_date': r['booking_date'], 'description': r['description'], 'detail': detail,
+                     'amount': r['amount'], 'balance': '', 'card': 'visa', 'kind': 'ccard'})
+    return rows, problems
+
 # ── CSV: the e-banking export ──
 def parse_csv(path):
     raw = open(path, encoding='utf-8-sig', errors='replace').read()
@@ -176,6 +225,7 @@ def main():
     ap.add_argument('files', nargs='+')
     a = ap.parse_args()
     accts = dict(x.split('=', 1)[::-1] for x in a.account)   # number → name
+    accts['card'] = 'personal'   # the credit card is paid from your own account
     by, report, bad = defaultdict(list), [], False
     for f in a.files:
         kind = 'csv' if f.lower().endswith('.csv') else 'pdf'
@@ -191,7 +241,7 @@ def main():
     for name, rows in by.items():
         seen, uniq = set(), []
         for r in sorted(rows, key=lambda r: r['date'], reverse=True):
-            k = (r['date'], r['amount'], r['balance'])
+            k = (r['date'], r['amount'], r['balance'], r['detail'] if r.get('kind') == 'ccard' else '')
             if k in seen: continue
             seen.add(k); uniq.append(r)
         p = os.path.join(a.out, '%s_rows.json' % name)

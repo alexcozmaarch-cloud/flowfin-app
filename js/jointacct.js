@@ -25,7 +25,8 @@ var SUBS = {
   'Lease':['Car', 1, 1], 'Fuel':['Car', 0], 'Parking':['Car', 0], 'Service & repairs':['Car', 0], 'Memberships':['Car', 1, 12], 'Road tax':['Car', 1, 12], 'Taxes':['Taxes', 0],
   'Other insurance':['Insurance', 1, 12], 'Holidays':['Travel', 0], 'Vet':['Pets', 0], 'Pet supplies':['Pets', 0],
   'Invoices (CembraPay)':['Shopping', 0], 'Electronics':['Shopping', 0], 'Clothes & shoes':['Shopping', 0], 'Culture & events':['Shopping', 0], 'Stationery & gifts':['Shopping', 0],
-  'Public transport':['Getting around', 0], 'Account fees':['Bank', 0], 'Cash':['Bank', 0], 'Unmatched':['To check', 0]
+  'Public transport':['Getting around', 0], 'Account fees':['Bank', 0], 'Cash':['Bank', 0], 'Unmatched':['To check', 0],
+  'Subscriptions & apps':['Shopping', 0], 'Hobbies & collectibles':['Shopping', 0], 'Shopping other':['Shopping', 0], 'Sent by TWINT':['To check', 0]
 };
 var GROUPS = ['Home', 'Kids', 'Health', 'Food', 'Car', 'Insurance', 'Travel', 'Pets', 'Shopping', 'Getting around', 'Credit card', 'Taxes', 'Bank', 'To check'];   // Credit card: a card bill paid from the account, not itemised here
 // common Swiss merchants (anything personal comes from joint_cfg.rules)
@@ -68,6 +69,8 @@ var GENERIC = [
   [/opernhaus|tonhalle|kino|cinema|ticketcorner|theater/i, 'Shopping', 'Culture & events'],
   [/papeterie|buchhandlung|orell|thalia/i, 'Shopping', 'Stationery & gifts'],
   [/hotel|booking\.com|airbnb|easyjet|swiss intl|lufthansa|\bklm\b|singaporeair|flyscoot|cheaptickets|reisemedizin|edelweiss|ryanair|wizz/i, 'Travel', 'Holidays'],
+  [/anthropic|openai|chatgpt|github|apify|base44|capcut|google ?one|google \*|apple\.com|itunes|patreon|spotify|netflix|adobe|microsoft|dropbox|notion|canva|midjourney/i, 'Shopping', 'Subscriptions & apps'],
+  [/swissbilling/i, 'Shopping', 'Invoices (CembraPay)'],
   [/balance closing|service prices|custody price|kontoführung|account fee/i, 'Bank', 'Account fees'],
   [/\bubs\b.*(atm|bancomat)|^ubs [a-zäöü]+$|bargeld|cash withdrawal/i, 'Bank', 'Cash']
 ];
@@ -99,13 +102,32 @@ function classify(r, C, O, R) {
   if (par && par.test(r.description || '')) return amt > 0 ? { g:'In', s:C.partner || 'Partner', t:'in' } : { g:'Moves', s:'Paid back to ' + (C.partner || 'partner'), t:'move' };
   if (amt > 0 && !refund) return { g:'In', s:'Other money in', t:'in' };
   var o = O[norm(r.description)]; if (o) return { g:o[0], s:o[1], t:o[0] === 'Moves' ? 'move' : 'spend' };
-  for (var i = 0; i < R.length; i++) if (R[i][0] && R[i][0].test(text)) return { g:R[i][1], s:R[i][2], t:R[i][1] === 'Moves' ? 'move' : 'spend' };
-  return { g:'To check', s:'Unmatched', t:'spend' };
+  var isCard = r.kind === 'ccard', cardText = isCard ? r.description || '' : text;   // a card line's rules look at the merchant, not the statement note
+  for (var i = 0; i < R.length; i++) {
+    if (isCard && i === R.lastFrom) { var cc = cardCat(r); if (cc) return cc; }
+    if (R[i][0] && R[i][0].test(cardText)) return { g:R[i][1], s:R[i][2], t:R[i][1] === 'Moves' ? 'move' : 'spend' };
+  }
+  return (isCard && cardCat(r)) || { g:'To check', s:'Unmatched', t:'spend' };
 }
 function ruleList(C) {
   var mk = function (L) { return (L || []).map(function (x) { return [rx(x[0]), x[1], x[2]]; }).filter(function (x) { return x[0]; }); };
-  return mk(C.rules).concat(GENERIC, mk(C.rulesLast));   // rulesLast: catch-alls that only apply when nothing else matched (e.g. foreign currency = a trip)
+  var R = mk(C.rules).concat(GENERIC); R.lastFrom = R.length;
+  return R.concat(mk(C.rulesLast));   // rulesLast: catch-alls that only apply when nothing else matched (e.g. foreign currency = a trip)
 }
+// credit card purchases (kind 'ccard', from UBS card statements): the card's own merchant category, when no rule knew the merchant
+var CARDCAT = [
+  [/grocery|supermarket|food stores|bakeries/i, 'Food', 'Groceries'], [/restaurant|bars|fast food|caterer/i, 'Food', 'Eating out'],
+  [/parking/i, 'Car', 'Parking'], [/service station|fuel|petroleum/i, 'Car', 'Fuel'], [/transportation|railways|bus lines|taxi/i, 'Getting around', 'Public transport'],
+  [/software|data processing|digital goods|digital media|streaming|cable/i, 'Shopping', 'Subscriptions & apps'], [/hobby|games|toy/i, 'Shopping', 'Hobbies & collectibles'],
+  [/florist|gift|novelty|souvenir|book|periodical|newspaper|stationery/i, 'Shopping', 'Stationery & gifts'], [/clothing|apparel|shoe/i, 'Shopping', 'Clothes & shoes'],
+  [/electronic|computer/i, 'Shopping', 'Electronics'], [/lawn|garden|hardware|home supply|furniture/i, 'Home', 'Furniture & DIY'],
+  [/hotel|lodging|airline|travel agenc/i, 'Travel', 'Holidays'], [/drug|pharmac/i, 'Health', 'Pharmacy'], [/doctor|medical|dental|hospital/i, 'Health', 'Doctors & hospital'],
+  [/veterinar|pet/i, 'Pets', 'Vet'], [/theatr|amusement|recreation|museum|entertainment/i, 'Shopping', 'Culture & events'],
+  [/banks - merchandise/i, 'To check', 'Sent by TWINT'], [/./, 'Shopping', 'Shopping other']
+];
+function cardCat(r) { var c = String(r.detail || '').split(';')[1] || ''; for (var i = 0; i < CARDCAT.length; i++) if (CARDCAT[i][0].test(c)) return { g:CARDCAT[i][1], s:CARDCAT[i][2], t:'spend' }; return null; }
+function cardStmt(r) { var m = String(r.detail || '').match(/^Visa statement (\d{4}-\d\d-\d\d)/); return m ? m[1] : ''; }
+function isCardBill(r) { return +r.amount < 0 && /ubs card cent|card center/i.test((r.description || '') + ' ' + (r.detail || '')); }
 function cycleOf(d, start) {   // the joint month a date falls in: from the start day to the day before it next month
   var y = d.getFullYear(), m = d.getMonth(); if (d.getDate() < start) { m--; if (m < 0) { m = 11; y--; } }
   return y + '-' + (m < 9 ? '0' : '') + (m + 1);
@@ -118,13 +140,29 @@ function dm(d) { return d.getDate() + '.' + (d.getMonth() + 1) + '.'; }
 
 function model() {
   var C = cfg(), O = overrides(), R = ruleList(C), start = +C.startDay || 20;
-  var L = rows().map(function (r) { var c = classify(r, C, O, R), meta = SUBS[c.s] || [c.g, 0]; return { r:r, d:pd(r.date), a:+r.amount || 0, g:c.g, s:c.s, t:c.t, fixed:c.t === 'spend' && !!meta[1], every:meta[2] || 0 }; });
+  var all = rows(), CS = cardStmts(all);
+  var L = all.map(function (r) {
+    var c = CS.bill[r.id] ? { g:'Moves', s:'Card bill (itemised)', t:'move' } : classify(r, C, O, R), meta = SUBS[c.s] || [c.g, 0];
+    return { r:r, d:pd(r.date), a:+r.amount || 0, g:c.g, s:c.s, t:c.t, fixed:c.t === 'spend' && !!meta[1], every:meta[2] || 0, cc:r.kind === 'ccard' };
+  });
   L.forEach(function (x) { x.cy = cycleOf(x.d, start); });
-  var first = L.length ? L[L.length - 1].d : null, nowKey = cycleOf(today(), start);
+  var bank = L.filter(function (x) { return !x.cc; }), first = bank.length ? bank[bank.length - 1].d : null, nowKey = cycleOf(today(), start);
   var keys = []; L.forEach(function (x) { if (keys.indexOf(x.cy) < 0) keys.push(x.cy); }); keys.sort();
   // a month counts for averages only when the data covers all of it and it's over
   var full = keys.filter(function (k) { var rg = cycleRange(k, start); return k !== nowKey && first && rg.from >= first; }).slice(-4);
-  return { C:C, L:L, start:start, keys:keys, full:full, nowKey:nowKey, first:first, last:L.length ? L[0] : null };
+  return { C:C, L:L, start:start, keys:keys, full:full, nowKey:nowKey, first:first, last:bank.length ? bank[0] : null, CS:CS };
+}
+// card statements in the data, and which card bill on the account each one explains (same amount within 5 rappen, paid within 40 days)
+function cardStmts(all) {
+  var by = {}, bill = {}, paid = {};
+  all.forEach(function (r) { if (r.kind !== 'ccard') return; var k = cardStmt(r); if (!k) return; var S = by[k] || (by[k] = { k:k, tot:0, n:0, bill:null }); S.tot -= +r.amount || 0; S.n++; });
+  var bills = all.filter(isCardBill);
+  Object.keys(by).sort().forEach(function (k) {
+    var S = by[k], d0 = pd(k);
+    var b = bills.filter(function (r) { var d = pd(r.date); return !paid[r.id] && Math.abs(-r.amount - S.tot) <= 0.05 && d >= d0 && d - d0 <= 40 * 864e5; })[0];
+    if (b) { S.bill = b; bill[b.id] = k; paid[b.id] = 1; }
+  });
+  return { by:by, bill:bill, bills:bills };
 }
 function sum(L, f) { return L.reduce(function (s, x) { return f(x) ? s + x.a : s; }, 0); }
 function spendOf(L) { return -sum(L, function (x) { return x.t === 'spend'; }); }
@@ -170,11 +208,11 @@ function jointAcctHTML() {
   var A = acct(), isJ = A === ACCTS.joint;
   var h = '<div class="pagehead"><h2>' + A.name + '</h2><span class="r">' + esc(C.account ? 'UBS ' + C.account : 'UBS') + (isJ ? ' · not counted in your own budget' : ' · history from your bank statements, not counted in your budget') + '</span></div>' +
     '<span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' + Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') + '</span>';
-  if (!M.L.length) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
+  if (!M.last) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
   BALVIEW = null;
   if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
     return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
-      yearsHTML(M) + overTimeHTML(M) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
+      yearsHTML(M) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
   }
   var key = UI.jtMonth && M.keys.indexOf(UI.jtMonth) > -1 ? UI.jtMonth : M.keys[M.keys.length - 1], rg = cycleRange(key, M.start), cur = inCycle(M, key), isNow = key === M.nowKey;
   var inBy = {}; cur.forEach(function (x) { if (x.t === 'in') inBy[x.s] = (inBy[x.s] || 0) + x.a; });
@@ -194,7 +232,7 @@ function jointAcctHTML() {
       '<div><b class="num">' + chf0(all) + '</b><span>spent' + (isNow ? ' so far' : '') + ' · fixed ' + chf0(fix) + ', day to day ' + chf0(all - fix) + '</span></div>' +
       '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent' + (isJ ? ' · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two' : Object.keys(mvBy).length ? ' · ' + esc(Object.keys(mvBy).sort(function (a, b) { return mvBy[b] - mvBy[a]; }).slice(0, 3).map(function (k) { return k.toLowerCase() + ' ' + chf0(mvBy[k]); }).join(', ')) : '') + '</span></div></div>' +
     (M.full.length ? '<p class="soon">Average month (' + M.full.map(cycleName).join(', ') + '): <b>' + chf0(avgAll) + '</b> spent, or <b>' + chf0(avgEx) + '</b> without one-offs.</p>' : '<p class="soon">Averages start once a full joint month is imported.</p>') + '</section>';
-  h += groupsHTML(M, cur, key) + overTimeHTML(M) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
+  h += groupsHTML(M, cur, key) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
   return h;
 }
 
@@ -734,7 +772,7 @@ function txListHTML(M, cur, key) {
     '<div class="jt-tools"><input id="jtq" type="search" placeholder="Search all months" value="' + esc(UI.jtQ || '') + '" aria-label="Search joint transactions">' +
     '<div class="jt-chips" role="radiogroup" aria-label="Filter">' + FILTERS.map(function (o) { return '<button role="radio" aria-checked="' + (f === o[0]) + '" class="chip' + (f === o[0] ? ' on' : '') + '" data-act="jtfilter" data-v="' + o[0] + '">' + esc(o[0] === 'partner' ? P + '’s card' : o[1]) + '</button>'; }).join('') + '</div></div>' +
     shown.map(function (x) {
-      var r = x.r, own = cardOwner(r.card, C), how = r.card ? 'card ···' + cardKey(r.card) + (own ? ' · ' + (own === 'you' ? 'you' : own) : '') : ({ dd:'direct debit', order:'payment order', ebill:'eBill', standing:'standing order', credit:'incoming', refund:'card refund' }[r.kind] || 'bank');
+      var r = x.r, own = cardOwner(r.card, C), how = x.cc ? 'credit card' + (/;\s*[A-Z]{3} [\d.']+/.test(r.detail || '') ? ' · ' + r.detail.match(/;\s*([A-Z]{3} [\d.']+)/)[1] : '') : r.card ? 'card ···' + cardKey(r.card) + (own ? ' · ' + (own === 'you' ? 'you' : own) : '') : ({ dd:'direct debit', order:'payment order', ebill:'eBill', standing:'standing order', credit:'incoming', refund:'card refund' }[r.kind] || 'bank');
       var typ = x.t === 'move' ? 'moved' : x.t === 'in' ? 'in' : x.fixed ? 'fixed' : 'day to day';
       var pay = '';
       if (x.s === 'Paid back to you') {
@@ -770,6 +808,47 @@ function defsHTML(M) {
      ['Average', 'The last four joint months the imports fully cover; the current month counts once it’s over.'],
      ['To check', 'Lines no rule recognised. Give one a group and every line with that name follows.']]
       .map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + esc(d[1]) + '</dd></div>'; }).join('') + '</dl></details>';
+}
+
+// ─── credit card statements (approved 4.12.2026, mockup "FlowFin Three Improvements" #1) ───
+// The card bill paid from your account is one lump; each UBS card statement splits it into the purchases behind it,
+// and the bill it explains becomes a move so nothing counts twice.
+var CCGROUPS = [['Food & eating out', function (x) { return x.g === 'Food'; }], ['Collectibles & hobbies', function (x) { return x.s === 'Hobbies & collectibles'; }],
+  ['Subscriptions & apps', function (x) { return x.s === 'Subscriptions & apps'; }], ['Shopping', function (x) { return x.g === 'Shopping'; }], ['Travel', function (x) { return x.g === 'Travel'; }],
+  ['Getting around', function (x) { return x.g === 'Getting around' || x.g === 'Car'; }], ['Sent by TWINT', function (x) { return x.s === 'Sent by TWINT'; }], ['Other', function () { return true; }]];
+function ccGroup(x) { for (var i = 0; i < CCGROUPS.length; i++) if (CCGROUPS[i][1](x)) return CCGROUPS[i][0]; return 'Other'; }
+function cardHTML(M) {
+  var CS = M.CS, bills = M.L.filter(function (x) { return isCardBill(x.r); }), stm = Object.keys(CS.by).sort().reverse();
+  if (!bills.length && !stm.length) return '';
+  var y = today().getFullYear() - 1, yTot = -sum(bills, function (x) { return x.d.getFullYear() === y; });
+  // card bills by month for the last three years: itemised (a statement is in) vs one lump
+  var cur = monthKey(today()), ms = []; for (var i = 35; i >= 0; i--) ms.push(addMon(cur, -i));
+  var firstBill = bills.length ? monthKey(bills[bills.length - 1].d) : cur; ms = ms.filter(function (m) { return m >= firstBill; });
+  var lump = ms.map(function () { return 0; }), item = ms.map(function () { return 0; });
+  bills.forEach(function (x) { var i = ms.indexOf(monthKey(x.d)); if (i < 0) return; if (CS.bill[x.r.id]) item[i] -= x.a; else lump[i] -= x.a; });
+  var chart = ms.length > 1 ? colBars(ms, [{ c:'var(--ink)', v:item, name:'Itemised by a statement', op:'.75' }, { c:'var(--faint)', v:lump, name:'One lump', op:'.55' }],
+    { aria:'Card bills paid from your account by month', xlab:function (m) { return m.slice(5) === '01' ? m.slice(0, 4) : ''; } }) : '';
+  // what the statements in the app add up to, by group
+  var P = M.L.filter(function (x) { return x.cc && x.t !== 'move'; }), by = {}, fees = 0, n = stm.length;
+  P.forEach(function (x) { var g = ccGroup(x); by[g] = (by[g] || 0) - x.a; var f = String(x.r.detail || '').match(/fee (\d+\.\d\d)/); if (f) fees += +f[1]; else if (/;\s*[A-Z]{3} [\d']+\.\d\d/.test(x.r.detail || '')) fees -= x.a * 0.0175 / 1.0175; });   // in a foreign currency the 1.75% sits inside the amount
+  var gl = CCGROUPS.map(function (g) { return g[0]; }).filter(function (g) { return n ? (by[g] || 0) >= 0.5 : g !== 'Sent by TWINT'; }).sort(function (a, b) { return (by[b] || 0) - (by[a] || 0); });
+  var mx = Math.max.apply(null, gl.map(function (g) { return by[g] || 0; }).concat([1])), tot = P.reduce(function (a, x) { return a - x.a; }, 0);
+  var rowsH = gl.map(function (g) {
+    return '<div class="jt-ccr"><span>' + esc(g) + '</span>' + (n ? '<span class="jt-gb" aria-hidden="true"><i style="width:' + ((by[g] || 0) / mx * 100).toFixed(1) + '%"></i></span><span class="num">' + chf0(by[g] || 0) + '</span><span class="num mu">' + Math.round((by[g] || 0) / tot * 100) + '%</span>' : '<span class="jt-hatch" aria-hidden="true"></span><span class="num mu">?</span><span></span>') + '</div>';
+  }).join('');
+  var stH = stm.map(function (k) {
+    var S = CS.by[k];
+    return '<li><b>' + esc(pd(k).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'2-digit' })) + '</b> · ' + S.n + ' purchase' + (S.n === 1 ? '' : 's') + ' · <span class="num">' + fmtCHF.format(S.tot) + '</span> · ' +
+      (S.bill ? '<span class="jt-ok">✓ the bill of ' + dm(pd(S.bill.date)) + ' is now counted as these purchases</span>' : '<span class="soon">its bill isn’t on the account yet; the purchases count meanwhile</span>') + '</li>';
+  }).join('');
+  return '<section class="card jt-card" id="jtcc"><h3>Credit card statements<span class="r">' + (n ? n + ' statement' + (n === 1 ? '' : 's') + ' in · ' + bills.filter(function (x) { return CS.bill[x.r.id]; }).length + ' of ' + bills.length + ' bills itemised' : 'none in yet') + '</span></h3>' +
+    (yTot ? '<p class="jt-lead">Your card bills came to <b class="num">' + chf0(yTot) + '</b> in ' + y + ', about <b class="num">' + chf0(yTot / 12) + '</b> a month.' + (n ? '' : ' Statements split each one into what it bought.') + '</p>' : '') +
+    '<div class="jt-cc"><div><h4>Card bills paid from your account, by month</h4>' + chart + '<p class="soon"><span class="jt-key"><i style="background:var(--ink)"></i>itemised by a statement</span> <span class="jt-key"><i style="background:var(--faint)"></i>one lump</span></p></div>' +
+    '<div><label class="jt-drop"><input type="file" id="jtcfile" accept=".pdf,application/pdf"><b>Add a UBS card statement (PDF)</b><span class="soon">or put it in the Drive inbox · each is checked against its card total and the bill it matches</span></label>' +
+    '<h4>' + (n ? 'Card spending by group · ' + n + ' statement' + (n === 1 ? '' : 's') + ', ' + chf0(tot) : 'Then the card spending by group') + '</h4>' + rowsH +
+    (n && fees >= 0.5 ? '<p class="soon">Foreign-currency surcharges (1.75%): about <b class="num">' + fmtCHF.format(fees) + '</b>. Software billed from abroad pays it every month.</p>' : '') +
+    '<p class="soon">' + (n ? '' : 'Hatched = waiting for the statements. ') + 'The card bill on your account becomes a move, so nothing counts twice.</p></div></div>' +
+    (n ? '<ul class="jt-stm">' + stH + '</ul>' : '') + '</section>';
 }
 
 // ─── reading UBS files ────────────────────────────────────────────────────
@@ -810,6 +889,40 @@ function parsePdfLines(lines) {
   if (cur) out.push(cur);
   return out.filter(function (r) { return r.date && r.amount !== null && r.balance !== null; }).map(finish);
 }
+// UBS credit card billing statement (UBS Card Center): one purchase per line, surcharges folded into the purchase before them;
+// checked against the statement's card total (same reading as tools/statements.py)
+function parseCardText(text) {
+  var inv = String(text).match(/Date of invoice\s+(\d\d\.\d\d\.\d{4})/); if (!inv) throw new Error('No invoice date found on this card statement');
+  inv = isoDate(inv[1]);
+  var AMT = "-?\\d{1,3}(?:['’]\\d{3})*\\.\\d{2}", out = [], cur = null, total = null, on = false;
+  String(text).split('\n').forEach(function (l) {
+    var s = l.replace(/\s{2,}/g, ' ').trim(), m;
+    if (/^Detail statement/.test(s)) { on = true; return; }
+    if (!on || !s) return;
+    if ((m = s.match(new RegExp('^Card total (' + AMT + ')$')))) { total = num(m[1]); cur = null; return; }
+    if (/^Foreign currency conversion/.test(s)) { on = false; return; }
+    if (/Amount carried forward|^Booking date|UBS Switzerland|Flughofstrasse|P\.O\. Box|Glattbrugg|^Tel\.|Questions and answers|ubs\.com\/help|Date of invoice|Card account|^Page \d|X{4}|^\d{4}$/.test(s)) return;
+    if ((m = s.match(new RegExp('^(\\d\\d\\.\\d\\d\\.\\d{4}) (.+?) (' + AMT + ')$')))) {
+      var chf = num(m[3]), desc = m[2].trim();
+      if (/surcharge abroad|processing fee/i.test(desc) && cur) { cur.fee = Math.round((cur.fee + chf) * 100) / 100; cur.amount = Math.round((cur.amount - chf) * 100) / 100; return; }
+      var fx = desc.match(new RegExp(' ([A-Z]{3}) (' + AMT + ')$')); if (fx) desc = desc.slice(0, fx.index).trim();
+      cur = { date:'', booking_date:isoDate(m[1]), description:desc, amount:-chf, cat:'', fx:fx ? fx[1] + ' ' + fx[2] : '', fee:0 }; out.push(cur); return;
+    }
+    if (!cur) return;
+    if (/^\d\d\.\d\d\.\d{4}$/.test(s) && !cur.date) { cur.date = isoDate(s); return; }
+    if (/^(Exchange rate|[\d.]+% processing fee)/.test(s)) return;
+    if (!cur.cat) cur.cat = s;
+  });
+  var got = Math.round(-out.reduce(function (a, r) { return a + r.amount; }, 0) * 100) / 100;
+  if (total === null) throw new Error('No card total found on this statement');
+  if (Math.abs(got - total) > 0.01) throw new Error('The card lines add up to ' + got.toFixed(2) + ' but the statement says ' + total.toFixed(2) + ': nothing imported');
+  var seen = {};
+  return out.map(function (r) {
+    var detail = ['Visa statement ' + inv, r.cat, r.fx, r.fee ? 'fee ' + r.fee.toFixed(2) : ''].filter(Boolean).join('; '), k = r.date + '|' + r.description + '|' + r.amount;
+    seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) detail += '; #' + seen[k];
+    return { date:r.date || r.booking_date, booking_date:r.booking_date, description:r.description, detail:detail, amount:r.amount, balance:'', card:'visa', kind:'ccard' };
+  }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+}
 var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 function loadPdfJs() {
   if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
@@ -835,6 +948,8 @@ function readPdf(buf) {
         });
         by.sort(function (a, b) { return b.y - a.y; }).forEach(function (l) { lines.push(l.items.sort(function (a, b) { return a.x - b.x; })); });
       });
+      var text = lines.map(function (l) { return l.map(function (i) { return i.s; }).join(' '); }).join('\n');
+      if (/Billing statement/.test(text) && /Detail statement/.test(text)) return parseCardText(text);
       return parsePdfLines(lines);
     });
   });
@@ -861,7 +976,7 @@ function parseCsv(text) {
   });
   return out;
 }
-function rowKey(r) { return String(r.date).slice(0, 10) + '|' + (+r.amount).toFixed(2) + '|' + (r.balance === null || r.balance === '' || r.balance === undefined ? '' : (+r.balance).toFixed(2)); }
+function rowKey(r) { return String(r.date).slice(0, 10) + '|' + (+r.amount).toFixed(2) + '|' + (r.balance === null || r.balance === '' || r.balance === undefined ? '' : (+r.balance).toFixed(2)) + (r.kind === 'ccard' ? '|' + r.description + '|' + r.detail : ''); }
 function prepareImport(name, parsed, a) {
   var have = {}; (DATA[acct(a).table] || []).forEach(function (r) { have[rowKey(r)] = 1; });
   var add = [], skip = 0, n = parsed.length;
@@ -874,7 +989,9 @@ function importFile(file) {
   var rd = isPdf ? file.arrayBuffer().then(readPdf) : file.text().then(parseCsv);
   return rd.then(function (parsed) {
     if (!parsed.length) throw new Error('No transactions found in ' + file.name);
-    prepareImport(file.name, parsed); draw();
+    var card = parsed[0] && parsed[0].kind === 'ccard';
+    if (card) UI.jtAcct = 'personal';   // the credit card is paid from your own account
+    prepareImport(file.name, parsed, card ? 'personal' : null); draw();
     var el = $('jtimp'); if (el) el.scrollIntoView({ block:'center' });
   }).catch(function (e) { toast(e.message || String(e)); });
 }
@@ -906,4 +1023,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { parseCardText, householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

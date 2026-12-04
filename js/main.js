@@ -391,6 +391,7 @@ document.addEventListener('input', function (e) {
 document.addEventListener('change', function (e) {
   var id = e.target.id;
   if (id === 'jtfile') return importFile(e.target.files && e.target.files[0]);
+  if (id === 'jtcfile') return importFile(e.target.files && e.target.files[0]);   // a credit card statement (4.12.2026)
   if (id === 'jtKgFrom') { UI.jtKgFrom = e.target.value; return draw(); }
   if (FORM && /^sp_c\d+$/.test(id)) { readForm(); return drawModal(); }
   if (id === 'fscope') { UI.tx.scope = e.target.value; draw(); }

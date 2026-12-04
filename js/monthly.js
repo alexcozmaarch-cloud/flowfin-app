@@ -64,7 +64,7 @@ function monthlyHTML() {
       return '<div class="rowline drill"' + drill({ category:sub[1], sub:sub[0] }) + '><span>' + esc(sub[0]) + ' <span class="sub">· ' + sw0(x.b) + ' → ' + sw0(x.a) + '</span></span><span class="num ' + (x.d > 0 ? 'neg' : '') + '">' + (x.d >= 0 ? '+' : '−') + sw0(Math.abs(x.d)) + '</span></div>';
     }).join('') + '</section>';
   }
-  h += '<section class="card"><h3>Last 7 periods<span class="r legend">' + MONTH_BUCKETS.map(function (b, i) { return '<span><i style="border-top:8px solid ' + MONTH_SHADES[i] + '"></i>' + b[1] + '</span>'; }).join('') +
+  h += '<section class="card"><h3>Last 7 periods<span class="r legend">' + MONTH_BUCKETS.map(function (b, i) { return '<span><i style="border-top:8px solid ' + MONTH_SHADES[i] + ';opacity:.65"></i>' + b[1] + '</span>'; }).join('') +
     '<span><i style="border-top:2px solid var(--signal)"></i>Left over</span></span></h3><div class="chartbox"><canvas id="chMonths" role="img" aria-label="Income split into household, personal, collectibles, invested and left over for the last 7 periods"></canvas></div></section>';
   return h;
 }
@@ -165,13 +165,15 @@ function trendsHTML() {
 var MONTH_SHADES = ['var(--ink)', 'var(--s2)', 'var(--s3)', 'var(--s5)'];
 // the chart draws on a canvas, which can't read CSS variables: resolve them for the current theme
 function monthShades() { var css = getComputedStyle(document.documentElement); return MONTH_SHADES.map(function (v) { return css.getPropertyValue(v.slice(4, -1)).trim(); }); }
+// the same stacked look as everywhere else: half-transparent fill with a fine edge (4.12.2026)
+function fade(hex, a) { var m = String(hex).replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i); return m ? 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + a + ')' : hex; }
 function monthlyChart() {
   var el = $('chMonths'); if (!el || !window.Chart || CHARTS.months) return;
   var ms = []; for (var i = 6; i >= 0; i--) { var x = monthModel(UI.periodOffset - i); if (x.n) ms.push(x); }
   var C = chartColors();
   CHARTS.months = new Chart(el, {
     data:{ labels:ms.map(function (x) { return periodDay(x.p.start).slice(3) + String(x.p.start.getFullYear()).slice(2) + (x.partial ? '*' : ''); }),
-      datasets:MONTH_BUCKETS.map(function (b, i) { return { type:'bar', label:b[1], data:ms.map(function (x) { return Math.round(x[b[0]]); }), backgroundColor:monthShades()[i], stack:'s', maxBarThickness:48 }; })
+      datasets:MONTH_BUCKETS.map(function (b, i) { var col = monthShades()[i]; return { type:'bar', label:b[1], data:ms.map(function (x) { return Math.round(x[b[0]]); }), backgroundColor:fade(col, 0.55), borderColor:fade(col, 0.8), borderWidth:1, stack:'s', maxBarThickness:48 }; })
         .concat([{ type:'line', label:'Left over', data:ms.map(function (x) { return Math.round(x.left); }), borderColor:C.signal, backgroundColor:C.signal, borderWidth:2, pointRadius:3, tension:0, stack:'line' }]) },
     options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
       plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:C.ink, cornerRadius:0, titleFont:{ family:'IBM Plex Mono' }, bodyFont:{ family:'IBM Plex Mono' }, callbacks:{ label:function (c) { return c.dataset.label + ': ' + sw0(c.raw); } } } },

@@ -312,7 +312,7 @@ function balanceHTML(M) {
       '<div><b class="num ' + (mchg >= 0 ? 'pos' : 'neg') + '">' + sgn(mchg) + '</b><span>in ' + esc(mLab(last.k, true)) + '</span></div>' +
       '<div><b class="num ' + (B.avg >= 0 ? 'pos' : 'neg') + '">' + sgn(B.avg) + '</b><span>a month on average, last ' + B.n + ' months' + (B.left.length ? ', one-offs left out' : '') + '</span></div>' +
       '<div><b class="num">≈ ' + chf0(Math.round(e.mid / 1000) * 1000) + '</b><span>in ' + yrs + ' year' + (yrs > 1 ? 's' : '') + ' · likely ' + fkk(e.lo) + '–' + fkk(e.hi) + '</span></div></div>' +
-    '<div class="wo-keys">' + (B.se ? '<span><i style="background:var(--s5)"></i>Joint account</span><span><i style="background:var(--s2)"></i>' + esc(B.se.name) + '</span>' : '<span><i style="background:var(--s5)"></i>Balance</span>') +
+    '<div class="wo-keys">' + (B.se ? '<span><i style="background:var(--s2);opacity:.65"></i>' + esc(B.se.name) + ' <b class="num">' + chf0(last.parts[1]) + '</b></span><span><i style="background:var(--s5);opacity:.65"></i>Joint account <b class="num">' + chf0(last.parts[0]) + '</b></span>' : '<span><i style="background:var(--s5);opacity:.65"></i>Balance <b class="num">' + chf0(last.tot) + '</b></span>') +
       '<span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Projection · likely range</span>' +
       (B.dc ? '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/></svg>Without ' + esc(dcName) + ' from <select id="jtKgFrom" class="jt-sel" aria-label="Daycare ends">' + opts.map(function (o) { return '<option value="' + o + '"' + (o === from ? ' selected' : '') + '>' + esc(mLab(o, true)) + '</option>'; }).join('') + '</select> · ≈ ' + chf0(Math.round(e.alt / 1000) * 1000) + ' in ' + yrs + ' yr' + (yrs > 1 ? 's' : '') + '</span>' : '') + '</div>' +
     '<div class="wo-chart">' + balSvg(B, P) + '</div><div class="wo-ro" id="jtBalRo">' + balRead(B, P, B.H.length - 1) + '</div>' +
@@ -335,17 +335,17 @@ function balSvg(B, P) {
   var base = H.map(function () { return 0; }), cols = B.se ? ['var(--s5)', 'var(--s2)'] : ['var(--s5)'];
   cols.forEach(function (c, p) {
     var up = H.map(function (h, k) { return base[k] + Math.max(0, h.parts[p]); });
-    g += '<polygon points="' + up.map(function (u, k) { return x(k).toFixed(1) + ',' + y(u).toFixed(1); }).concat(base.slice().reverse().map(function (b0, j) { return x(nh - 1 - j).toFixed(1) + ',' + y(b0).toFixed(1); })).join(' ') + '" fill="' + c + '" fill-opacity="' + (p ? '.55' : '.9') + '"/>';
+    g += '<polygon points="' + up.map(function (u, k) { return x(k).toFixed(1) + ',' + y(u).toFixed(1); }).concat(base.slice().reverse().map(function (b0, j) { return x(nh - 1 - j).toFixed(1) + ',' + y(b0).toFixed(1); })).join(' ') + '" fill="' + c + '" fill-opacity="' + (p ? '.5' : '.6') + '" stroke="' + c + '" stroke-opacity=".7" stroke-width=".75"/>';
     base = up;
   });
   var tx = x(nh - 1), start = tx.toFixed(1) + ',' + y(last.tot).toFixed(1);
   g += '<polygon points="' + [start].concat(P.map(function (p, k) { return x(nh + k).toFixed(1) + ',' + y(p.hi).toFixed(1); }), P.slice().reverse().map(function (p, k) { return x(N - 1 - k).toFixed(1) + ',' + y(p.lo).toFixed(1); })).join(' ') + '" fill="var(--ink)" opacity=".1"/>';
   g += '<polyline points="' + [start].concat(P.map(function (p, k) { return x(nh + k).toFixed(1) + ',' + y(p.mid).toFixed(1); })).join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 3"/>';
-  if (B.dc) g += '<polyline points="' + [start].concat(P.map(function (p, k) { return x(nh + k).toFixed(1) + ',' + y(p.alt).toFixed(1); })).join(' ') + '" fill="none" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/><text x="' + (PW - 4) + '" y="' + (y(e.alt) - 8).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--good)">' + fkk(e.alt) + '</text>';
+  if (B.dc) g += '<polyline points="' + [start].concat(P.map(function (p, k) { return x(nh + k).toFixed(1) + ',' + y(p.alt).toFixed(1); })).join(' ') + '" fill="none" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/><text x="' + (PW - 4) + '" y="' + (y(e.alt) - 8).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--good)">≈ ' + chf0(Math.round(e.alt / 1000) * 1000) + '</text>';
   g += '<polyline points="' + H.map(function (h, k) { return x(k).toFixed(1) + ',' + y(h.tot).toFixed(1); }).join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="2.2"/>';
   H.forEach(function (h, k) { g += '<circle cx="' + x(k).toFixed(1) + '" cy="' + y(h.tot).toFixed(1) + '" r="' + (nh > 40 ? 2 : 3) + '" fill="var(--ink)"/>'; });
   g += '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + T + '" y2="' + Bt + '" stroke="var(--ink)"/><text x="' + (tx + 4).toFixed(1) + '" y="' + (T + 8) + '" class="t" style="fill:var(--ink)">today</text>';
-  g += '<text x="' + (PW - 4) + '" y="' + (y(e.mid) + (B.dc && e.alt > e.mid ? 16 : -8)).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--ink)">' + fkk(e.mid) + '</text>';
+  g += '<text x="' + (PW - 4) + '" y="' + (y(e.mid) + (B.dc && e.alt > e.mid ? 16 : -8)).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--ink)">≈ ' + chf0(Math.round(e.mid / 1000) * 1000) + '</text>';
   g += '<text x="0" y="' + (Bt + 16) + '" class="t">' + esc(mLab(H[0].k)) + '</text><text x="' + tx.toFixed(1) + '" y="' + (Bt + 16) + '" text-anchor="middle" class="t">' + esc(mLab(last.k)) + '</text>';
   P.forEach(function (p, k) { if (p.k.slice(5) === '01' && x(nh + k) - tx > 40 && PW - x(nh + k) > 20) g += '<text x="' + x(nh + k).toFixed(1) + '" y="' + (Bt + 16) + '" text-anchor="middle" class="t">' + p.k.slice(0, 4) + '</text>'; });
   g += '<line x1="0" x2="' + PW + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="var(--ink)"/>';
@@ -390,7 +390,7 @@ function colBars(ms, stacks, opt) {   // stacks: [{c, v:[per month], name}] bott
   for (var t = 0; t <= top; t += stp * (top / stp > 4 ? 2 : 1)) o += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (ml - 5) + '" y="' + (y(t) + 4).toFixed(1) + '" text-anchor="end">' + (t ? (t >= 1000 ? fkk(t) : t) : 0) + '</text>';
   ms.forEach(function (m, i) {
     var x = ml + i * bw + bw * 0.18, w = bw * 0.64, b = 0;
-    stacks.forEach(function (st) { var v = st.v[i] || 0; if (v <= 0) return; o += '<rect x="' + x.toFixed(1) + '" y="' + y(b + v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(b) - y(b + v)).toFixed(1) + '" fill="' + (st.cf ? st.cf(i) : st.c) + '"' + (st.op ? ' fill-opacity="' + st.op + '"' : '') + '><title>' + esc(st.name + ' · ' + (opt.xlab ? opt.xlab(m) : mLab(m)) + ' · ' + chf0(v)) + '</title></rect>'; b += v; });
+    stacks.forEach(function (st) { var v = st.v[i] || 0; if (v <= 0) return; o += '<rect x="' + x.toFixed(1) + '" y="' + y(b + v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(b) - y(b + v)).toFixed(1) + '" fill="' + (st.cf ? st.cf(i) : st.c) + '" fill-opacity="' + (st.op || (stacks.length > 1 ? '.55' : '.8')) + '" stroke="' + (st.cf ? st.cf(i) : st.c) + '" stroke-opacity=".7" stroke-width=".75"><title>' + esc(st.name + ' · ' + (opt.xlab ? opt.xlab(m) : mLab(m)) + ' · ' + chf0(v)) + '</title></rect>'; b += v; });
     if (opt.lab && opt.lab(tots[i], i)) { var lastCol = i === ms.length - 1; o += '<text x="' + (lastCol ? x + w : x + w / 2).toFixed(1) + '" y="' + (y(tots[i]) - 4).toFixed(1) + '" text-anchor="' + (lastCol ? 'end' : 'middle') + '" fill="var(--ink)">' + opt.lab(tots[i], i) + '</text>'; }
     o += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(opt.xlab ? opt.xlab(m) : mLab(m).slice(0, W < 420 ? 1 : 3)) + '</text>';
   });
@@ -440,7 +440,7 @@ function habitsHTML(M) {
   var wsvg = '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Card spending by weekday"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + wo + '</g></svg>';
   var ssvg = colBars(Y.ms, [{ name:'payments under 30', v:small.map(function (s) { return s.n; }), cf:function (i) { return i >= ln - 2 ? 'var(--ink)' : 'var(--s4)'; } }], { H:170, step:20, aria:'Payments under 30 CHF per month', lab:function (t, i) { return i === ln ? t + ' · ' + chf0(small[ln].v) + ' CHF' : ''; } });
   var FS = [['Groceries', 'var(--good)'], ['Eating out', 'var(--s2)'], ['Convenience & bakery', 'var(--signal)']];
-  var food = FS.map(function (f) { return { name:f[0], c:f[1], op:0.75, v:Y.ms.map(function (m) { return -Y.L.filter(function (x) { return x.s === f[0] && monthKey(x.d) === m; }).reduce(function (s, x) { return s + x.a; }, 0); }) }; });
+  var food = FS.map(function (f) { return { name:f[0], c:f[1], v:Y.ms.map(function (m) { return -Y.L.filter(function (x) { return x.s === f[0] && monthKey(x.d) === m; }).reduce(function (s, x) { return s + x.a; }, 0); }) }; });
   var hasFood = food.some(function (f) { return f.v.some(function (v) { return v > 0; }); });
   var who = {}; card.forEach(function (x) { var o = cardOwner(x.r.card, C) || 'card ···' + cardKey(x.r.card); var w = who[o] = who[o] || { n:0, v:0 }; w.n++; w.v -= x.a; });
   var wk = Object.keys(who).sort(function (a, b) { return who[b].v - who[a].v; }), wv = wk.reduce(function (s, k) { return s + who[k].v; }, 0) || 1;

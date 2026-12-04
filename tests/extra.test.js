@@ -928,6 +928,25 @@ module.exports = async function () {
     h.assert(/Import a UBS export of the joint account/.test(await pg.innerText('#view')), 'joint is still empty');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Joint fixed costs: a bill that stopped (old rent) drops out of the expected total; one odd small payment does not turn a yearly bill into twice a year', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var D = function (monthsAgo, day) { var t = new Date(); t = new Date(t.getFullYear(), t.getMonth() - monthsAgo, day); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+    var bal = 50000, R = function (d, desc, a) { bal += a; return { date: d, booking_date: d, description: desc, detail: 'e-banking payment order', amount: a, balance: bal, card: '', kind: 'order' }; };
+    var rows = [];
+    [30, 29, 28, 27].forEach(function (m) { rows.push(R(D(m, 1), 'OLDHOME Immobilien', -3000)); });
+    for (var m = 6; m >= 0; m--) rows.push(R(D(m, 26), 'Helsana Versicherungen', -900));
+    rows.push(R(D(14, 28), 'GENERALI Assurances', -260), R(D(13, 26), 'GENERALI Assurances', -1150), R(D(1, 2), 'GENERALI Assurances', -1200));
+    app.gas.drive.push({ id: 'fx1', name: 'FlowFin ideas inbox fx1.json', created: new Date(), text: JSON.stringify({
+      joint_cfg: { account: '···0000', startDay: 20, cards: {}, people: {}, rules: [['OLDHOME', 'Home', 'Rent'], ['GENERALI', 'Insurance', 'Other insurance']] },
+      joint_rows: rows.reverse() }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800); await h.settled(app, 8000);
+    await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
+    var t = await pg.innerText('#view'), i = t.indexOf('Fixed costs'), f = t.slice(i, i + 1200);
+    h.assert(/Stopped, not counted: OLDHOME/i.test(f), 'old rent listed as stopped: ' + f);
+    h.assert(/Other insurance · yearly/.test(f) && !/twice a year/.test(f), 'Generali stays yearly: ' + f);
+    h.assert(/≈ 1[’']000 a month/.test(f), 'expected = Helsana 900 + Generali 100, no rent: ' + f.slice(0, 80));
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);

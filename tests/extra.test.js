@@ -945,6 +945,20 @@ module.exports = async function () {
     h.assert(/Stopped, not counted: OLDHOME/i.test(f), 'old rent listed as stopped: ' + f);
     h.assert(/Other insurance · yearly/.test(f) && !/twice a year/.test(f), 'Generali stays yearly: ' + f);
     h.assert(/≈ 1[’']000 a month/.test(f), 'expected = Helsana 900 + Generali 100, no rent: ' + f.slice(0, 80));
+    // Over time: lines for the big groups with a break where months are missing; Years: one column per calendar year
+    h.assert(await pg.$('svg.jt-over path'), 'over-time lines drawn');
+    await pg.click('[data-act=jtsmooth][data-v="1"]'); await pg.waitForTimeout(300);
+    var gapPaths = await pg.$$eval('svg.jt-over path', function (ps) { return ps.map(function (p) { return (p.getAttribute('d').match(/M/g) || []).length; }); });
+    h.assert(gapPaths.some(function (n) { return n >= 2; }), 'a line breaks over the missing months: ' + gapPaths);
+    await pg.click('svg.jt-over text[data-act=jtonly][data-v=Health]'); await pg.waitForTimeout(300);
+    h.eq((await pg.$$('svg.jt-over path')).length, 1, 'tap a name: that line alone');
+    await pg.click('[data-act=jtmonth][data-v=years]'); await pg.waitForTimeout(400);
+    var y = await pg.innerText('#view');
+    h.assert(/Years/.test(y) && /Total spent/.test(y), 'years table: ' + y.slice(0, 300));
+    var heads = await pg.$$eval('.jt-years th', function (t) { return t.map(function (x) { return x.innerText.replace(/\s+/g, ' '); }); });
+    h.assert(heads.length >= 3 && /Group/i.test(heads[0]), 'a column per year: ' + heads);
+    await pg.click('[data-act=jtyg][data-v=Health]'); await pg.waitForTimeout(300);
+    h.assert(/Health insurance/.test(await pg.innerText('.jt-years')), 'tap a group: its sub-groups');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {

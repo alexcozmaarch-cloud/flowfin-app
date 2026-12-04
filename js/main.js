@@ -54,6 +54,7 @@ document.addEventListener('click', function (e) {
   if (act === 'taxsave') { var tr = parseFloat((($('taxIn') || {}).value || '').replace(',', '.')); if (!(tr >= 0 && tr < 60)) return toast('Enter a percent, e.g. 27'); UI.taxEdit = false; return saveSetting('marginal_tax', tr ? String(tr) : '').then(function () { toast('Tax rate saved'); draw(); }); }
   if (act === 'snapapply') return applyPending();
   if (act === 'snapdrop') return dropPending();
+  if (act === 'jtacct') { UI.jtAcct = a.getAttribute('data-v'); UI.jtMonth = ''; UI.jtFilter = ''; UI.jtQ = ''; UI.jtImport = null; UI.jtEdit = ''; return draw(); }
   if (act === 'jtmonth') { UI.jtMonth = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
   if (act === 'jtfilter') { UI.jtFilter = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
   if (act === 'jtall') { UI.jtAll = true; return draw(); }
@@ -61,7 +62,7 @@ document.addEventListener('click', function (e) {
   if (act === 'jtsave') return saveOverride(a.getAttribute('data-id'), ($('jtsub') || {}).value);
   if (act === 'jtlog') return logPayback(a.getAttribute('data-id'));
   if (act === 'jtimpno') { UI.jtImport = null; return draw(); }
-  if (act === 'jtimpsave') { if ((UI.api || 0) < 8) return toast('Update the Apps Script first: paste the new Code.gs and deploy a new version'); return saveImport(); }
+  if (act === 'jtimpsave') { if ((UI.api || 0) < ((UI.jtAcct || 'joint') === 'personal' ? 9 : 8)) return toast('Update the Apps Script first: paste the new Code.gs and deploy a new version'); return saveImport(); }
   if (act === 'owedsort') { UI.owedSort = a.getAttribute('data-v'); return draw(); }
   if (act === 'binempty') { UI.binAsk = true; return draw(); }
   if (act === 'binemptyno') { UI.binAsk = false; return draw(); }

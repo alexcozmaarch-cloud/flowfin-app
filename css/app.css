@@ -1118,3 +1118,5 @@ details.fold>summary:hover h3{color:var(--muted)}
 .jt-card .tbl td:first-child{white-space:normal;min-width:150px}
 @media (max-width:560px){.jt-gr.h .jt-sp{display:none}}
 @media (max-width:560px){.jt-card .jt-last{display:none}.jt-card .tbl td:first-child{min-width:0}}
+.jt-acct{margin:0 0 14px}
+.jt-acct{width:max-content;max-width:100%}

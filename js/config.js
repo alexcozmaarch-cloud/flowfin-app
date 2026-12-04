@@ -6,7 +6,7 @@ var URL_KEY = 'ff_url_v1';
 var CACHE_KEY = 'ff_cache_v1';
 var KEY_KEY = 'ff_key_v1';
 var _cache = null;                         // last good data payload (also in localStorage)
-var TABLES = ['Transaction','Rule','Budget','CategorySettings','FundAllocation','FinancialGoal','GoalContribution','Subscription','NetWorthEntry','AssetSnapshot','Settings','Category','JointTx'];
+var TABLES = ['Transaction','Rule','Budget','CategorySettings','FundAllocation','FinancialGoal','GoalContribution','Subscription','NetWorthEntry','AssetSnapshot','Settings','Category','JointTx','PersonalTx'];
 var DATA = {};                              // table name → rows
 var UI = { page:'dashboard', periodOffset:0, sync:'idle', syncMsg:'', lastSync:null,
            tx:{ scope:'period', q:'', type:'', category:'', account:'', sub:'', from:'', to:'', tag:'', dayToDay:false } };
@@ -45,7 +45,7 @@ var NAV = [
   { label:'Wealth',   items:[['wealth','Wealth & Assets'],['joint','Joint account']] },
   { label:'App',      items:[['settings','Settings']] }
 ];
-var APP_VERSION = '03.12.2026 · 4';   // shown in Settings so you can check the phone has the latest
+var APP_VERSION = '04.12.2026 · 1';   // shown in Settings so you can check the phone has the latest
 var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['ideas','Ideas'],['wealth','Wealth'],['more','More']];
 // behind “More” on phones (2.12.2026: Ideas moved into the bar)
 var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['joint','Joint account'],['settings','Settings']];

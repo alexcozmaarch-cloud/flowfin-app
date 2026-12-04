@@ -907,6 +907,27 @@ module.exports = async function () {
     h.assert(done && /j1/.test(done.value) && !/z1/.test(done.value), 'unknown file kept in the inbox: ' + (done && done.value));
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Accounts tab: personal history arrives from the inbox into its own table, with its own settings and month', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var R = function (d, desc, det, a, b) { return { date: d, booking_date: d, description: desc, detail: det, amount: a, balance: b, card: '', kind: a > 0 ? 'credit' : 'other' }; };
+    app.gas.drive.push({ id: 'p1', name: 'FlowFin ideas inbox p1.json', created: new Date(), text: JSON.stringify({
+      personal_cfg: { account: '···0000', startDay: 10, solo: true, paySub: 'Salary', income: [['SALARY PAYMENT', 'Salary']], moves: [['JOINT HOLDERS', 'To the joint accounts', 'From the joint accounts']], rules: [['CARD CENTER', 'Credit card', 'Card bill']] },
+      personal_rows: [R('2026-10-24', 'ACME GMBH', 'SALARY PAYMENT; ACME GMBH', 8000, 8100), R('2026-10-25', 'JOINT HOLDERS', 'E-BANKING PAYMENT ORDER; JOINT HOLDERS', -6000, 2100), R('2026-10-28', 'C/O UBS CARD CENTER', 'DIRECT DEBIT; C/O UBS CARD CENTER', -1500, 600)] }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800); await h.settled(app, 8000);
+    h.eq(Object.values(app.store.PersonalTx || {}).length, 3, 'three personal lines');
+    h.eq(Object.values(app.store.JointTx || {}).length, 0, 'nothing in the joint table');
+    await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(600);
+    await pg.click('[data-act=jtacct][data-v=personal]'); await pg.waitForTimeout(300);
+    await pg.click('[data-act=jtmonth][data-v="2026-10"]'); await pg.waitForTimeout(200);
+    var t = await pg.innerText('#view');
+    h.assert(/Personal account/.test(t) && /the month starts on the 10/.test(t), 'personal page with its own month');
+    h.assert(/money in · Salary 8[’']000/.test(t), 'salary as money in: ' + t.slice(0, 700));
+    h.assert(/1[’']500\s*spent/.test(t) && /to the joint accounts 6[’']000/.test(t), 'card bill spent, transfer moved');
+    h.assert(!/Who spends and who puts in/.test(t), 'no partner split on a personal account');
+    await pg.click('[data-act=jtacct][data-v=joint]'); await pg.waitForTimeout(200);
+    h.assert(/Import a UBS export of the joint account/.test(await pg.innerText('#view')), 'joint is still empty');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page; await h.settled(app, 10000);
     await pg.click('#bottomnav .plus'); await pg.waitForTimeout(250); await openFullForm(pg);

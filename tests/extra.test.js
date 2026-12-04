@@ -1001,6 +1001,8 @@ module.exports = async function () {
     h.assert(/Saving plan 2099/.test(t) && /Keep the daycare money \(2[’']000\)/.test(t) && /Start the pots/.test(t), 'plan from the inbox, daycare amount filled in');
     await pg.click('[data-act=jtelse][data-v=Travel]'); await pg.waitForTimeout(300);
     h.assert(/Travel by month/.test(await pg.innerText('#view')), 'tap a group: the months show it alone');
+    await pg.click('[data-act=jtelseyr][data-v="1"]'); await pg.waitForTimeout(300);
+    h.assert(/Travel by year/.test(await pg.innerText('#view')) && /so far/.test(await pg.innerText('#view')), 'by year, this year marked so far');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Joint money over time: account + joint savings by month end, one-off left out of the trend, projection and a daycare what-if', async function () {

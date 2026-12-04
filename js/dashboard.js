@@ -3,7 +3,6 @@
 import { paydayHTML } from './payday.js';
 import { owedLineHTML } from './owed.js';
 import { jointLineHTML } from './joint.js';
-import { householdHTML } from './jointacct.js';
 import { budgetMapFor, budgetRows, catSpend, holidaysBudgeted } from './budgets.js';
 import { chartColors, netSavingsData } from './charts.js';
 import { $, addDays, calcTotals, daysBetween, esc, fmt0, fmtCHF, inPeriod, isInfra, isSalary, lsGet, pd, periodAt, periodLabel, periodModel, roles, today, txs, ymd } from './core.js';
@@ -71,7 +70,6 @@ function dashboardHTML() {
   var m = periodModel(UI.periodOffset), D = d2dModel(UI.periodOffset), P = d2dModel(UI.periodOffset - 1);
   var h = topbar('Dashboard', true, '<button class="btn primary" data-act="addtx">+ Add</button>');
   if (!UI.periodOffset) h += paydayHTML();
-  if (!UI.periodOffset) h += householdHTML();   // the whole household's month, from the bank histories (4.12.2026)
   if (!D.budget) {
     h += '<section class="notice"><span>Set your day-to-day budgets (Personal Cash, Collectibles) to see what’s left to spend.</span><button class="btn primary" data-nav="budgets">Plan budgets</button></section>';
   }

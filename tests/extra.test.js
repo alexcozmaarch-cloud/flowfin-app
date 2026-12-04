@@ -1078,10 +1078,11 @@ module.exports = async function () {
     h.assert(/Without KITA Sonnenschein/.test(t) && await pg.$('#jtKgFrom'), 'daycare what-if with a month picker');
     await pg.click('[data-act=jtprojy][data-v="3"]'); await pg.waitForTimeout(300);
     h.assert(/in 3 years/.test(await pg.innerText('.jt-bal')), '3-year projection');
-    // Home: the household card, from the same balances (savings +1000 a month, the 10'000 one-off left out)
-    await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(800);
+    // the household card sits at the top of the joint account (moved from Home), from the same balances (savings +1000 a month, the 10'000 one-off left out)
     var hh = await pg.innerText('.hh-card');
-    h.assert(/Household: saved each month/.test(hh) && /\+1[’']000\s*saved in/.test(hh), 'household card on Home: ' + hh.slice(0, 200));
+    h.assert(/Household: saved each month/.test(hh) && /\+1[’']000\s*saved in/.test(hh), 'household card on the joint account: ' + hh.slice(0, 200));
+    await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(800);
+    h.eq(await pg.locator('.hh-card').count(), 0, 'no longer on Home');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Transaction note: written in the full form, shown under the name in the list, found by search, not copied when filling from history', async function () {

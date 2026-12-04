@@ -27,7 +27,6 @@ var SUBS = {
   'Public transport':['Getting around', 0], 'Account fees':['Bank', 0], 'Cash':['Bank', 0], 'Unmatched':['To check', 0]
 };
 var GROUPS = ['Home', 'Kids', 'Health', 'Food', 'Car', 'Insurance', 'Travel', 'Pets', 'Shopping', 'Getting around', 'Credit card', 'Taxes', 'Bank', 'To check'];   // Credit card: a card bill paid from the account, not itemised here
-var COLORS = { Kids:'var(--ink)', Home:'var(--s2)', Health:'var(--signal)', Food:'var(--good)', Car:'var(--s3)', other:'var(--s4)' };
 // common Swiss merchants (anything personal comes from joint_cfg.rules)
 var GENERIC = [
   [/revolut/i, 'Moves', 'To Revolut'],
@@ -160,6 +159,10 @@ function jointAcctHTML() {
   var h = '<div class="pagehead"><h2>' + A.name + '</h2><span class="r">' + esc(C.account ? 'UBS ' + C.account : 'UBS') + (isJ ? ' · not counted in your own budget' : ' · history from your bank statements, not counted in your budget') + '</span></div>' +
     '<span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' + Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') + '</span>';
   if (!M.L.length) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
+  if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
+    return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
+      yearsHTML(M) + overTimeHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
+  }
   var key = UI.jtMonth && M.keys.indexOf(UI.jtMonth) > -1 ? UI.jtMonth : M.keys[M.keys.length - 1], rg = cycleRange(key, M.start), cur = inCycle(M, key), isNow = key === M.nowKey;
   var inBy = {}; cur.forEach(function (x) { if (x.t === 'in') inBy[x.s] = (inBy[x.s] || 0) + x.a; });
   var inList = Object.keys(inBy).sort(function (a, b) { return inBy[b] - inBy[a]; }).map(function (k) { return (k === 'You' ? 'you' : k) + ' ' + chf0(inBy[k]); }).join(', ');
@@ -171,15 +174,20 @@ function jointAcctHTML() {
   var payDays = M.L.filter(function (x) { return x.s === (C.paySub || 'You') && x.a > 1000; }).map(function (x) { return x.d.getDate(); }).sort(function (a, b) { return a - b; });
   var payDay = payDays.length ? payDays[Math.floor(payDays.length / 2)] : 0, bal = M.last ? +M.last.r.balance : 0;
   h += '<section class="card jt-card"><h3>' + esc(cycleName(key)) + (isNow ? ' so far' : '') + '<span class="r">' + dm(rg.from) + ' – ' + dm(rg.to) + ' · the ' + A.month + ' starts on the ' + M.start + '.</span></h3>' +
-    '<div class="jt-months" role="radiogroup" aria-label="Joint month">' + M.keys.slice(-14).reverse().map(function (k) { var part = cycleRange(k, M.start).from < M.first; return '<button role="radio" aria-checked="' + (k === key) + '" class="' + (k === key ? 'on' : '') + '" data-act="jtmonth" data-v="' + k + '"' + (part ? ' title="Only partly imported"' : '') + '>' + cycleName(k) + (part ? ' (part)' : '') + '</button>'; }).join('') + '</div>' +
+    monthTabs(M, key) +
     '<div class="jt-hero">' +
       '<div' + (bal < 1000 ? ' class="warn"' : '') + '><b class="num">' + fmtCHF.format(bal) + '</b><span>balance on ' + dm(M.last.d) + (payDay ? ' · ' + (isJ ? 'your transfers usually arrive' : (C.paySub || 'money').toLowerCase() + ' usually arrives') + ' around the ' + payDay + '.' : '') + '</span></div>' +
       '<div><b class="num">' + chf0(inAll) + '</b><span>' + (isJ ? 'paid in' : 'money in') + (inList ? ' · ' + esc(inList) : '') + '</span></div>' +
       '<div><b class="num">' + chf0(all) + '</b><span>spent' + (isNow ? ' so far' : '') + ' · fixed ' + chf0(fix) + ', day to day ' + chf0(all - fix) + '</span></div>' +
       '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent' + (isJ ? ' · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two' : Object.keys(mvBy).length ? ' · ' + esc(Object.keys(mvBy).sort(function (a, b) { return mvBy[b] - mvBy[a]; }).slice(0, 3).map(function (k) { return k.toLowerCase() + ' ' + chf0(mvBy[k]); }).join(', ')) : '') + '</span></div></div>' +
     (M.full.length ? '<p class="soon">Average month (' + M.full.map(cycleName).join(', ') + '): <b>' + chf0(avgAll) + '</b> spent, or <b>' + chf0(avgEx) + '</b> without one-offs.</p>' : '<p class="soon">Averages start once a full joint month is imported.</p>') + '</section>';
-  h += groupsHTML(M, cur, key) + fixedHTML(M) + chartHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
+  h += groupsHTML(M, cur, key) + fixedHTML(M) + overTimeHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
   return h;
+}
+
+function monthTabs(M, key) {
+  return '<div class="jt-months" role="radiogroup" aria-label="' + esc(acct().month) + '">' + M.keys.slice(-14).reverse().map(function (k) { var part = cycleRange(k, M.start).from < M.first; return '<button role="radio" aria-checked="' + (k === key) + '" class="' + (k === key ? 'on' : '') + '" data-act="jtmonth" data-v="' + k + '"' + (part ? ' title="Only partly imported"' : '') + '>' + cycleName(k) + (part ? ' (part)' : '') + '</button>'; }).join('') +
+    '<button role="radio" aria-checked="' + (key === 'years') + '" class="jt-ytab' + (key === 'years' ? ' on' : '') + '" data-act="jtmonth" data-v="years">Years</button></div>';
 }
 
 function groupsHTML(M, cur, key) {
@@ -217,20 +225,115 @@ function fixedHTML(M) {
     (regular ? '<p class="soon">You both pay in about ' + chf0(regular) + ' a month; after fixed costs that leaves about <b>' + chf0(regular - tot) + '</b> for day-to-day spending and savings. Quarterly bills count ÷ 3, yearly ÷ 12; a yearly bill seen once is marked “yearly?”.</p>' : '') + '</section>';
 }
 
-function chartHTML(M) {
-  var ks = M.keys.filter(function (k) { return cycleRange(k, M.start).from >= M.first || k === M.nowKey; }).slice(-6); if (ks.length < 2) return '';
-  var top = ['Kids', 'Home', 'Health', 'Food', 'Car'], W = 560, H = 150, bw = Math.min(64, (W - 60) / ks.length - 16);
-  var tot = ks.map(function (k) { return spendOf(inCycle(M, k)); }), mx = Math.max.apply(null, tot.concat([1]));
-  var bars = ks.map(function (k, i) {
-    var L = inCycle(M, k), x = 30 + i * (W - 40) / ks.length, y = H, out = '';
-    top.concat(['other']).forEach(function (g) {
-      var v = g === 'other' ? -sum(L, function (z) { return z.t === 'spend' && top.indexOf(z.g) < 0; }) : -sum(L, function (z) { return z.t === 'spend' && z.g === g; });
-      var hh = Math.max(0, v / mx * H); y -= hh; out += '<rect x="' + x.toFixed(0) + '" y="' + (y + 10).toFixed(1) + '" width="' + bw.toFixed(0) + '" height="' + hh.toFixed(1) + '" fill="' + COLORS[g] + '"/>';
-    });
-    return out + '<text x="' + (x + bw / 2).toFixed(0) + '" y="' + (H + 26) + '" text-anchor="middle">' + cycleName(k) + (k === M.nowKey ? ' (so far)' : '') + '</text><text x="' + (x + bw / 2).toFixed(0) + '" y="' + (y + 4).toFixed(0) + '" text-anchor="middle" fill="var(--ink)">' + chf0(tot[i]) + '</text>';
+// ─── over time: one line per big group, every joint month since the account's first line (4.12.2026) ───
+// Replaces the six-bar "Month by month". Months with no statements break the lines instead of bridging them.
+var LINE_COL = ['var(--ink)', 'var(--s2)', 'var(--signal)', 'var(--good)', 'var(--s3)'];
+function topGroups(M) {
+  if (acct() === ACCTS.joint) return ['Kids', 'Home', 'Health', 'Food', 'Car'];
+  var by = {}; M.L.forEach(function (x) { if (x.t === 'spend' && x.g !== 'To check') by[x.g] = (by[x.g] || 0) - x.a; });
+  return Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).slice(0, 5);
+}
+function mIdx(k) { return +k.slice(0, 4) * 12 + +k.slice(5) - 1; }
+function overTimeHTML(M) {
+  // whole months only: not the one still running, nor a first or last month the statements only partly cover
+  var lastD = M.last.d, ks = M.keys.filter(function (k) { var rg = cycleRange(k, M.start); return rg.from >= addDays(M.first, -3) && rg.to <= addDays(lastD, 3) && k !== M.nowKey; }); if (ks.length < 2) return '';
+  var top = topGroups(M), names = top.concat(['Other']), sm = UI.jtSmooth === 1 ? 1 : 3, rng = UI.jtRange || 0, only = names.indexOf(UI.jtOnly) > -1 ? UI.jtOnly : null;
+  var col = function (g) { var i = top.indexOf(g); return i > -1 ? LINE_COL[i] : 'var(--s4)'; };
+  var spent = {}; M.L.forEach(function (x) { if (x.t !== 'spend' || x.s === 'Card fraud') return; var g = top.indexOf(x.g) > -1 ? x.g : 'Other'; var o = spent[x.cy] = spent[x.cy] || {}; o[g] = (o[g] || 0) - x.a; });
+  var last = mIdx(ks[ks.length - 1]), first = mIdx(ks[0]), from = rng ? Math.max(first, last - rng + 1) : first, have = {};
+  ks.forEach(function (k) { have[mIdx(k)] = k; });
+  var series = function (g) {   // [{i, v, k}] per joint month; a 3-month average needs all three months present
+    var pts = [];
+    for (var i = first; i <= last; i++) {
+      if (!have[i]) continue;
+      var w = [0, 1, 2].slice(0, sm).map(function (b) { return have[i - b]; });
+      if (w.some(function (k) { return !k; })) continue;
+      pts.push({ i:i, k:have[i], v:w.reduce(function (s, k) { return s + ((spent[k] || {})[g] || 0); }, 0) / sm });
+    }
+    return pts.filter(function (p) { return p.i >= from; });
+  };
+  var shown = (only ? [only] : names).map(function (g) { return { g:g, p:series(g) }; });
+  var mx = Math.max.apply(null, [1000].concat(shown.map(function (s) { return Math.max.apply(null, [0].concat(s.p.map(function (p) { return p.v; }))); })));
+  var topV = Math.ceil(mx / 1000) * 1000, W = Math.max(330, Math.min(1080, (window.innerWidth || 900) - 56)), narrow = W < 560, H = narrow ? 260 : 320;
+  var ml = 40, mr = narrow ? 132 : 156, mt = 12, mb = 26;
+  var X = function (i) { return ml + (i - from) / Math.max(1, last - from) * (W - ml - mr); }, Y = function (v) { return mt + (1 - v / topV) * (H - mt - mb); };
+  var o = '';
+  // the stretches with no statements, shaded
+  var gapStart = null;
+  for (var i = from; i <= last + 1; i++) {
+    if (i <= last && !have[i]) { if (gapStart === null) gapStart = i; }
+    else if (gapStart !== null) { if (i - gapStart >= 2) o += '<rect x="' + X(gapStart - 0.5).toFixed(1) + '" y="' + mt + '" width="' + (X(i - 0.5) - X(gapStart - 0.5)).toFixed(1) + '" height="' + (H - mt - mb) + '" fill="var(--cal1)"/><text x="' + (X(gapStart - 0.5) + 6).toFixed(1) + '" y="' + (mt + 14) + '">no statements</text>'; gapStart = null; }
+  }
+  var step = topV > 6000 ? 2000 : 1000;
+  for (var t = 0; t <= topV; t += step) o += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (ml - 6) + '" y="' + (Y(t) + 4).toFixed(1) + '" text-anchor="end">' + (t ? t / 1000 + 'k' : '0') + '</text>';
+  var yrs = []; for (var yy = Math.floor(from / 12); yy <= Math.floor(last / 12); yy++) if (yy * 12 >= from) yrs.push(yy);
+  if (yrs.length < 2) yrs = [];
+  else if (from % 12 && X(yrs[0] * 12) - X(from) > 60) o += '<text x="' + X(from).toFixed(1) + '" y="' + (H - 6) + '">' + MN[from % 12] + ' ' + String(Math.floor(from / 12)).slice(2) + '</text>';
+  yrs.forEach(function (yy) { o += '<text x="' + X(yy * 12).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + (narrow ? '’' + String(yy).slice(2) : yy) + '</text>'; });
+  if (!yrs.length) [from, last].forEach(function (i) { o += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === from ? 'start' : 'end') + '">' + MN[i % 12] + ' ' + String(Math.floor(i / 12)).slice(2) + '</text>'; });
+  var ends = [];
+  shown.forEach(function (s) {
+    var d = '', prev = null;
+    s.p.forEach(function (p) { d += (prev !== null && p.i - prev === 1 ? 'L' : 'M') + X(p.i).toFixed(1) + ',' + Y(p.v).toFixed(1); prev = p.i; });
+    o += '<path d="' + d + '" fill="none" stroke="' + col(s.g) + '" stroke-width="' + (s.g === 'Other' ? 1.5 : 2.25) + '"' + (s.g === 'Other' ? ' stroke-dasharray="4 3"' : '') + ' stroke-linejoin="round"/>';
+    s.p.forEach(function (p, n) { var end = n === s.p.length - 1; if (sm === 1 || end) o += '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (end ? 3.5 : 2) + '" fill="' + col(s.g) + '"><title>' + esc(s.g + ' · ' + cycleName(p.k) + ' · ' + chf0(p.v)) + '</title></circle>'; });
+    if (s.p.length) { var e = s.p[s.p.length - 1]; ends.push({ g:s.g, v:e.v, x:X(e.i), y:Y(e.v) }); }
+  });
+  ends.sort(function (a, b) { return a.y - b.y; }); var py = -99;
+  ends.forEach(function (e) { e.ly = Math.max(e.y + 4, py + 15); py = e.ly; });
+  var floor = H - mb + 4; for (var q = ends.length - 1; q >= 0; q--) { floor = Math.min(ends[q].ly, floor); ends[q].ly = floor; floor -= 15; }   // keep the stack inside the chart
+  ends.forEach(function (e) { var ly = e.ly;
+    o += '<line x1="' + (e.x + 5).toFixed(1) + '" x2="' + (W - mr + 8) + '" y1="' + e.y.toFixed(1) + '" y2="' + (ly - 4).toFixed(1) + '" stroke="' + col(e.g) + '" stroke-width=".75"/>' +
+      '<text class="jt-ol" x="' + (W - mr + 12) + '" y="' + ly.toFixed(1) + '" data-act="jtonly" data-v="' + esc(e.g) + '"><tspan font-weight="600" font-family="Archivo,sans-serif" fill="var(--ink)">' + esc(e.g === 'Other' ? (narrow ? 'Other' : 'Everything else') : e.g) + '</tspan> ' + chf0(e.v) + '</text>'; });
+  var seg = function (act, cur, opts) { return '<span class="seg2" role="radiogroup">' + opts.map(function (x) { return '<button role="radio" aria-checked="' + (x[0] === cur) + '" class="' + (x[0] === cur ? 'on' : '') + '" data-act="' + act + '" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</span>'; };
+  return '<section class="card jt-card"><h3>Over time<span class="r">spent only, not savings or paybacks</span></h3>' +
+    '<div class="jt-octl">' + seg('jtsmooth', sm, [[3, '3-month average'], [1, 'Each month']]) + seg('jtrange', rng, [[12, '1 yr'], [36, '3 yrs'], [0, 'All']]) + '</div>' +
+    '<svg class="jt-chart jt-over" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Spending by group, ' + esc(cycleName(have[from]) + ' to ' + cycleName(have[last])) + '"><g font-family="IBM Plex Mono,monospace" font-size="12" fill="var(--muted)">' + o + '</g></svg>' +
+    '<p class="soon">' + (only ? 'Showing ' + esc(only === 'Other' ? 'everything else' : only) + ' only: tap its name again to show all. ' : 'Tap a name to show that line alone. ') + (sm === 3 ? 'Each point averages that ' + ACCTS[UI.jtAcct || 'joint'].month + ' and the two before it.' : 'Each point is one ' + ACCTS[UI.jtAcct || 'joint'].month + '.') + '</p></section>';
+}
+
+// ─── years: every group per calendar year, against the year before (4.12.2026) ───
+function yearsHTML(M) {
+  var first = M.L[M.L.length - 1].d, lastD = M.L[0].d, by = {}, yrs = [], net = {};
+  M.L.forEach(function (x) {
+    var y = x.d.getFullYear(); if (yrs.indexOf(y) < 0) yrs.push(y);
+    if (x.t === 'spend' && x.s !== 'Card fraud') { var o = by[x.g] = by[x.g] || {}; o[y] = (o[y] || 0) - x.a; }
+    if (x.s === 'To joint savings' || x.s === 'From joint savings') net[y] = (net[y] || 0) - x.a;
+  });
+  yrs.sort();
+  // months each year covers, so a part year can be compared at the same pace
+  // months that have lines; the first and the latest month count only for the days they cover
+  var mons = {}; M.L.forEach(function (x) { mons[x.d.getFullYear()] = mons[x.d.getFullYear()] || {}; mons[x.d.getFullYear()][x.d.getMonth()] = 1; });
+  var dim = function (y, m) { return new Date(y, m + 1, 0).getDate(); };
+  var span = function (y) {
+    var ms = Object.keys(mons[y] || {}).map(Number).sort(function (p, q) { return p - q; }), n = ms.length;
+    if (y === lastD.getFullYear() && ms.indexOf(lastD.getMonth()) > -1) n -= 1 - lastD.getDate() / dim(y, lastD.getMonth());
+    if (y === first.getFullYear() && ms.indexOf(first.getMonth()) > -1) n -= (first.getDate() - 1) / dim(y, first.getMonth());
+    return { a:ms[0], b:ms[ms.length - 1], n:Math.max(0.1, n), full:ms.length === 12 && n > 11.9 };
+  };
+  var lab = function (y) { var s = span(y); if (s.full) return String(y); return y + '<small>' + (y === lastD.getFullYear() && s.a === 0 ? 'to ' + dm(lastD) : MN[s.a] + (s.a !== s.b ? '–' + MN[s.b] : '')) + '</small>'; };
+  var pace = function (y, v) { return v / span(y).n * 12; };
+  var groups = Object.keys(by).sort(function (a, b) { var t = function (g) { return yrs.reduce(function (s, y) { return s + (by[g][y] || 0); }, 0); }; return t(b) - t(a); });
+  var big = Math.max.apply(null, [1].concat(groups.map(function (g) { return Math.max.apply(null, yrs.map(function (y) { return by[g][y] || 0; })); })));
+  var open = UI.jtYOpen || {}, cell = function (y, k, v, pv) {
+    var ch = '';
+    if (k > 0 && yrs[k - 1] === y - 1 && span(y - 1).n >= 6 && pv > 0) { var p = (pace(y, v) - pace(y - 1, pv)) / pace(y - 1, pv) * 100; if (Math.abs(p) >= 5) ch = '<small class="' + (p > 0 ? 'jt-up' : 'jt-dn') + '">' + (p > 0 ? '▲ ' : '▼ ') + Math.round(Math.abs(p)) + '%</small>'; }
+    return '<td class="r num' + (k === 0 && yrs.length > 3 ? ' jt-y0' : '') + '">' + (v ? chf0(v) : '–') + (ch || '<small>&nbsp;</small>') + '</td>';
+  };
+  var row = function (name, vals, cls, act) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + name + '</td>' + yrs.map(function (y, k) { return cell(y, k, vals[y] || 0, k ? vals[yrs[k - 1]] || 0 : 0); }).join('') + '</tr>'; };
+  var subsBy = {}; M.L.forEach(function (x) { if (x.t === 'spend' && x.s !== 'Card fraud') { var g = subsBy[x.g] = subsBy[x.g] || {}, s = g[x.s] = g[x.s] || {}; s[x.d.getFullYear()] = (s[x.d.getFullYear()] || 0) - x.a; } });
+  var body = groups.map(function (g) {
+    var gmax = Math.max.apply(null, yrs.map(function (y) { return by[g][y] || 0; }));
+    var h = row('<button class="jt-yg" data-act="jtyg" data-v="' + esc(g) + '" aria-expanded="' + !!open[g] + '">' + esc(g) + '</button><i class="jt-yb" style="width:' + Math.max(2, gmax / big * 100).toFixed(1) + '%"></i>', by[g]);
+    if (open[g]) h += Object.keys(subsBy[g] || {}).sort(function (a, b) { var t = function (s) { return yrs.reduce(function (z, y) { return z + (subsBy[g][s][y] || 0); }, 0); }; return t(b) - t(a); }).map(function (s) { return row('<span class="jt-ys">' + esc(s) + '</span>', subsBy[g][s], 'jt-ysr'); }).join('');
+    return h;
   }).join('');
-  return '<section class="card jt-card"><h3>Month by month<span class="r">spent only, not savings or paybacks</span></h3><svg class="jt-chart" viewBox="0 -20 ' + W + ' ' + (H + 54) + '" role="img" aria-label="' + esc(ks.map(function (k, i) { return cycleName(k) + ' ' + chf0(tot[i]); }).join(', ')) + '"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + bars + '</g></svg>' +
-    '<div class="jt-lg">' + top.map(function (g) { return '<span><i style="background:' + COLORS[g] + '"></i>' + g + '</span>'; }).join('') + '<span><i style="background:' + COLORS.other + '"></i>Everything else</span></div></section>';
+  var tot = {}; yrs.forEach(function (y) { tot[y] = groups.reduce(function (s, g) { return s + (by[g][y] || 0); }, 0); });
+  var isJ = acct() === ACCTS.joint;
+  var savRow = isJ && Object.keys(net).length ? '<tr class="jt-ysav"><td>Into joint savings, net</td>' + yrs.map(function (y, k) { var v = net[y] || 0; return '<td class="r num' + (k === 0 && yrs.length > 3 ? ' jt-y0' : '') + '">' + (v ? (v > 0 ? '' : '−') + chf0(Math.abs(v)) : '–') + '<small>&nbsp;</small></td>'; }).join('') + '</tr>' : '';
+  return '<section class="card jt-card"><h3>Years<span class="r">calendar years · CHF</span></h3><div class="tblwrap"><table class="tbl jt-years"><thead><tr><th>Group</th>' + yrs.map(function (y, k) { return '<th class="r' + (k === 0 && yrs.length > 3 ? ' jt-y0' : '') + '">' + lab(y) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    body + row('Total spent', tot, 'sub') + savRow + '</tbody></table></div>' +
+    '<p class="soon">Red: more than the year before; green: less. A part year is compared at the same pace (÷ months × 12); a year after a gap has no comparison. Tap a group to see its sub-groups.' + (isJ ? ' “Into joint savings, net” is what went to joint savings minus what came back to this account.' : '') + '</p></section>';
 }
 
 function peopleHTML(M) {

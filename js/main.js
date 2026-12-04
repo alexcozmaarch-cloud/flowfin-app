@@ -54,8 +54,12 @@ document.addEventListener('click', function (e) {
   if (act === 'taxsave') { var tr = parseFloat((($('taxIn') || {}).value || '').replace(',', '.')); if (!(tr >= 0 && tr < 60)) return toast('Enter a percent, e.g. 27'); UI.taxEdit = false; return saveSetting('marginal_tax', tr ? String(tr) : '').then(function () { toast('Tax rate saved'); draw(); }); }
   if (act === 'snapapply') return applyPending();
   if (act === 'snapdrop') return dropPending();
-  if (act === 'jtacct') { UI.jtAcct = a.getAttribute('data-v'); UI.jtMonth = ''; UI.jtFilter = ''; UI.jtQ = ''; UI.jtImport = null; UI.jtEdit = ''; return draw(); }
+  if (act === 'jtacct') { UI.jtAcct = a.getAttribute('data-v'); UI.jtMonth = UI.jtMonth === 'years' ? 'years' : ''; UI.jtOnly = null; UI.jtYOpen = {}; UI.jtFilter = ''; UI.jtQ = ''; UI.jtImport = null; UI.jtEdit = ''; return draw(); }
   if (act === 'jtmonth') { UI.jtMonth = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
+  if (act === 'jtsmooth') { UI.jtSmooth = +a.getAttribute('data-v'); return draw(); }   // Over time chart (4.12.2026)
+  if (act === 'jtrange') { UI.jtRange = +a.getAttribute('data-v'); return draw(); }
+  if (act === 'jtonly') { var g = a.getAttribute('data-v'); UI.jtOnly = UI.jtOnly === g ? null : g; return draw(); }
+  if (act === 'jtyg') { UI.jtYOpen = UI.jtYOpen || {}; var yg = a.getAttribute('data-v'); UI.jtYOpen[yg] = !UI.jtYOpen[yg]; return draw(); }
   if (act === 'jtfilter') { UI.jtFilter = a.getAttribute('data-v'); UI.jtAll = false; return draw(); }
   if (act === 'jtall') { UI.jtAll = true; return draw(); }
   if (act === 'jtedit') { UI.jtEdit = a.getAttribute('data-id') || ''; return draw(); }

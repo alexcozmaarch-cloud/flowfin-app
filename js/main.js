@@ -59,6 +59,7 @@ document.addEventListener('click', function (e) {
   if (act === 'jtprojy') { UI.jtProjY = +a.getAttribute('data-v'); return draw(); }   // account projections (4.12.2026)
   if (act === 'jtsavacct') { var sid = ($('jtSavAcct') || {}).value; return sid ? saveSavingsEntry(sid) : null; }
   if (act === 'jtsavnone') return saveSavingsEntry('none');
+  if (act === 'jtfixall') { UI.jtFixAll = true; return draw(); }
   if (act === 'jtotmode') { UI.jtOtMode = a.getAttribute('data-v'); return draw(); }
   if (act === 'jtsmooth') { UI.jtSmooth = +a.getAttribute('data-v'); return draw(); }   // Over time chart (4.12.2026)
   if (act === 'jtrange') { UI.jtRange = +a.getAttribute('data-v'); return draw(); }
@@ -333,6 +334,7 @@ function openDrill(el) {
 document.addEventListener('toggle', function (e) {
   var d = e.target;
   if (d.matches && d.matches('details[data-act=sxwhere]')) { UI.sxWhere = d.open; return; }
+  if (d.matches && d.matches('details[data-act=jthow]')) { UI.jtHowOpen = d.open; return; }
   if (d.matches && d.matches('details[data-act=jtgrp]')) { UI.jtOpen = UI.jtOpen || {}; UI.jtOpen[d.getAttribute('data-g')] = d.open; return; }
   if (d.matches && d.matches('details[data-act=jtdefs]')) { UI.jtDefs = d.open; return; }
   if (d.matches && d.matches('details[data-act=sfwhat]')) { UI.sfOpen = d.open; return; }

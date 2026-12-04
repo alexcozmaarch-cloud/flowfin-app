@@ -293,6 +293,7 @@ function applyInbox(obj, list, changed) {
   });
 }
 var SYNCED = false, INBOX_BUSY = null;
+function hashStr(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
 var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
@@ -302,7 +303,12 @@ function syncInbox(force) {
   if (INBOX_BUSY) return INBOX_BUSY.then(function () { return 0; });   // never two at once: a file must not be applied twice
   var list = ideas(), done = doneList();
   var exp = JSON.stringify({ exported:new Date().toISOString(), ideas:list.map(function (i) { var c = Object.assign({}, i); delete c._sid; delete c._key; return c; }) });
-  INBOX_BUSY = post({ action:'ideasSync', done:done, export:exp }).then(function (j) {
+  // the export file in Drive is rewritten only when the ideas changed since it was last sent: the inbox is now
+  // checked after every load, and rewriting the file each time made every check slow (4.12.2026)
+  var sig = String(exp.replace(/"exported":"[^"]*",?/, '').length) + ':' + hashStr(exp.replace(/"exported":"[^"]*",?/, ''));
+  var same = sig === lsGet('ff_ideas_export_sig');
+  INBOX_BUSY = post({ action:'ideasSync', done:done, export:same ? '' : exp }).then(function (j) {
+    if (!same) lsSet('ff_ideas_export_sig', sig);
     var files = j.files || [], changed = {};
     // a file with a key this version doesn't know yet stays in the inbox, so a newer version can still read it
     files.forEach(function (f) { var o = null; try { o = JSON.parse(f.text); applyInbox(o, list, changed); } catch (e) {} if (o && (Object.keys(o).some(function (k) { return INBOX_KEYS.indexOf(k) < 0; }) || waitsForScript(o))) return; done.push(f.id); });
@@ -347,7 +353,9 @@ function syncInbox(force) {
     return chain.then(function () { return saveSetting('ideas_inbox_done', JSON.stringify(done.slice(-300))); })
       .then(function () {   // send the updated list back, so Claude's next check sees what's in the app now
         var now = ideas().map(function (i) { var c = Object.assign({}, i); delete c._sid; delete c._key; return c; });
-        return post({ action:'ideasSync', done:done, export:JSON.stringify({ exported:new Date().toISOString(), ideas:now }) }).catch(function () {});
+        var ex2 = JSON.stringify({ exported:new Date().toISOString(), ideas:now }), s2 = ex2.replace(/"exported":"[^"]*",?/, '');
+        lsSet('ff_ideas_export_sig', s2.length + ':' + hashStr(s2));
+        return post({ action:'ideasSync', done:done, export:ex2 }).catch(function () {});
       }).then(function () { var n = ids.length + what.length; if (ids.length) UI.inboxWhat = UI.inboxWhat.concat([ids.length + ' idea' + (ids.length > 1 ? 's' : '')]); return n; });
   }).catch(function (e) { UI.ideasErr = e.message; return 0; });
   var mine = INBOX_BUSY; mine.then(function () { if (INBOX_BUSY === mine) INBOX_BUSY = null; });

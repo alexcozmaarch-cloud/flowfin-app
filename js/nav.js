@@ -48,6 +48,11 @@ function go(page) { UI.moreOpen = false; if (page === 'transactions') UI.txTab =
 function draw() {
   if (UI.page === 'anomalies') { UI.page = 'transactions'; UI.txTab = 'review'; try { history.replaceState(null, '', '#transactions'); } catch (e) {} }
   if (UI.page === 'subscriptions') { UI.page = 'budgets'; UI.jump = 'recurring'; try { history.replaceState(null, '', '#budgets'); } catch (e) {} }
+  // an address that isn't a page (an old bookmark, a typo) opens the nearest page instead of an empty 'being rebuilt' card (4.12.2026)
+  var ALIAS = { home:'dashboard', txns:'transactions', spend:'transactions', fund:'budgets', plan:'budgets', import:'transactions', accounts:'joint', personal:'joint' };
+  if (ALIAS[UI.page]) { if (UI.page === 'personal') UI.jtAcct = 'personal'; UI.page = ALIAS[UI.page]; try { history.replaceState(null, '', '#' + UI.page); } catch (e) {} }
+  var KNOWN = ['dashboard', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'more'];
+  if (KNOWN.indexOf(UI.page) < 0 && !BUILT[UI.page]) { UI.page = 'dashboard'; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }
   drawNav();
   Object.keys(CHARTS).forEach(function (k) { CHARTS[k].destroy(); delete CHARTS[k]; });
   var v = $('view');

@@ -990,6 +990,13 @@ module.exports = async function () {
     var s = Object.values(app.store.Settings).filter(function (r) { return r.key === 'joint_cfg' || r.key === 'joint_plan'; });
     h.eq(s.length, 2, 'rules and plan saved without opening Ideas');
     h.assert(/Claude’s updates arrived: joint account rules, saving plan/.test(await pg.innerText('body')), 'note says what arrived');
+    // the Drive export of the ideas is rewritten only when they changed, not on every check
+    var before = app.posts.length; await pg.reload(); await pg.waitForTimeout(2500); await h.settled(app, 10000);
+    var ex = app.posts.slice(before).filter(function (x) { return x.action === 'ideasSync'; });
+    h.assert(ex.length && ex.every(function (x) { return !x.export; }), 'no export rewrite when nothing changed: ' + ex.map(function (x) { return (x.export || '').length; }));
+    // an address that isn't a page opens Home, not an empty 'being rebuilt' card
+    await pg.evaluate(function () { location.hash = 'home'; }); await pg.waitForTimeout(600);
+    h.assert(!/Being rebuilt|undefined rows/.test(await pg.innerText('#view')), 'unknown page goes home');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Everything else, habits and the saving plan: groups outside the big five, weekday and small-payment habits, a plan from the inbox', async function () {

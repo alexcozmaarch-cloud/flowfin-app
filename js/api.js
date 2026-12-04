@@ -20,7 +20,7 @@ function loadAll(force) {
   setSync('busy');
   return (fastSync() ? fastFlush() : flushOutbox()).catch(function () {}).then(function () { return readAll(force); }).then(function (j) {
     if (!j.ok) throw new Error(j.error || 'Backend error');
-    if (j.unchanged) { UI.lastSync = new Date(); setSync('ok'); runJobs(); return loadBank(force); }   // the phone's copy is current: nothing to fetch
+    if (j.unchanged) { UI.lastSync = new Date(); setSync('ok'); runJobs(); return loadBank(force).then(function () { document.dispatchEvent(new Event('ff:loaded')); }); }   // the phone's copy is current: nothing to fetch
     applyData(j.data);
     keepWaiting();
     UI.rev = j.rev || ''; UI.fullAt = Date.now();
@@ -32,7 +32,7 @@ function loadAll(force) {
     repairContribs();
     runJobs();
     return loadBank(force);
-  }).catch(function (e) {
+  }).then(function () { document.dispatchEvent(new Event('ff:loaded')); }).catch(function (e) {
     setSync('err', /access key/i.test(e.message) ? 'Add your access key in Settings' : 'Could not reach the Sheet: ' + e.message);
     if (/access key/i.test(e.message) && UI.page !== 'settings') { UI.page = 'settings'; draw(); }
   });

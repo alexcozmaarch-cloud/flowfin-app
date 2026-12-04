@@ -292,20 +292,25 @@ function applyInbox(obj, list, changed) {
     changed[have.id] = have;
   });
 }
-var SYNCED = false;
+var SYNCED = false, INBOX_BUSY = null;
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
 var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
 function syncInbox(force) {
   if ((UI.api || 1) < 6 || (SYNCED && !force)) return Promise.resolve(0);
-  SYNCED = true;
+  if (!force) SYNCED = true;   // the Ideas page checks once per visit; the automatic check after each load is separate
+  if (INBOX_BUSY) return INBOX_BUSY.then(function () { return 0; });   // never two at once: a file must not be applied twice
   var list = ideas(), done = doneList();
   var exp = JSON.stringify({ exported:new Date().toISOString(), ideas:list.map(function (i) { var c = Object.assign({}, i); delete c._sid; delete c._key; return c; }) });
-  return post({ action:'ideasSync', done:done, export:exp }).then(function (j) {
+  INBOX_BUSY = post({ action:'ideasSync', done:done, export:exp }).then(function (j) {
     var files = j.files || [], changed = {};
     // a file with a key this version doesn't know yet stays in the inbox, so a newer version can still read it
     files.forEach(function (f) { var o = null; try { o = JSON.parse(f.text); applyInbox(o, list, changed); } catch (e) {} if (o && (Object.keys(o).some(function (k) { return INBOX_KEYS.indexOf(k) < 0; }) || waitsForScript(o))) return; done.push(f.id); });
     if (!files.length) return 0;
+    // what arrived, in words, for the note at the bottom of the screen (4.12.2026)
+    var what = []; if (changed._jointcfg) what.push('joint account rules'); if (changed._jplan) what.push('saving plan'); if (changed._jrows) what.push('joint account lines');
+    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings');
+    UI.inboxWhat = what;
     var market = changed._market; delete changed._market;
     var brokers = changed._brokers; delete changed._brokers;
     var expo = changed._exposure; delete changed._exposure;
@@ -343,8 +348,10 @@ function syncInbox(force) {
       .then(function () {   // send the updated list back, so Claude's next check sees what's in the app now
         var now = ideas().map(function (i) { var c = Object.assign({}, i); delete c._sid; delete c._key; return c; });
         return post({ action:'ideasSync', done:done, export:JSON.stringify({ exported:new Date().toISOString(), ideas:now }) }).catch(function () {});
-      }).then(function () { return ids.length + (market ? 1 : 0) + (brokers ? 1 : 0); });
+      }).then(function () { var n = ids.length + what.length; if (ids.length) UI.inboxWhat = UI.inboxWhat.concat([ids.length + ' idea' + (ids.length > 1 ? 's' : '')]); return n; });
   }).catch(function (e) { UI.ideasErr = e.message; return 0; });
+  var mine = INBOX_BUSY; mine.then(function () { if (INBOX_BUSY === mine) INBOX_BUSY = null; });
+  return mine;
 }
 // the latest call on an idea: a Friday check or a full view, whichever is newer
 function latest(i) {

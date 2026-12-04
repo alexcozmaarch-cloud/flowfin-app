@@ -983,6 +983,26 @@ module.exports = async function () {
     h.assert(/Over time|Where it goes/.test(await pg.innerText('#view')), 'joint page draws from the stored copy');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Everything else, habits and the saving plan: groups outside the big five, weekday and small-payment habits, a plan from the inbox', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var D = function (monthsAgo, day) { var t = new Date(); t = new Date(t.getFullYear(), t.getMonth() - monthsAgo, day); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+    var bal = 50000, rows = [], R = function (d, desc, a, card) { bal += a; rows.push({ date:d, booking_date:d, description:desc, detail:card ? card + ' 01/29; Debit card payment' : 'e-banking payment order', amount:a, balance:bal, card:card || '', kind:card ? 'card' : 'order' }); };
+    for (var m = 6; m >= 1; m--) { R(D(m, 3), 'KITA Sonnenschein', -2000); R(D(m, 6), 'Coop Pronto 1', -12, '11111481-0'); R(D(m, 7), 'Coop Pronto 2', -9, '11111563-0'); R(D(m, 8), 'Migros M', -80, '11111563-0'); }
+    R(D(3, 12), 'SWISS INTL AIR', -1500, '11111481-0'); R(D(2, 15), 'Tierspital', -800);
+    app.gas.drive.push({ id:'pl1', name:'FlowFin ideas inbox pl1.json', created:new Date(), text:JSON.stringify({
+      joint_cfg:{ account:'···0000', startDay:20, partner:'Pat', cards:{ '481':'you', '563':'partner' }, people:{}, rules:[['KITA', 'Kids', 'Daycare'], ['Tierspital', 'Pets', 'Vet']] }, joint_rows:rows.reverse(),
+      joint_plan:{ year:2099, steps:[{ from:'daycare', n:'Keep the daycare money ({daycare})', w:'When it stops' }, { n:'Smaller insurance', v:1000, r:'+1,000' }], when:[['Jan', 'Start the pots', '']] } }) });
+    await pg.click('[data-act=idsync]'); await h.settled(app, 10000); await pg.waitForTimeout(800); await h.settled(app, 8000);
+    await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
+    var t = await pg.innerText('#view');
+    h.assert(/Everything else/.test(t) && /Travel/.test(t) && /Pets/.test(t), 'everything else card: ' + t.slice(0, 200));
+    h.assert(/Spending habits/.test(t) && /payments under 30 CHF/i.test(t), 'habits card');
+    h.assert(/Who pays by card/.test(t) && /Pat/.test(t), 'card owners from the settings');
+    h.assert(/Saving plan 2099/.test(t) && /Keep the daycare money \(2[’']000\)/.test(t) && /Start the pots/.test(t), 'plan from the inbox, daycare amount filled in');
+    await pg.click('[data-act=jtelse][data-v=Travel]'); await pg.waitForTimeout(300);
+    h.assert(/Travel by month/.test(await pg.innerText('#view')), 'tap a group: the months show it alone');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Joint money over time: account + joint savings by month end, one-off left out of the trend, projection and a daycare what-if', async function () {
     var data = JSON.parse(JSON.stringify(demo.data));
     data.NetWorthEntry.push({ id:'jsv2', name:'Shared savings', account_type:'savings_account', currency:'CHF', current_value:50000, exchange_rate:1 });

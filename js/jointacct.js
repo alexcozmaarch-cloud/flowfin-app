@@ -163,7 +163,7 @@ function jointAcctHTML() {
   BALVIEW = null;
   if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
     return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
-      yearsHTML(M) + overTimeHTML(M) + balanceHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
+      yearsHTML(M) + overTimeHTML(M) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
   }
   var key = UI.jtMonth && M.keys.indexOf(UI.jtMonth) > -1 ? UI.jtMonth : M.keys[M.keys.length - 1], rg = cycleRange(key, M.start), cur = inCycle(M, key), isNow = key === M.nowKey;
   var inBy = {}; cur.forEach(function (x) { if (x.t === 'in') inBy[x.s] = (inBy[x.s] || 0) + x.a; });
@@ -183,7 +183,7 @@ function jointAcctHTML() {
       '<div><b class="num">' + chf0(all) + '</b><span>spent' + (isNow ? ' so far' : '') + ' · fixed ' + chf0(fix) + ', day to day ' + chf0(all - fix) + '</span></div>' +
       '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent' + (isJ ? ' · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two' : Object.keys(mvBy).length ? ' · ' + esc(Object.keys(mvBy).sort(function (a, b) { return mvBy[b] - mvBy[a]; }).slice(0, 3).map(function (k) { return k.toLowerCase() + ' ' + chf0(mvBy[k]); }).join(', ')) : '') + '</span></div></div>' +
     (M.full.length ? '<p class="soon">Average month (' + M.full.map(cycleName).join(', ') + '): <b>' + chf0(avgAll) + '</b> spent, or <b>' + chf0(avgEx) + '</b> without one-offs.</p>' : '<p class="soon">Averages start once a full joint month is imported.</p>') + '</section>';
-  h += groupsHTML(M, cur, key) + overTimeHTML(M) + balanceHTML(M) + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
+  h += groupsHTML(M, cur, key) + overTimeHTML(M) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
   return h;
 }
 
@@ -361,6 +361,106 @@ function wireBal() {
   s.addEventListener('pointermove', at); s.addEventListener('pointerdown', at);
 }
 function saveSavingsEntry(id) { var C = cfg('joint'); C.savingsEntry = id; return saveSetting('joint_cfg', JSON.stringify(C)).then(draw); }
+
+
+// ─── everything else, habits and the saving plan (approved 4.12.2026, mockup "FlowFin Habits and Plan") ───
+// The last 12 whole calendar months. The plan's personal steps come from Settings (joint_plan, via the Drive inbox).
+function last12(M) {
+  var cur = monthKey(today()), ms = []; for (var i = 12; i >= 1; i--) ms.push(addMon(cur, -i));
+  var have = {}; M.L.forEach(function (x) { have[monthKey(x.d)] = 1; });
+  ms = ms.filter(function (m) { return have[m]; });
+  return { ms:ms, L:M.L.filter(function (x) { return ms.indexOf(monthKey(x.d)) > -1 && x.t === 'spend' && x.s !== 'Card fraud'; }) };
+}
+function svgW() { return Math.max(320, Math.min(540, ((window.innerWidth || 900) - 80) / ((window.innerWidth || 900) > 820 ? 2 : 1))); }
+function colBars(ms, stacks, opt) {   // stacks: [{c, v:[per month], name}] bottom-up; small labelled columns
+  var W = opt.W || svgW(), H = opt.H || 200, ml = 34, mb = 18, mt = 16, bw = (W - ml) / ms.length;
+  var tots = ms.map(function (m, i) { return stacks.reduce(function (s, st) { return s + (st.v[i] || 0); }, 0); });
+  var stp = opt.step || 1000, top = Math.max(stp, Math.ceil(Math.max.apply(null, tots.concat([1])) / stp) * stp), y = function (v) { return mt + (1 - v / top) * (H - mt - mb); }, o = '';
+  for (var t = 0; t <= top; t += stp * (top / stp > 4 ? 2 : 1)) o += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (ml - 5) + '" y="' + (y(t) + 4).toFixed(1) + '" text-anchor="end">' + (t ? (t >= 1000 ? fkk(t) : t) : 0) + '</text>';
+  ms.forEach(function (m, i) {
+    var x = ml + i * bw + bw * 0.18, w = bw * 0.64, b = 0;
+    stacks.forEach(function (st) { var v = st.v[i] || 0; if (v <= 0) return; o += '<rect x="' + x.toFixed(1) + '" y="' + y(b + v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(b) - y(b + v)).toFixed(1) + '" fill="' + (st.cf ? st.cf(i) : st.c) + '"' + (st.op ? ' fill-opacity="' + st.op + '"' : '') + '><title>' + esc(st.name + ' · ' + mLab(m) + ' · ' + chf0(v)) + '</title></rect>'; b += v; });
+    if (opt.lab && opt.lab(tots[i], i)) { var lastCol = i === ms.length - 1; o += '<text x="' + (lastCol ? x + w : x + w / 2).toFixed(1) + '" y="' + (y(tots[i]) - 4).toFixed(1) + '" text-anchor="' + (lastCol ? 'end' : 'middle') + '" fill="var(--ink)">' + opt.lab(tots[i], i) + '</text>'; }
+    o += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(mLab(m).slice(0, W < 420 ? 1 : 3)) + '</text>';
+  });
+  return '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opt.aria) + '"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + o + '</g></svg>';
+}
+function payeesOf(L, C, n) {
+  var by = {}; L.forEach(function (x) { var k = shortName(alias(x.r.description, C)); by[k] = (by[k] || 0) - x.a; });
+  return Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).slice(0, n).map(function (k) { return esc(k) + ' ' + chf0(by[k]); }).join(' · ');
+}
+function elseHTML(M) {
+  var Y = last12(M); if (Y.ms.length < 3) return '';
+  var top = topGroups(M), oth = Y.L.filter(function (x) { return top.indexOf(x.g) < 0; }); if (!oth.length) return '';
+  var by = {}; oth.forEach(function (x) { by[x.g] = (by[x.g] || 0) - x.a; });
+  var gs = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }), tot = gs.reduce(function (s, g) { return s + by[g]; }, 0), n = Y.ms.length;
+  var pick = gs.indexOf(UI.jtElse) > -1 ? UI.jtElse : null;
+  var per = function (g) { return Y.ms.map(function (m) { return -oth.filter(function (x) { return x.g === g && monthKey(x.d) === m; }).reduce(function (s, x) { return s + x.a; }, 0); }); };
+  var stacks = (pick ? [pick] : gs).map(function (g, k) { return { name:g, v:per(g), c:pick ? 'var(--signal)' : k === 0 ? 'var(--ink)' : k === 1 ? 'var(--s2)' : 'var(--s4)' }; });
+  return '<section class="card jt-card"><h3>Everything else<span class="r">' + esc(mLab(Y.ms[0], true) + ' – ' + mLab(Y.ms[n - 1], true)) + ' · CHF</span></h3>' +
+    '<p class="jt-find"><b class="num">' + chf0(tot) + '</b> in ' + n + ' months, about <b class="num">' + chf0(tot / n) + '</b> a month, outside ' + esc(top.join(', ')) + '. The biggest part is ' + esc(gs[0].toLowerCase()) + ' (' + Math.round(by[gs[0]] / tot * 100) + '%).</p>' +
+    '<div class="jt-two"><div><p class="jt-lbl">By group · tap one to see it in the months</p><div class="jt-ebars">' + gs.map(function (g) {
+      return '<button class="jt-ebar' + (pick === g ? ' on' : '') + '" data-act="jtelse" data-v="' + esc(g) + '"><span>' + esc(g) + '</span><span class="jt-etr"><i style="width:' + (by[g] / by[gs[0]] * 100).toFixed(1) + '%"></i></span><span class="num r">' + chf0(by[g]) + '</span><small>' + chf0(by[g] / n) + ' a month · ' + payeesOf(oth.filter(function (x) { return x.g === g; }), M.C, 3) + '</small></button>'; }).join('') + '</div></div>' +
+    '<div><p class="jt-lbl">' + (pick ? esc(pick) + ' by month' : 'Month by month') + '</p>' + colBars(Y.ms, stacks, { aria:'Everything else by month', lab:function (t) { return t >= tot / n * 1.6 ? fkk(t) : ''; } }) + '</div></div></section>';
+}
+function habitsHTML(M) {
+  var Y = last12(M); if (Y.ms.length < 3) return '';
+  var C = M.C, card = Y.L.filter(function (x) { return x.r.card; }); if (card.length < 12) return '';
+  var wd = [0, 0, 0, 0, 0, 0, 0], WN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], WL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  card.forEach(function (x) { wd[(x.d.getDay() + 6) % 7] -= x.a; });
+  var wt = wd.reduce(function (s, v) { return s + v; }, 0) || 1, wmax = wd.indexOf(Math.max.apply(null, wd));
+  var small = Y.ms.map(function (m) { var L = card.filter(function (x) { return -x.a < 30 && monthKey(x.d) === m; }); return { n:L.length, v:-L.reduce(function (s, x) { return s + x.a; }, 0) }; });
+  var lo = small.slice(0, -1).reduce(function (b, s, i) { return s.n < small[b].n ? i : b; }, 0), ln = small.length - 1;
+  var find = '<b>' + WL[wmax] + '</b> carries <b class="num">' + Math.round(wd[wmax] / wt * 100) + '%</b> of card spending.' + (small[ln].n >= small[lo].n * 1.5 ? ' Payments under 30 CHF rose from <b class="num">' + small[lo].n + '</b> in ' + esc(mLab(Y.ms[lo], true).split(' ')[0]) + ' to <b class="num">' + small[ln].n + '</b> in ' + esc(mLab(Y.ms[ln], true).split(' ')[0]) + '.' : ' About <b class="num">' + Math.round(small.reduce(function (s, x) { return s + x.n; }, 0) / small.length) + '</b> payments under 30 CHF a month.');
+  // weekday columns
+  var W = svgW(), H = 170, bw = W / 7, wy = function (v) { return 16 + (1 - v / (wd[wmax] || 1)) * (H - 34); }, wo = '';
+  wd.forEach(function (v, i) { var x = i * bw + bw * 0.2, w = bw * 0.6; wo += '<rect x="' + x.toFixed(1) + '" y="' + wy(v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (H - 18 - wy(v)).toFixed(1) + '" fill="' + (i === wmax ? 'var(--signal)' : 'var(--s4)') + '"><title>' + WN[i] + ' · ' + chf0(v) + '</title></rect><text x="' + (x + w / 2).toFixed(1) + '" y="' + (wy(v) - 4).toFixed(1) + '" text-anchor="middle"' + (i === wmax ? ' fill="var(--ink)"' : '') + '>' + Math.round(v / wt * 100) + '%</text><text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle">' + WN[i] + '</text>'; });
+  var wsvg = '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Card spending by weekday"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + wo + '</g></svg>';
+  var ssvg = colBars(Y.ms, [{ name:'payments under 30', v:small.map(function (s) { return s.n; }), cf:function (i) { return i >= ln - 2 ? 'var(--ink)' : 'var(--s4)'; } }], { H:170, step:20, aria:'Payments under 30 CHF per month', lab:function (t, i) { return i === ln ? t + ' · ' + chf0(small[ln].v) + ' CHF' : ''; } });
+  var FS = [['Groceries', 'var(--good)'], ['Eating out', 'var(--s2)'], ['Convenience & bakery', 'var(--signal)']];
+  var food = FS.map(function (f) { return { name:f[0], c:f[1], op:0.75, v:Y.ms.map(function (m) { return -Y.L.filter(function (x) { return x.s === f[0] && monthKey(x.d) === m; }).reduce(function (s, x) { return s + x.a; }, 0); }) }; });
+  var hasFood = food.some(function (f) { return f.v.some(function (v) { return v > 0; }); });
+  var who = {}; card.forEach(function (x) { var o = cardOwner(x.r.card, C) || 'card ···' + cardKey(x.r.card); var w = who[o] = who[o] || { n:0, v:0 }; w.n++; w.v -= x.a; });
+  var wk = Object.keys(who).sort(function (a, b) { return who[b].v - who[a].v; }), wv = wk.reduce(function (s, k) { return s + who[k].v; }, 0) || 1;
+  return '<section class="card jt-card"><h3>Spending habits<span class="r">card payments · last ' + Y.ms.length + ' months</span></h3><p class="jt-find">' + find + '</p><div class="jt-two">' +
+    '<div><p class="jt-lbl">Card spending by weekday</p>' + wsvg + '</div>' +
+    '<div><p class="jt-lbl">Payments under 30 CHF, per month</p>' + ssvg + '</div>' +
+    (hasFood ? '<div><p class="jt-lbl">Food per month</p>' + colBars(Y.ms, food, { H:170, step:500, aria:'Food per month' }) + '<p class="soon">' + food.map(function (f) { return '<span class="jt-sw"><i style="background:' + f.c + '"></i>' + esc(f.name) + ' ≈ ' + chf0(f.v.reduce(function (s, v) { return s + v; }, 0) / Y.ms.length) + ' a month</span>'; }).join(' ') + '</p></div>' : '') +
+    (wk.length > 1 ? '<div><p class="jt-lbl">Who pays by card</p><div class="jt-split">' + wk.map(function (k, i) { return '<i style="width:' + (who[k].v / wv * 100).toFixed(1) + '%;background:' + (i ? 'var(--s2)' : 'var(--ink)') + '">' + esc(k === 'you' ? 'You' : k) + ' ' + chf0(who[k].v) + '</i>'; }).join('') + '</div><p class="soon">' +
+      wk.map(function (k) { return esc(k === 'you' ? 'You' : k) + ': ' + who[k].n + ' payments, ' + chf0(who[k].v / who[k].n) + ' each on average'; }).join(' · ') + '.</p></div>' : '') + '</div></section>';
+}
+function planCfg() { try { return JSON.parse(setting('joint_plan', '') || 'null'); } catch (e) { return null; } }
+function planHTML(M) {
+  var P = planCfg(); if (acct() !== ACCTS.joint || !P || !(P.steps || []).length) return '';
+  var B = balModel(M), yr = P.year || today().getFullYear() + 1, base = P.base;
+  if (base === undefined && B.H.length) {   // last full calendar year's change in joint money, one-offs left out
+    var y0 = String(today().getFullYear() - 1), a = B.H.filter(function (h) { return h.k === (+y0 - 1) + '-12'; })[0], b = B.H.filter(function (h) { return h.k === y0 + '-12'; })[0];
+    if (a && b) base = { label:y0, v:b.tot - a.tot - Object.keys(B.oneoff).filter(function (k) { return k.slice(0, 4) === y0; }).reduce(function (s, k) { return s + B.oneoff[k]; }, 0) };
+  }
+  if (!base && B.H.length >= 3) base = { label:'Last 12 months', v:Math.round(B.avg * 12) };   // no full calendar year yet: the current pace
+  if (!base) return '';
+  var steps = P.steps.map(function (s) { var v = s.v; if (s.from === 'daycare') v = B.dc ? Math.round(B.dc.perMonth * 12 / 50) * 50 : 0; return { n:String(s.n || '').replace('{daycare}', B.dc ? chf0(B.dc.perMonth) : ''), w:s.w || '', v:v || 0, r:s.r || ('+' + chf0(v)) }; }).filter(function (s) { return s.v > 0; });
+  var end = base.v + steps.reduce(function (s, x) { return s + x.v; }, 0);
+  // waterfall
+  var W = svgW(), H = 260, ml = 44, mb = 30, mt = 18, cols = steps.length + 2, bw = (W - ml) / cols;
+  var lo = Math.min(0, base.v) * 1.15, hi = Math.max(end, base.v, 0) * 1.12 || 1000, st = [5000, 10000, 20000].filter(function (s) { return (hi - lo) / s <= 8; })[0] || 50000;
+  lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+  var y = function (v) { return mt + (1 - (v - lo) / (hi - lo)) * (H - mt - mb); }, o = '', run = base.v, xe;
+  for (var t = lo; t <= hi; t += st) o += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '" stroke="' + (t === 0 ? 'var(--ink)' : 'var(--rule)') + '"/><text x="' + (ml - 5) + '" y="' + (y(t) + 4).toFixed(1) + '" text-anchor="end">' + (t ? fkk(t) : 0) + '</text>';
+  var bar = function (i, p, q, c, lab, top) { var x = ml + i * bw + bw * 0.16, w = bw * 0.68; o += '<rect x="' + x.toFixed(1) + '" y="' + Math.min(y(p), y(q)).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.abs(y(p) - y(q)).toFixed(1) + '" fill="' + c + '"/><text x="' + (x + w / 2).toFixed(1) + '" y="' + (Math.min(y(p), y(q)) - 5).toFixed(1) + '" text-anchor="middle" fill="var(--ink)">' + top + '</text><text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + lab + '</text>'; return x + w; };
+  var link = function (i) { var nx = ml + i * bw + bw * 0.16; o += '<line x1="' + xe.toFixed(1) + '" x2="' + nx.toFixed(1) + '" y1="' + y(run).toFixed(1) + '" y2="' + y(run).toFixed(1) + '" stroke="var(--faint)" stroke-dasharray="2 2"/>'; };
+  xe = bar(0, 0, base.v, base.v < 0 ? 'var(--signal)' : 'var(--s2)', esc(base.label), (base.v < 0 ? '' : '+') + fkk(base.v));
+  steps.forEach(function (s, i) { link(i + 1); xe = bar(i + 1, run, run + s.v, 'var(--good)', String(i + 1), '+' + fkk(s.v)); run += s.v; });
+  link(cols - 1); bar(cols - 1, 0, end, 'var(--ink)', String(yr), (end < 0 ? '' : '+') + fkk(end));
+  var wf = '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Change in joint money: ' + esc(base.label) + ' and ' + yr + ' with the plan"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + o + '</g></svg>';
+  var sav = B.se && B.H.length ? B.H[B.H.length - 1].parts[1] : 0, fixedM = fixedList(M).filter(function (x) { return !x.stopped; }).reduce(function (s, x) { return s + x.perMonth; }, 0), res = Math.round(fixedM * (P.reserveMonths || 6) / 500) * 500;
+  return '<section class="card jt-card"><h3>Saving plan ' + yr + '<span class="r">CHF a year, middle of each range</span></h3>' +
+    '<p class="jt-find">' + esc(base.label) + ' ended <b class="num ' + (base.v < 0 ? 'neg' : 'pos') + '">' + (base.v < 0 ? '−' : '+') + chf0(Math.abs(base.v)) + '</b> on joint money. With the plan, ' + yr + ' ends about <b class="num pos">' + (end < 0 ? '−' : '+') + chf0(Math.abs(end)) + '</b>.</p>' +
+    '<div class="jt-two"><div><p class="jt-lbl">From ' + (base.v < 0 ? 'drawing down' : 'today') + ' to saving</p>' + wf + '</div><div><p class="jt-lbl">The steps</p><div class="jt-steps">' +
+      steps.map(function (s, i) { return '<div class="jt-step"><b class="num">' + (i + 1) + '</b><span>' + esc(s.n) + (s.w ? '<small>' + esc(s.w) + '</small>' : '') + '</span><span class="num pos r">' + esc(s.r) + '</span></div>'; }).join('') + '</div></div></div>' +
+    ((P.when || []).length ? '<p class="jt-lbl" style="margin-top:18px">When</p><div class="jt-when">' + P.when.map(function (w) { return '<div class="' + esc(w[2] || '') + '"><span class="num">' + esc(w[0]) + '</span><span>' + esc(w[1]) + '</span></div>'; }).join('') + '</div>' : '') +
+    (sav && res ? '<p class="jt-lbl" style="margin-top:18px">Reserve, then invest</p><div class="jt-split"><i style="width:' + Math.min(100, res / sav * 100).toFixed(1) + '%;background:var(--s2)">reserve ' + chf0(res) + '</i>' + (sav > res ? '<i style="width:' + ((sav - res) / sav * 100).toFixed(1) + '%;background:var(--good)">above it ' + chf0(sav - res) + '</i>' : '') + '</div><p class="soon">' + esc(B.se.name) + ' today ' + chf0(sav) + '. Reserve = ' + (P.reserveMonths || 6) + ' months of fixed costs (' + chf0(fixedM) + ' a month).' + (P.note ? ' ' + esc(P.note) : '') + '</p>' : '') + '</section>';
+}
 
 // ─── over time: one line per big group, every joint month since the account's first line (4.12.2026) ───
 // Replaces the six-bar "Month by month". Months with no statements break the lines instead of bridging them.
@@ -721,4 +821,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

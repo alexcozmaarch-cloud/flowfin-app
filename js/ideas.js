@@ -275,6 +275,7 @@ function applyInbox(obj, list, changed) {
     changed[have.id] = have;
   });
   if (obj.joint_cfg && changed) changed._jointcfg = obj.joint_cfg;
+  if (obj.joint_plan && changed) changed._jplan = obj.joint_plan;   // the saving plan's steps and dates (4.12.2026)
   if (obj.joint_rows && changed && (UI.api || 0) >= 8) changed._jrows = (changed._jrows || []).concat(obj.joint_rows);
   if (obj.personal_rows && changed && (UI.api || 0) >= 9) changed._prows = (changed._prows || []).concat(obj.personal_rows);   // personal account history (4.12.2026)
   if (obj.personal_cfg && changed) changed._pcfg = obj.personal_cfg;   // joint account lines read from your UBS files
@@ -294,7 +295,7 @@ function applyInbox(obj, list, changed) {
 var SYNCED = false;
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
-var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'brokers', 'exposure', 'joint_cfg', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
+var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
 function syncInbox(force) {
   if ((UI.api || 1) < 6 || (SYNCED && !force)) return Promise.resolve(0);
   SYNCED = true;
@@ -309,12 +310,14 @@ function syncInbox(force) {
     var brokers = changed._brokers; delete changed._brokers;
     var expo = changed._exposure; delete changed._exposure;
     var jcfg = changed._jointcfg; delete changed._jointcfg;
+    var jplan = changed._jplan; delete changed._jplan;
     var snaps = changed._snaps || []; delete changed._snaps;
     var jrows = changed._jrows || []; delete changed._jrows;
     var prows = changed._prows || []; delete changed._prows;
     var pcfg = changed._pcfg; delete changed._pcfg;
     var ids = Object.keys(changed), chain = Promise.resolve();
     if (jcfg) chain = chain.then(function () { return saveSetting('joint_cfg', JSON.stringify(jcfg)); });
+    if (jplan) chain = chain.then(function () { return saveSetting('joint_plan', JSON.stringify(jplan)); });
     if (pcfg) chain = chain.then(function () { return saveSetting('personal_cfg', JSON.stringify(pcfg)); });
     if (jrows.length) chain = chain.then(function () { return importRows(jrows, 'joint'); });
     if (prows.length) chain = chain.then(function () { return importRows(prows, 'personal'); });

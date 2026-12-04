@@ -495,7 +495,13 @@ function topGroups(M) {
 function mIdx(k) { return +k.slice(0, 4) * 12 + +k.slice(5) - 1; }
 function overTimeHTML(M) {
   // whole months only: not the one still running, nor a first or last month the statements only partly cover
-  var lastD = M.last.d, ks = M.keys.filter(function (k) { var rg = cycleRange(k, M.start); return rg.from >= addDays(M.first, -3) && rg.to <= addDays(lastD, 3) && k !== M.nowKey; }); if (ks.length < 2) return '';
+  // ...and not one that statements cover only partly next to a gap: it needs lines in its first and its last ten days (4.12.2026)
+  var times = M.L.map(function (x) { return +x.d; }).sort(function (p, q) { return p - q; });
+  var anyIn = function (a0, a1) { var lo = 0, hi = times.length; while (lo < hi) { var mid = (lo + hi) >> 1; if (times[mid] < +a0) lo = mid + 1; else hi = mid; } return lo < times.length && times[lo] <= +a1; };
+  var cyHas = {}; M.L.forEach(function (x) { cyHas[x.cy] = 1; });
+  var nb = function (k, n) { var y = +k.slice(0, 4), m = +k.slice(5) - 1 + n; var d = new Date(y, m, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  var edge = function (k) { return !cyHas[nb(k, -1)] || !cyHas[nb(k, 1)]; };   // next to a gap (or the very first month)
+  var lastD = M.last.d, ks = M.keys.filter(function (k) { var rg = cycleRange(k, M.start); return rg.from >= addDays(M.first, -3) && rg.to <= addDays(lastD, 3) && k !== M.nowKey && (!edge(k) || (anyIn(rg.from, addDays(rg.from, 10)) && anyIn(addDays(rg.to, -10), addDays(rg.to, 1)))); }); if (ks.length < 2) return '';
   var top = topGroups(M), names = top.concat(['Other']), sm = UI.jtSmooth === 1 ? 1 : 3, rng = UI.jtRange || 0, only = names.indexOf(UI.jtOnly) > -1 ? UI.jtOnly : null;
   var col = function (g) { var i = top.indexOf(g); return i > -1 ? LINE_COL[i] : 'var(--s4)'; };
   var spent = {}; M.L.forEach(function (x) { if (x.t !== 'spend' || x.s === 'Card fraud') return; var g = top.indexOf(x.g) > -1 ? x.g : 'Other'; var o = spent[x.cy] = spent[x.cy] || {}; o[g] = (o[g] || 0) - x.a; });

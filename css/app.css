@@ -1166,3 +1166,4 @@ details.fold>summary:hover h3{color:var(--muted)}
 .jt-ehd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.jt-ehd .jt-lbl{margin:0}
 .ver-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);padding:8px 10px 8px 16px;font-size:14px;max-width:calc(100% - 32px)}
 .ver-bar .btn{background:var(--bg);color:var(--ink);border:0}
+.wo-keys b{font-weight:500;color:var(--muted)}

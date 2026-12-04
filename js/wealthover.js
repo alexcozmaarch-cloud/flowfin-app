@@ -58,7 +58,7 @@ function overHTML(ms, acc, savedFn) {
     (prev ? '<div><b class="num ' + (last.chg >= 0 ? 'pos' : 'neg') + '">' + (last.chg >= 0 ? '+' : '−') + sw0(Math.abs(last.chg)) + '</b><span>this month · market ' + (last.market >= 0 ? '+' : '−') + sw0(Math.abs(last.market)) + ' · you ' + (last.you >= 0 ? '+' : '−') + sw0(Math.abs(last.you)) + '</span></div>' : '<div></div>') +
     '<div><b class="num ' + (profit >= 0 ? 'pos' : 'neg') + '">' + (profit >= 0 ? '+' : '−') + sw0(Math.abs(profit)) + '</b><span>total profit' + (last.put > 0 ? ' · ' + (profit >= 0 ? '+' : '−') + Math.abs(profit / last.put * 100).toFixed(0) + '% on what you put in' : '') + '</span></div>' +
     '<div><b class="num">≈ ' + sw0(Math.round(end.mid / 1000) * 1000) + '</b><span>in ' + years + ' year' + (years > 1 ? 's' : '') + ' · likely ' + fk(end.lo) + '–' + fk(end.hi) + '</span></div></div>' +
-    '<div class="wo-keys">' + kinds.map(function (g) { return '<span><i style="background:' + g.c + '"></i>' + g.n + '</span>'; }).join('') +
+    '<div class="wo-keys">' + kinds.slice().reverse().map(function (g) { return '<span><i style="background:' + g.c + ';opacity:.65"></i>' + g.n + ' <b class="num">' + sw0(last.by[g.k]) + '</b></span>'; }).join('') +
       '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="2 3"/></svg>What you put in</span>' +
       '<span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Projection · likely range</span></div>' +
     '<div class="wo-chart">' + svg(H, P, kinds) + '</div><div class="wo-ro" id="woRo">' + readout(H, P, H.length - 1) + '</div>' +
@@ -83,7 +83,7 @@ function svg(H, P, kinds) {
   if (nh > 1) kinds.forEach(function (gr) {
     var up = H.map(function (h, k) { return base[k] + h.by[gr.k]; });
     var pts = up.map(function (u, k) { return x(k).toFixed(1) + ',' + y(u).toFixed(1); }).concat(base.slice().reverse().map(function (b0, j) { return x(nh - 1 - j).toFixed(1) + ',' + y(b0).toFixed(1); }));
-    g += '<polygon points="' + pts.join(' ') + '" fill="' + gr.c + '" opacity=".9"/>';
+    g += '<polygon points="' + pts.join(' ') + '" fill="' + gr.c + '" fill-opacity="' + (gr.k === 'cash' ? '.6' : '.5') + '" stroke="' + gr.c + '" stroke-opacity=".7" stroke-width=".75"/>';   // the same stacked look everywhere (4.12.2026)
     base = up;
   });
   var tx = x(nh - 1), last = H[nh - 1];
@@ -102,7 +102,7 @@ function svg(H, P, kinds) {
   stones.forEach(function (s) { var k = -1; for (var j = 0; j < P.length; j++) if (P[j].mid >= s) { k = j; break; } if (k < 0) return;
     g += '<circle cx="' + x(nh + k).toFixed(1) + '" cy="' + y(s).toFixed(1) + '" r="4" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/><text x="' + (x(nh + k) - 6).toFixed(1) + '" y="' + (y(s) - 9).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--ink)">' + fk(s) + ' ≈ ' + esc(mLabel(P[k].key)) + '</text>'; });
   var e = P[P.length - 1];
-  g += '<text x="' + (PW - 4) + '" y="' + (y(e.mid) - 8).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--ink)">' + fk(e.mid) + '</text>';
+  g += '<text x="' + (PW - 4) + '" y="' + (y(e.mid) - 8).toFixed(1) + '" text-anchor="end" class="t" style="fill:var(--ink)">≈ ' + sw0(Math.round(e.mid / 1000) * 1000) + '</text>';
   // x labels: first month, today, then years
   g += '<text x="0" y="' + (B + 16) + '" class="t">' + esc(mLabel(H[0].key)) + '</text>';
   if (nh > 1) g += '<text x="' + tx.toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle" class="t">' + esc(mLabel(last.key)) + '</text>';

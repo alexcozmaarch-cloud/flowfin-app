@@ -275,7 +275,9 @@ function applyInbox(obj, list, changed) {
     changed[have.id] = have;
   });
   if (obj.joint_cfg && changed) changed._jointcfg = obj.joint_cfg;
-  if (obj.joint_rows && changed) changed._jrows = (changed._jrows || []).concat(obj.joint_rows);   // joint account lines read from your UBS files
+  if (obj.joint_rows && changed && (UI.api || 0) >= 8) changed._jrows = (changed._jrows || []).concat(obj.joint_rows);
+  if (obj.personal_rows && changed && (UI.api || 0) >= 9) changed._prows = (changed._prows || []).concat(obj.personal_rows);   // personal account history (4.12.2026)
+  if (obj.personal_cfg && changed) changed._pcfg = obj.personal_cfg;   // joint account lines read from your UBS files
   if (obj.snapshots && obj.snapshots.values && changed) changed._snaps = (changed._snaps || []).concat([obj.snapshots]);   // month-end values for one account (3.12.2026)   // joint account: whose card, holders' names, personal rules (3.12.2026)
   if (obj.exposure && obj.exposure.d && changed && (!changed._exposure || changed._exposure.d <= obj.exposure.d)) changed._exposure = obj.exposure;
   if (obj.brokers && obj.brokers.d && obj.brokers.list && changed && (!changed._brokers || changed._brokers.d < obj.brokers.d)) changed._brokers = obj.brokers;
@@ -290,7 +292,9 @@ function applyInbox(obj, list, changed) {
   });
 }
 var SYNCED = false;
-var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'brokers', 'exposure', 'joint_cfg', 'joint_rows', 'snapshots'];
+// bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
+function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
+var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'brokers', 'exposure', 'joint_cfg', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
 function syncInbox(force) {
   if ((UI.api || 1) < 6 || (SYNCED && !force)) return Promise.resolve(0);
   SYNCED = true;
@@ -299,7 +303,7 @@ function syncInbox(force) {
   return post({ action:'ideasSync', done:done, export:exp }).then(function (j) {
     var files = j.files || [], changed = {};
     // a file with a key this version doesn't know yet stays in the inbox, so a newer version can still read it
-    files.forEach(function (f) { var o = null; try { o = JSON.parse(f.text); applyInbox(o, list, changed); } catch (e) {} if (o && Object.keys(o).some(function (k) { return INBOX_KEYS.indexOf(k) < 0; })) return; done.push(f.id); });
+    files.forEach(function (f) { var o = null; try { o = JSON.parse(f.text); applyInbox(o, list, changed); } catch (e) {} if (o && (Object.keys(o).some(function (k) { return INBOX_KEYS.indexOf(k) < 0; }) || waitsForScript(o))) return; done.push(f.id); });
     if (!files.length) return 0;
     var market = changed._market; delete changed._market;
     var brokers = changed._brokers; delete changed._brokers;
@@ -307,9 +311,13 @@ function syncInbox(force) {
     var jcfg = changed._jointcfg; delete changed._jointcfg;
     var snaps = changed._snaps || []; delete changed._snaps;
     var jrows = changed._jrows || []; delete changed._jrows;
+    var prows = changed._prows || []; delete changed._prows;
+    var pcfg = changed._pcfg; delete changed._pcfg;
     var ids = Object.keys(changed), chain = Promise.resolve();
     if (jcfg) chain = chain.then(function () { return saveSetting('joint_cfg', JSON.stringify(jcfg)); });
-    if (jrows.length) chain = chain.then(function () { return importRows(jrows); });
+    if (pcfg) chain = chain.then(function () { return saveSetting('personal_cfg', JSON.stringify(pcfg)); });
+    if (jrows.length) chain = chain.then(function () { return importRows(jrows, 'joint'); });
+    if (prows.length) chain = chain.then(function () { return importRows(prows, 'personal'); });
     snaps.forEach(function (sp) { chain = chain.then(function () { return applySnapshots(sp); }); });
     if (expo) chain = chain.then(function () {   // Claude's look-through of pensions and funds: a newer one replaces the old
       var cur = null; try { cur = JSON.parse(setting('exposure_v', '') || 'null'); } catch (e) {}

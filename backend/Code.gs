@@ -28,7 +28,8 @@ var TABLES = {
   AssetSnapshot:    ['id','entry_id','date','value','total_invested','exchange_rate','created_date','updated_date'],
   Settings:         ['id','key','value','updated_date'],
   Category:         ['id','category','subcategory','sort','created_date','updated_date'],   // one row per subcategory; an empty subcategory = the category itself
-  JointTx:          ['id','date','booking_date','description','detail','amount','balance','card','kind','grp','sub','ord','created_date','updated_date']   // the joint account, imported from UBS (API 8)
+  JointTx:          ['id','date','booking_date','description','detail','amount','balance','card','kind','grp','sub','ord','created_date','updated_date'],   // the joint account, imported from UBS (API 8)
+  PersonalTx:       ['id','date','booking_date','description','detail','amount','balance','card','kind','grp','sub','ord','created_date','updated_date']   // your personal account's history from bank statements (API 9)
 };
 
 var NUMERIC = ['sort','balance','ord','orig_amount','fx_rate','fx_fee','priority','amount','monthly_limit','pct','target_amount','current_amount','saving_pct','net','current_value','total_invested','exchange_rate','value'];
@@ -36,7 +37,7 @@ var BOOLEAN = ['is_default','rollover_enabled','is_liability','auto_detected'];
 
 var SS_ = null;
 function ss_() { return SS_ || (SS_ = SpreadsheetApp.openById(SHEET_ID)); }   // opened once per request
-var API_VERSION = 8;   // 8: JointTx table (joint account), created on first save · 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
+var API_VERSION = 9;   // 9: PersonalTx table (personal account history) · 8: JointTx table (joint account), created on first save · 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
 
 function setup() {
   var ss = ss_();

@@ -17,16 +17,16 @@ import { isJointRefund, jointRefundRow } from './joint.js';
 // sub-group → its group, whether it's a scheduled bill, and how often (months; 0 = varies, averaged)
 var SUBS = {
   'Mortgage interest':['Home', 1, 3], 'Condo fund (STWEG)':['Home', 1, 0], 'Electricity':['Home', 1, 3], 'Phone & internet':['Home', 1, 1],
-  'Municipality':['Home', 1, 12], 'Help at home':['Home', 1, 1], 'Furniture & DIY':['Home', 0], 'Home other':['Home', 0],
+  'Municipality':['Home', 1, 12], 'Rent':['Home', 1, 1], 'Radio/TV fee':['Home', 1, 12], 'Parking space':['Home', 1, 6], 'Help at home':['Home', 1, 1], 'Furniture & DIY':['Home', 0], 'Home other':['Home', 0],
   'Daycare':['Kids', 1, 1], 'Classes':['Kids', 1, 6], 'Outings & play':['Kids', 0],
   'Health insurance':['Health', 1, 1], 'Dentist':['Health', 0], 'Doctors & hospital':['Health', 0], 'Pharmacy':['Health', 0],
   'Groceries':['Food', 0], 'Eating out':['Food', 0], 'Convenience & bakery':['Food', 0],
-  'Lease':['Car', 1, 1], 'Fuel':['Car', 0], 'Parking':['Car', 0], 'Service & repairs':['Car', 0], 'Memberships':['Car', 1, 12],
+  'Lease':['Car', 1, 1], 'Fuel':['Car', 0], 'Parking':['Car', 0], 'Service & repairs':['Car', 0], 'Memberships':['Car', 1, 12], 'Road tax':['Car', 1, 12], 'Taxes':['Taxes', 0],
   'Other insurance':['Insurance', 1, 12], 'Holidays':['Travel', 0], 'Vet':['Pets', 0], 'Pet supplies':['Pets', 0],
   'Invoices (CembraPay)':['Shopping', 0], 'Electronics':['Shopping', 0], 'Clothes & shoes':['Shopping', 0], 'Culture & events':['Shopping', 0], 'Stationery & gifts':['Shopping', 0],
   'Public transport':['Getting around', 0], 'Account fees':['Bank', 0], 'Cash':['Bank', 0], 'Unmatched':['To check', 0]
 };
-var GROUPS = ['Home', 'Kids', 'Health', 'Food', 'Car', 'Insurance', 'Travel', 'Pets', 'Shopping', 'Getting around', 'Bank', 'To check'];
+var GROUPS = ['Home', 'Kids', 'Health', 'Food', 'Car', 'Insurance', 'Travel', 'Pets', 'Shopping', 'Getting around', 'Credit card', 'Taxes', 'Bank', 'To check'];   // Credit card: a card bill paid from the account, not itemised here
 var COLORS = { Kids:'var(--ink)', Home:'var(--s2)', Health:'var(--signal)', Food:'var(--good)', Car:'var(--s3)', other:'var(--s4)' };
 // common Swiss merchants (anything personal comes from joint_cfg.rules)
 var GENERIC = [
@@ -40,6 +40,9 @@ var GENERIC = [
   [/touring club|\btcs\b/i, 'Car', 'Memberships'],
   [/\bzvv\b|\bsbb\b|cff ffs|postauto|vbz/i, 'Getting around', 'Public transport'],
   [/swisscom|sunrise|\bsalt\b|wingo|yallo/i, 'Home', 'Phone & internet'],
+  [/serafe/i, 'Home', 'Radio/TV fee'],
+  [/strassenverkehrsamt/i, 'Car', 'Road tax'],
+  [/steuerbezug|steueramt|kantonales steuer|staats- und gemeindesteuer|bundessteuer/i, 'Taxes', 'Taxes'],
   [/\bekz\b|\bewz\b|elektrizit/i, 'Home', 'Electricity'],
   [/ikea|\bobi\b|jumbo|hornbach|bauhaus|s(ø|o)strene|tchibo|maison|micasa|pfister/i, 'Home', 'Furniture & DIY'],
   [/helsana|\bcss\b|swica|sanitas|visana|concordia|groupe mutuel|\bkpt\b|\bassura\b/i, 'Health', 'Health insurance'],
@@ -54,16 +57,20 @@ var GENERIC = [
   [/\bzara\b|\bh&m\b|manor|decathlon|\bitx\b|globus|zalando|uniqlo|\bc&a\b/i, 'Shopping', 'Clothes & shoes'],
   [/opernhaus|tonhalle|kino|cinema|ticketcorner|theater/i, 'Shopping', 'Culture & events'],
   [/papeterie|buchhandlung|orell|thalia/i, 'Shopping', 'Stationery & gifts'],
-  [/hotel|booking\.com|airbnb|easyjet|swiss intl|lufthansa|\bklm\b/i, 'Travel', 'Holidays'],
+  [/hotel|booking\.com|airbnb|easyjet|swiss intl|lufthansa|\bklm\b|singaporeair|flyscoot|cheaptickets|reisemedizin|edelweiss|ryanair|wizz/i, 'Travel', 'Holidays'],
   [/balance closing|service prices|custody price|kontoführung|account fee/i, 'Bank', 'Account fees'],
   [/\bubs\b.*(atm|bancomat)|^ubs [a-zäöü]+$|bargeld|cash withdrawal/i, 'Bank', 'Cash']
 ];
 
-function cfg() { try { return JSON.parse(setting('joint_cfg', '') || '{}') || {}; } catch (e) { return {}; } }
-function overrides() { try { return JSON.parse(setting('joint_over', '') || '{}') || {}; } catch (e) { return {}; } }
+// the same page shows the joint account and, as history, your personal account (4.12.2026): each has its own Sheet tab and settings
+var ACCTS = { joint:{ table:'JointTx', cfg:'joint_cfg', over:'joint_over', name:'Joint account', month:'joint month' },
+  personal:{ table:'PersonalTx', cfg:'personal_cfg', over:'personal_over', name:'Personal account', month:'month' } };
+function acct(a) { return ACCTS[a || UI.jtAcct || 'joint'] || ACCTS.joint; }
+function cfg(a) { try { return JSON.parse(setting(acct(a).cfg, '') || '{}') || {}; } catch (e) { return {}; } }
+function overrides(a) { try { return JSON.parse(setting(acct(a).over, '') || '{}') || {}; } catch (e) { return {}; } }
 function rx(s) { try { return s ? new RegExp(s, 'i') : null; } catch (e) { return null; } }
 function norm(s) { return String(s || '').toLowerCase().replace(/[0-9]{3,}[-0-9]*/g, ' ').replace(/[^a-zäöüéèàç&*]+/g, ' ').trim().split(' ').slice(0, 3).join(' '); }
-function rows() { return (DATA.JointTx || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (+b.ord || 0) - (+a.ord || 0); }); }
+function rows(a) { return (DATA[acct(a).table] || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (+b.ord || 0) - (+a.ord || 0); }); }
 function cardKey(card) { var m = String(card || '').match(/(\d{3})-\d$|(\d{3})$/); return m ? (m[1] || m[2]) : ''; }
 function cardOwner(card, C) { var k = cardKey(card); if (!k) return ''; var o = (C.cards || {})[k]; return o === 'you' ? 'you' : o ? (C.partner || 'partner') : ''; }
 function alias(s, C) { s = String(s || '').replace(/\s{2,}/g, ' ').trim(); var a = C.alias || {}; Object.keys(a).forEach(function (k) { if (s.indexOf(k) > -1) s = s.replace(k, a[k]); }); return s; }
@@ -73,6 +80,10 @@ function classify(r, C, O, R) {
   var amt = +r.amount || 0, text = (r.description || '') + ' ' + (r.detail || ''), P = C.people || {};
   var sav = rx(P.savings), you = rx(P.you), par = rx(P.partner), refund = /refund/i.test(r.detail || '');
   if (r.grp && r.sub) return { g:r.grp, s:r.sub, t:r.grp === 'In' ? 'in' : r.grp === 'Moves' ? 'move' : 'spend' };
+  var mv = (C.moves || []).filter(function (x) { var re = rx(x[0]); return re && re.test(text); })[0];   // [regex, sub when money goes out, sub when it comes back]
+  if (mv) return amt < 0 ? { g:'Moves', s:mv[1], t:'move' } : { g:'In', s:mv[2] || mv[1], t:'in' };
+  var inc = amt > 0 && (C.income || []).filter(function (x) { var re = rx(x[0]); return re && re.test(text); })[0];
+  if (inc) return { g:'In', s:inc[1], t:'in' };
   if (sav && sav.test(r.description || '')) return amt > 0 ? { g:'In', s:'From joint savings', t:'in' } : { g:'Moves', s:'To joint savings', t:'move' };
   if (you && you.test(r.description || '')) return amt > 0 ? { g:'In', s:'You', t:'in' } : { g:'Moves', s:'Paid back to you', t:'move' };
   if (par && par.test(r.description || '')) return amt > 0 ? { g:'In', s:C.partner || 'Partner', t:'in' } : { g:'Moves', s:'Paid back to ' + (C.partner || 'partner'), t:'move' };
@@ -137,25 +148,29 @@ function fixedList(M) {
 // ─── the page ─────────────────────────────────────────────────────────────
 function jointAcctHTML() {
   var M = model(), C = M.C;
-  var h = '<div class="pagehead"><h2>Joint account</h2><span class="r">' + esc(C.account ? 'UBS ' + C.account : 'UBS') + ' · not counted in your own budget</span></div>';
-  if (!M.L.length) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the joint account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
+  var A = acct(), isJ = A === ACCTS.joint;
+  var h = '<div class="pagehead"><h2>' + A.name + '</h2><span class="r">' + esc(C.account ? 'UBS ' + C.account : 'UBS') + (isJ ? ' · not counted in your own budget' : ' · history from your bank statements, not counted in your budget') + '</span></div>' +
+    '<span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' + Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') + '</span>';
+  if (!M.L.length) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
   var key = UI.jtMonth && M.keys.indexOf(UI.jtMonth) > -1 ? UI.jtMonth : M.keys[M.keys.length - 1], rg = cycleRange(key, M.start), cur = inCycle(M, key), isNow = key === M.nowKey;
-  var inYou = sum(cur, function (x) { return x.t === 'in' && x.s === 'You'; }), inPar = sum(cur, function (x) { return x.t === 'in' && x.s === (C.partner || 'Partner'); });
+  var inBy = {}; cur.forEach(function (x) { if (x.t === 'in') inBy[x.s] = (inBy[x.s] || 0) + x.a; });
+  var inList = Object.keys(inBy).sort(function (a, b) { return inBy[b] - inBy[a]; }).map(function (k) { return (k === 'You' ? 'you' : k) + ' ' + chf0(inBy[k]); }).join(', ');
+  var mvBy = {}; cur.forEach(function (x) { if (x.t === 'move') mvBy[x.s] = (mvBy[x.s] || 0) - x.a; });
   var inAll = sum(cur, function (x) { return x.t === 'in'; }), fix = -sum(cur, function (x) { return x.fixed; }), all = spendOf(cur), moved = -sum(cur, function (x) { return x.t === 'move'; });
   var toSav = -sum(cur, function (x) { return x.s === 'To joint savings'; }), back = -sum(cur, function (x) { return /^Paid back/.test(x.s); });
-  var oneoff = function (L) { return -sum(L, function (x) { return x.t === 'spend' && !x.fixed && x.a <= -1000; }); };
+  var oneoff = function (L) { return -sum(L, function (x) { return x.t === 'spend' && !x.fixed && x.g !== 'Credit card' && x.a <= -1000; }); };   // a card bill is many purchases, not a one-off
   var avgAll = avg(M, spendOf), avgEx = avg(M, function (L) { return spendOf(L) - oneoff(L); });
-  var payDays = M.L.filter(function (x) { return x.s === 'You' && x.a > 1000; }).map(function (x) { return x.d.getDate(); }).sort(function (a, b) { return a - b; });
+  var payDays = M.L.filter(function (x) { return x.s === (C.paySub || 'You') && x.a > 1000; }).map(function (x) { return x.d.getDate(); }).sort(function (a, b) { return a - b; });
   var payDay = payDays.length ? payDays[Math.floor(payDays.length / 2)] : 0, bal = M.last ? +M.last.r.balance : 0;
-  h += '<section class="card jt-card"><h3>' + esc(cycleName(key)) + (isNow ? ' so far' : '') + '<span class="r">' + dm(rg.from) + ' – ' + dm(rg.to) + ' · the joint month starts on the ' + M.start + '.</span></h3>' +
-    '<div class="jt-months" role="radiogroup" aria-label="Joint month">' + M.keys.slice(-14).map(function (k) { var part = cycleRange(k, M.start).from < M.first; return '<button role="radio" aria-checked="' + (k === key) + '" class="' + (k === key ? 'on' : '') + '" data-act="jtmonth" data-v="' + k + '"' + (part ? ' title="Only partly imported"' : '') + '>' + cycleName(k) + (part ? ' (part)' : '') + '</button>'; }).join('') + '</div>' +
+  h += '<section class="card jt-card"><h3>' + esc(cycleName(key)) + (isNow ? ' so far' : '') + '<span class="r">' + dm(rg.from) + ' – ' + dm(rg.to) + ' · the ' + A.month + ' starts on the ' + M.start + '.</span></h3>' +
+    '<div class="jt-months" role="radiogroup" aria-label="Joint month">' + M.keys.slice(-14).reverse().map(function (k) { var part = cycleRange(k, M.start).from < M.first; return '<button role="radio" aria-checked="' + (k === key) + '" class="' + (k === key ? 'on' : '') + '" data-act="jtmonth" data-v="' + k + '"' + (part ? ' title="Only partly imported"' : '') + '>' + cycleName(k) + (part ? ' (part)' : '') + '</button>'; }).join('') + '</div>' +
     '<div class="jt-hero">' +
-      '<div' + (bal < 1000 ? ' class="warn"' : '') + '><b class="num">' + fmtCHF.format(bal) + '</b><span>balance on ' + dm(M.last.d) + (payDay ? ' · your transfers usually arrive around the ' + payDay + '.' : '') + '</span></div>' +
-      '<div><b class="num">' + chf0(inAll) + '</b><span>paid in · you ' + chf0(inYou) + ', ' + esc(C.partner || 'partner') + ' ' + chf0(inPar) + (inAll - inYou - inPar > 0.5 ? ', other ' + chf0(inAll - inYou - inPar) : '') + '</span></div>' +
+      '<div' + (bal < 1000 ? ' class="warn"' : '') + '><b class="num">' + fmtCHF.format(bal) + '</b><span>balance on ' + dm(M.last.d) + (payDay ? ' · ' + (isJ ? 'your transfers usually arrive' : (C.paySub || 'money').toLowerCase() + ' usually arrives') + ' around the ' + payDay + '.' : '') + '</span></div>' +
+      '<div><b class="num">' + chf0(inAll) + '</b><span>' + (isJ ? 'paid in' : 'money in') + (inList ? ' · ' + esc(inList) : '') + '</span></div>' +
       '<div><b class="num">' + chf0(all) + '</b><span>spent' + (isNow ? ' so far' : '') + ' · fixed ' + chf0(fix) + ', day to day ' + chf0(all - fix) + '</span></div>' +
-      '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two</span></div></div>' +
+      '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent' + (isJ ? ' · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two' : Object.keys(mvBy).length ? ' · ' + esc(Object.keys(mvBy).sort(function (a, b) { return mvBy[b] - mvBy[a]; }).slice(0, 3).map(function (k) { return k.toLowerCase() + ' ' + chf0(mvBy[k]); }).join(', ')) : '') + '</span></div></div>' +
     (M.full.length ? '<p class="soon">Average month (' + M.full.map(cycleName).join(', ') + '): <b>' + chf0(avgAll) + '</b> spent, or <b>' + chf0(avgEx) + '</b> without one-offs.</p>' : '<p class="soon">Averages start once a full joint month is imported.</p>') + '</section>';
-  h += groupsHTML(M, cur, key) + fixedHTML(M) + chartHTML(M) + peopleHTML(M) + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
+  h += groupsHTML(M, cur, key) + fixedHTML(M) + chartHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
   return h;
 }
 
@@ -365,11 +380,11 @@ function parseCsv(text) {
   return out;
 }
 function rowKey(r) { return String(r.date).slice(0, 10) + '|' + (+r.amount).toFixed(2) + '|' + (r.balance === null || r.balance === '' || r.balance === undefined ? '' : (+r.balance).toFixed(2)); }
-function prepareImport(name, parsed) {
-  var have = {}; (DATA.JointTx || []).forEach(function (r) { have[rowKey(r)] = 1; });
+function prepareImport(name, parsed, a) {
+  var have = {}; (DATA[acct(a).table] || []).forEach(function (r) { have[rowKey(r)] = 1; });
   var add = [], skip = 0, n = parsed.length;
   parsed.forEach(function (r, i) { var k = rowKey(r); if (have[k]) { skip++; return; } have[k] = 1; r._ord = n - i; add.push(r); });
-  UI.jtImport = { name:name, add:add, skip:skip };
+  UI.jtImport = { name:name, add:add, skip:skip, acct:a || UI.jtAcct || 'joint' };
 }
 function importFile(file) {
   if (!file) return;
@@ -383,21 +398,22 @@ function importFile(file) {
 }
 function saveImport() {
   var P = UI.jtImport; if (!P || !P.add.length) return Promise.resolve();
+  var table = acct(P.acct).table;
   var rowsOut = P.add.map(function (r) { return { date:r.date, booking_date:r.booking_date || '', description:r.description, detail:r.detail, amount:r.amount, balance:r.balance, card:r.card, kind:r.kind, grp:'', sub:'', ord:r._ord }; });
   UI.jtImport = null;
   var chunks = []; for (var i = 0; i < rowsOut.length; i += 250) chunks.push(rowsOut.slice(i, i + 250));
-  return chunks.reduce(function (p, ch) { return p.then(function () { return saveMany('JointTx', ch); }); }, Promise.resolve()).then(function () { toast('Imported ' + rowsOut.length + ' lines'); draw(); });
+  return chunks.reduce(function (p, ch) { return p.then(function () { return saveMany(table, ch); }); }, Promise.resolve()).then(function () { toast('Imported ' + rowsOut.length + ' lines'); draw(); });
 }
 // rows delivered by Claude through the Drive inbox (file key joint_rows): same dedupe as a file import
-function importRows(list) {
-  prepareImport('Claude’s import', (list || []).map(function (r) { return Object.assign({}, r); }));
+function importRows(list, a) {
+  prepareImport('Claude’s import', (list || []).map(function (r) { return Object.assign({}, r); }), a || 'joint');
   if (!UI.jtImport.add.length) { UI.jtImport = null; return Promise.resolve(); }
   return saveImport();
 }
 function saveOverride(id, val) {
-  var r = (DATA.JointTx || []).filter(function (x) { return x.id === id; })[0]; if (!r || !val) return Promise.resolve();
+  var r = (DATA[acct().table] || []).filter(function (x) { return x.id === id; })[0]; if (!r || !val) return Promise.resolve();
   var p = val.split('|'), O = overrides(); O[norm(r.description)] = [p[0], p[1]]; UI.jtEdit = '';
-  return saveSetting('joint_over', JSON.stringify(O)).then(function () { toast('Every “' + norm(r.description) + '” line is now ' + p[1]); draw(); });
+  return saveSetting(acct().over, JSON.stringify(O)).then(function () { toast('Every “' + norm(r.description) + '” line is now ' + p[1]); draw(); });
 }
 function logPayback(id) {
   var r = (DATA.JointTx || []).filter(function (x) { return x.id === id; })[0]; if (!r) return Promise.resolve();

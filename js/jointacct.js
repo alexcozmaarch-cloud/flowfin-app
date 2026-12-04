@@ -133,13 +133,21 @@ function fixedList(M) {
   return Object.keys(by).map(function (k) {
     var F = by[k], ds = Object.keys(F.pays).sort(), last = ds[ds.length - 1], n = ds.length, d = pd(last);
     var every = F.every;
-    if (every && n >= 2) {   // seen more than once: trust the gaps between payments over the default
-      var gap = (pd(last) - pd(ds[0])) / 864e5 / (n - 1) / 30.44;
+    // seen more than once: trust the gaps between payments over the default. Small extra payments (under half the
+    // latest) are left out, and the typical recent gap is used, so one odd payment can't turn yearly into twice a year
+    var big = ds.filter(function (x) { return F.pays[x] >= F.pays[last] * 0.5; }).slice(-5), gaps = [];
+    for (var gi = 1; gi < big.length; gi++) gaps.push((pd(big[gi]) - pd(big[gi - 1])) / 864e5 / 30.44);
+    gaps.sort(function (a, b) { return a - b; });
+    if (every && gaps.length) {
+      var gap = gaps[Math.floor((gaps.length - 1) / 2)];
       every = [1, 3, 6, 12].reduce(function (b, x) { return Math.abs(Math.log(x / gap)) < Math.abs(Math.log(b / gap)) ? x : b; }, 1);
     }
     F.last = F.pays[last]; F.n = n; F.lastDate = d;
-    F.perMonth = every ? F.last / every : F.total / Math.min(12, months);
+    var yearAgo = new Date(today().getTime() - 365 * 864e5), recent = ds.filter(function (x) { return pd(x) >= yearAgo; }).reduce(function (s, x) { return s + F.pays[x]; }, 0);
+    F.perMonth = every ? F.last / every : recent / Math.min(12, months);   // no schedule: the last 12 months only, so old years don't inflate it
     F.next = every ? (d.getDate() >= 28 ? new Date(d.getFullYear(), d.getMonth() + every + 1, 0) : new Date(d.getFullYear(), d.getMonth() + every, d.getDate())) : null;   // end-of-month bills stay at the end
+    // stopped: a bill that missed its next date by more than half its cycle (at least 45 days), or nothing in a year (4.12.2026: old rent, old daycare)
+    F.stopped = every ? (today() - F.next) / 864e5 > Math.max(45, every * 30.44 / 2) : d < yearAgo;
     F.how = every === 1 ? 'monthly · around the ' + d.getDate() + '.' : every === 3 ? 'quarterly' : every === 6 ? 'twice a year?' : every === 12 ? (n > 1 ? 'yearly' : 'yearly? (seen once)') : 'varies · averaged';
     return F;
   }).sort(function (a, b) { return b.perMonth - a.perMonth; });
@@ -195,14 +203,17 @@ function groupsHTML(M, cur, key) {
 }
 
 function fixedHTML(M) {
-  var F = fixedList(M), tot = F.reduce(function (s, x) { return s + x.perMonth; }, 0);
+  var all = fixedList(M), F = all.filter(function (x) { return !x.stopped; }), gone = all.filter(function (x) { return x.stopped; });
+  var tot = F.reduce(function (s, x) { return s + x.perMonth; }, 0);
   var regular = avg(M, function (L) { return sum(L, function (x) { return x.t === 'in' && x.s !== 'From joint savings' && x.s !== 'Other money in'; }); });
   if (!F.length) return '';
+  gone.sort(function (a, b) { return b.lastDate - a.lastDate; });
   return '<section class="card jt-card"><h3>Fixed costs<span class="r">≈ ' + chf0(tot) + ' a month</span></h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Payment</th><th>Next</th><th class="r jt-last">Last</th><th class="r">Per month</th></tr></thead><tbody>' +
     F.map(function (x) {
       return '<tr><td>' + esc(x.name) + '<small>' + esc(x.g + ' › ' + x.s + ' · ' + x.how) + '</small></td><td class="num">' + (x.next ? (x.next < today() ? 'due' : dm(x.next) + (x.next.getFullYear() !== today().getFullYear() ? String(x.next.getFullYear()).slice(2) : '')) : '–') + '</td>' +
         '<td class="r num jt-last">' + fmtCHF.format(x.last) + '</td><td class="r num">' + chf0(x.perMonth) + '</td></tr>';
     }).join('') + '<tr class="sub"><td>Total</td><td></td><td class="jt-last"></td><td class="r num">' + chf0(tot) + '</td></tr></tbody></table></div>' +
+    (gone.length ? '<p class="soon">Stopped, not counted: ' + gone.map(function (x) { return esc(x.name) + ' (last ' + dm(x.lastDate) + String(x.lastDate.getFullYear()).slice(2) + ')'; }).join(' · ') + '</p>' : '') +
     (regular ? '<p class="soon">You both pay in about ' + chf0(regular) + ' a month; after fixed costs that leaves about <b>' + chf0(regular - tot) + '</b> for day-to-day spending and savings. Quarterly bills count ÷ 3, yearly ÷ 12; a yearly bill seen once is marked “yearly?”.</p>' : '') + '</section>';
 }
 

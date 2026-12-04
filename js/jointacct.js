@@ -54,7 +54,17 @@ var GENERIC = [
   [/\bzoo\b|hallenbad|strandbad|freibad|technorama|spielkiste|kiddy|museum/i, 'Kids', 'Outings & play'],
   [/cembrapay|powerpay|klarna/i, 'Shopping', 'Invoices (CembraPay)'],
   [/digitec|galaxus|interdiscount|media ?markt|fust/i, 'Shopping', 'Electronics'],
-  [/\bzara\b|\bh&m\b|manor|decathlon|\bitx\b|globus|zalando|uniqlo|\bc&a\b/i, 'Shopping', 'Clothes & shoes'],
+  [/\bzara\b|\bh ?& ?m\b|manor|decathlon|\bitx\b|globus|zalando|uniqlo|\bc&a\b|dosenbach|jelmoli|jacadi|ochsner sport/i, 'Shopping', 'Clothes & shoes'],
+  [/\brega\b/i, 'Insurance', 'Other insurance'],
+  [/zooplus|pet point|brekz|fressnapf|qualipet/i, 'Pets', 'Pet supplies'],
+  [/apothek|drogerie|drogaria|pharmacie|farmacia/i, 'Health', 'Pharmacy'],
+  [/hirslanden|spital|klinik/i, 'Health', 'Doctors & hospital'],
+  [/\bpost ch\b|die post/i, 'Home', 'Home other'],
+  [/gartencenter|hornbach|jumbo|bauhaus|ikea/i, 'Home', 'Furniture & DIY'],
+  [/\bomv\b|autolavaggio|car ?wash|waschanlage/i, 'Car', 'Service & repairs'],
+  [/mobility genossenschaft/i, 'Car', 'Car sharing'],
+  [/dentist|zahnarzt|unilabs|medbase|permanence/i, 'Health', 'Doctors & hospital'],
+  [/kantonspolizei|stadtpolizei|politische gemeinde|busse\b/i, 'Home', 'Fees & fines'],
   [/opernhaus|tonhalle|kino|cinema|ticketcorner|theater/i, 'Shopping', 'Culture & events'],
   [/papeterie|buchhandlung|orell|thalia/i, 'Shopping', 'Stationery & gifts'],
   [/hotel|booking\.com|airbnb|easyjet|swiss intl|lufthansa|\bklm\b|singaporeair|flyscoot|cheaptickets|reisemedizin|edelweiss|ryanair|wizz/i, 'Travel', 'Holidays'],
@@ -93,7 +103,8 @@ function classify(r, C, O, R) {
   return { g:'To check', s:'Unmatched', t:'spend' };
 }
 function ruleList(C) {
-  return (C.rules || []).map(function (x) { return [rx(x[0]), x[1], x[2]]; }).filter(function (x) { return x[0]; }).concat(GENERIC);
+  var mk = function (L) { return (L || []).map(function (x) { return [rx(x[0]), x[1], x[2]]; }).filter(function (x) { return x[0]; }); };
+  return mk(C.rules).concat(GENERIC, mk(C.rulesLast));   // rulesLast: catch-alls that only apply when nothing else matched (e.g. foreign currency = a trip)
 }
 function cycleOf(d, start) {   // the joint month a date falls in: from the start day to the day before it next month
   var y = d.getFullYear(), m = d.getMonth(); if (d.getDate() < start) { m--; if (m < 0) { m = 11; y--; } }
@@ -379,9 +390,9 @@ function colBars(ms, stacks, opt) {   // stacks: [{c, v:[per month], name}] bott
   for (var t = 0; t <= top; t += stp * (top / stp > 4 ? 2 : 1)) o += '<line x1="' + ml + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (ml - 5) + '" y="' + (y(t) + 4).toFixed(1) + '" text-anchor="end">' + (t ? (t >= 1000 ? fkk(t) : t) : 0) + '</text>';
   ms.forEach(function (m, i) {
     var x = ml + i * bw + bw * 0.18, w = bw * 0.64, b = 0;
-    stacks.forEach(function (st) { var v = st.v[i] || 0; if (v <= 0) return; o += '<rect x="' + x.toFixed(1) + '" y="' + y(b + v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(b) - y(b + v)).toFixed(1) + '" fill="' + (st.cf ? st.cf(i) : st.c) + '"' + (st.op ? ' fill-opacity="' + st.op + '"' : '') + '><title>' + esc(st.name + ' · ' + mLab(m) + ' · ' + chf0(v)) + '</title></rect>'; b += v; });
+    stacks.forEach(function (st) { var v = st.v[i] || 0; if (v <= 0) return; o += '<rect x="' + x.toFixed(1) + '" y="' + y(b + v).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(b) - y(b + v)).toFixed(1) + '" fill="' + (st.cf ? st.cf(i) : st.c) + '"' + (st.op ? ' fill-opacity="' + st.op + '"' : '') + '><title>' + esc(st.name + ' · ' + (opt.xlab ? opt.xlab(m) : mLab(m)) + ' · ' + chf0(v)) + '</title></rect>'; b += v; });
     if (opt.lab && opt.lab(tots[i], i)) { var lastCol = i === ms.length - 1; o += '<text x="' + (lastCol ? x + w : x + w / 2).toFixed(1) + '" y="' + (y(tots[i]) - 4).toFixed(1) + '" text-anchor="' + (lastCol ? 'end' : 'middle') + '" fill="var(--ink)">' + opt.lab(tots[i], i) + '</text>'; }
-    o += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(mLab(m).slice(0, W < 420 ? 1 : 3)) + '</text>';
+    o += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(opt.xlab ? opt.xlab(m) : mLab(m).slice(0, W < 420 ? 1 : 3)) + '</text>';
   });
   return '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opt.aria) + '"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + o + '</g></svg>';
 }
@@ -401,7 +412,18 @@ function elseHTML(M) {
     '<p class="jt-find"><b class="num">' + chf0(tot) + '</b> in ' + n + ' months, about <b class="num">' + chf0(tot / n) + '</b> a month, outside ' + esc(top.join(', ')) + '. The biggest part is ' + esc(gs[0].toLowerCase()) + ' (' + Math.round(by[gs[0]] / tot * 100) + '%).</p>' +
     '<div class="jt-two"><div><p class="jt-lbl">By group · tap one to see it in the months</p><div class="jt-ebars">' + gs.map(function (g) {
       return '<button class="jt-ebar' + (pick === g ? ' on' : '') + '" data-act="jtelse" data-v="' + esc(g) + '"><span>' + esc(g) + '</span><span class="jt-etr"><i style="width:' + (by[g] / by[gs[0]] * 100).toFixed(1) + '%"></i></span><span class="num r">' + chf0(by[g]) + '</span><small>' + chf0(by[g] / n) + ' a month · ' + payeesOf(oth.filter(function (x) { return x.g === g; }), M.C, 3) + '</small></button>'; }).join('') + '</div></div>' +
-    '<div><p class="jt-lbl">' + (pick ? esc(pick) + ' by month' : 'Month by month') + '</p>' + colBars(Y.ms, stacks, { aria:'Everything else by month', lab:function (t) { return t >= tot / n * 1.6 ? fkk(t) : ''; } }) + '</div></div></section>';
+    '<div><div class="jt-ehd"><p class="jt-lbl">' + (pick ? esc(pick) : 'Everything else') + (UI.jtElseYr ? ' by year' : ' by month') + '</p><span class="seg2" role="radiogroup"><button role="radio" aria-checked="' + !UI.jtElseYr + '" class="' + (UI.jtElseYr ? '' : 'on') + '" data-act="jtelseyr" data-v="0">12 months</button><button role="radio" aria-checked="' + !!UI.jtElseYr + '" class="' + (UI.jtElseYr ? 'on' : '') + '" data-act="jtelseyr" data-v="1">By year</button></span></div>' +
+      (UI.jtElseYr ? elseYears(M, top, pick ? [pick] : gs) : colBars(Y.ms, stacks, { aria:'Everything else by month', lab:function (t) { return t >= tot / n * 1.6 ? fkk(t) : ''; } })) + '</div></div></section>';
+}
+// the same groups per calendar year since the first statement; part years say which months they cover
+function elseYears(M, top, order) {
+  var L = M.L.filter(function (x) { return x.t === 'spend' && x.s !== 'Card fraud' && top.indexOf(x.g) < 0; });
+  var yrs = []; L.forEach(function (x) { var y = String(x.d.getFullYear()); if (yrs.indexOf(y) < 0) yrs.push(y); }); yrs.sort();
+  var mons = {}; M.L.forEach(function (x) { var y = String(x.d.getFullYear()); (mons[y] = mons[y] || {})[x.d.getMonth()] = 1; });
+  var pickOnly = order.length === 1, stacks = order.map(function (g, k) { return { name:g, c:pickOnly ? 'var(--signal)' : k === 0 ? 'var(--ink)' : k === 1 ? 'var(--s2)' : 'var(--s4)', v:yrs.map(function (y) { return -L.filter(function (x) { return x.g === g && String(x.d.getFullYear()) === y; }).reduce(function (s, x) { return s + x.a; }, 0); }) }; });
+  var lab = function (y) { var ms = Object.keys(mons[y] || {}).map(Number).sort(function (a, b) { return a - b; }); return y === String(today().getFullYear()) ? y + ' so far' : ms.length >= 12 ? y : y + ' ' + MN[ms[0]] + (ms.length > 1 ? '–' + MN[ms[ms.length - 1]] : ''); };
+  return colBars(yrs, stacks, { aria:'Everything else by year', step:5000, xlab:lab, lab:function (t) { return fkk(t); } }) +
+    '<p class="soon">Calendar years. ' + yrs.filter(function (y) { return Object.keys(mons[y] || {}).length < 12 && y !== String(today().getFullYear()); }).map(function (y) { return esc(lab(y)) + ' is a part year'; }).join('; ') + (yrs.length ? '.' : '') + '</p>';
 }
 function habitsHTML(M) {
   var Y = last12(M); if (Y.ms.length < 3) return '';

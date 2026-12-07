@@ -1177,3 +1177,13 @@ details.fold>summary:hover h3{color:var(--muted)}
 .jt-key{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.jt-key i{width:10px;height:10px;display:inline-block;opacity:.7}
 .jt-stm{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px;font-size:13px}
 @media (max-width:560px){.jt-ccr{grid-template-columns:minmax(0,8em) 1fr 4.6em 2.6em}.jt-ccr .jt-gb{grid-column:auto;grid-row:auto}}
+
+/* the Friday check's tick list (7.12.2026) */
+.id-prop{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:start;border-top:1px solid var(--rule);padding:12px 0;cursor:pointer}
+.id-prop input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--ink);cursor:pointer}.id-prop.info{cursor:default;opacity:.7}
+.id-dot{font-size:14px;color:var(--muted);text-align:center}
+.id-pb{display:grid;gap:3px;min-width:0}.id-pw{font-size:13.5px;max-width:70ch}
+.id-k{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;padding:0 6px;margin-left:4px;white-space:nowrap}.id-k.pos{color:var(--good)}.id-k.neg{color:var(--signal)}.id-k.mu{color:var(--muted)}
+.id-pto{font-size:13px;text-align:right;white-space:nowrap}.id-pto small{display:block;color:var(--muted);font-size:11px}
+.id-pbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:2px solid var(--ink);padding-top:12px}.id-ptot{margin-left:auto}
+@media (max-width:560px){.id-prop{grid-template-columns:24px minmax(0,1fr)}.id-pto{grid-column:2;text-align:left}.id-ptot{margin-left:0}}

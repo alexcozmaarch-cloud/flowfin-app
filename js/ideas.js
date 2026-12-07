@@ -282,6 +282,7 @@ function applyInbox(obj, list, changed) {
   if (obj.snapshots && obj.snapshots.values && changed) changed._snaps = (changed._snaps || []).concat([obj.snapshots]);   // month-end values for one account (3.12.2026)   // joint account: whose card, holders' names, personal rules (3.12.2026)
   if (obj.exposure && obj.exposure.d && changed && (!changed._exposure || changed._exposure.d <= obj.exposure.d)) changed._exposure = obj.exposure;
   if (obj.brokers && obj.brokers.d && obj.brokers.list && changed && (!changed._brokers || changed._brokers.d < obj.brokers.d)) changed._brokers = obj.brokers;
+  if (obj.proposals && obj.proposals.d && changed && (!changed._props || changed._props.d <= obj.proposals.d)) changed._props = obj.proposals;   // the Friday check's tick list (7.12.2026)
   if (obj.market && obj.market.d && changed) { changed._market = (changed._market || []).concat([{ d:obj.market.d, items:obj.market.items || [] }]); }
   (obj.checks || []).forEach(function (c) {
     var have = findIdea(list, c.t, c.n); if (!have) return;
@@ -296,7 +297,7 @@ var SYNCED = false, INBOX_BUSY = null;
 function hashStr(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
-var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
+var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
 function syncInbox(force) {
   if ((UI.api || 1) < 6 || (SYNCED && !force)) return Promise.resolve(0);
   if (!force) SYNCED = true;   // the Ideas page checks once per visit; the automatic check after each load is separate
@@ -315,9 +316,10 @@ function syncInbox(force) {
     if (!files.length) return 0;
     // what arrived, in words, for the note at the bottom of the screen (4.12.2026)
     var what = []; if (changed._jointcfg) what.push('joint account rules'); if (changed._jplan) what.push('saving plan'); if (changed._jrows) what.push('joint account lines');
-    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings');
+    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
     UI.inboxWhat = what;
     var market = changed._market; delete changed._market;
+    var props = changed._props; delete changed._props;
     var brokers = changed._brokers; delete changed._brokers;
     var expo = changed._exposure; delete changed._exposure;
     var jcfg = changed._jointcfg; delete changed._jointcfg;
@@ -343,6 +345,10 @@ function syncInbox(force) {
       if (cur && cur.d >= brokers.d) return;
       return saveSetting('brokers_v', JSON.stringify({ d:brokers.d, note:brokers.note || '', list:brokers.list }));
     });
+    if (props) chain = chain.then(function () {   // a newer check replaces the list; what you ticked or dismissed before stays recorded
+      var cur = propsGet(); if (cur && cur.d > props.d) return;
+      return saveSetting('check_proposals', JSON.stringify({ d:props.d, items:props.items || [], state:cur && cur.d === props.d ? cur.state || {} : {} }));
+    });
     if (market) chain = chain.then(function () {   // Friday flow readings for the capitulation gauge, newest first, half a year kept
       var hist = []; try { hist = JSON.parse(((DATA.Settings || []).filter(function (r) { return r.key === 'cap_flows'; })[0] || {}).value || '[]'); } catch (e) {}
       market.forEach(function (m) { hist = hist.filter(function (x) { return x.d !== m.d; }); hist.push(m); });
@@ -360,6 +366,63 @@ function syncInbox(force) {
   }).catch(function (e) { UI.ideasErr = e.message; return 0; });
   var mine = INBOX_BUSY; mine.then(function () { if (INBOX_BUSY === mine) INBOX_BUSY = null; });
   return mine;
+}
+// ─── the Friday check's tick list (approved 7.12.2026, mockup "FlowFin Tick List") ───
+// Each check sends suggestions: a verdict change Claude would make but leaves to you, a new idea newly disclosed by one of your
+// investors, or a trigger that is close. Nothing joins your list until you tick it and press Add.
+// item: { id, kind:'new|up|down|info', t, n, r, p, why, src, x (write-up for a new idea), trig, m, tick (pre-ticked) }
+function propsGet() { try { return JSON.parse(setting('check_proposals', '') || 'null'); } catch (e) { return null; } }
+function propsPending(P) { P = P || propsGet(); return P ? (P.items || []).filter(function (x) { return !(P.state || {})[x.id]; }) : []; }
+function ideasPctNow() { return ideas().reduce(function (a, i) { var l = latest(i); return a + (l && l.pct > 0 ? +l.pct : 0); }, 0); }
+function propDelta(x) {
+  if (x.kind === 'info') return 0;
+  var have = findIdea(ideas(), x.t, x.n), l = have && latest(have);
+  return (+x.p || 0) - (l && l.pct > 0 ? +l.pct : 0);
+}
+var KIND = { new:['NEW IDEA', 'pos'], up:['MOVE UP', ''], down:['MOVE DOWN', 'neg'], info:['DONE BY THE CHECK', 'mu'] };
+function propsHTML() {
+  var P = propsGet(), items = propsPending(P); if (!items.length) return '';
+  var inv = investable();
+  var rows = items.map(function (x) {
+    var have = findIdea(ideas(), x.t, x.n), l = have && latest(have), from = x.kind === 'new' ? 'new' : l ? (l.verdict === 'small' ? 'small' : l.verdict) + ' ' + (l.pct || 0) + '%' : '';
+    var to = (x.r === 'small' ? 'small' : x.r) + ' ' + (+x.p || 0) + '%', k = KIND[x.kind] || KIND.up, info = x.kind === 'info';
+    return '<label class="id-prop' + (info ? ' info' : '') + '">' + (info ? '<span class="id-dot" aria-hidden="true">✓</span>' : '<input type="checkbox" data-pid="' + esc(x.id) + '" data-d="' + propDelta(x) + '"' + (x.tick ? ' checked' : '') + '>') +
+      '<span class="id-pb"><b>' + esc(x.n) + '</b> <span class="mono mu">' + esc(x.t || '') + '</span> <span class="id-k ' + k[1] + '">' + k[0] + '</span>' +
+      '<span class="id-pw">' + esc(x.why || '') + '</span>' + (x.src ? '<span class="soon">' + esc(x.src) + '</span>' : '') + '</span>' +
+      '<span class="id-pto num">' + esc(from) + ' → ' + esc(to) + '<small>' + (info ? 'done' : +x.p && inv ? '≈ ' + chf0(inv * x.p / 100) + ' of ' + chf0(inv) : 'no money yet') + '</small></span></label>';
+  }).join('');
+  var n = items.filter(function (x) { return x.kind !== 'info'; }).length;
+  return '<section class="card id-props" id="idprops"><h3>From Friday’s check · tick what you want<span class="r">check of ' + esc(dm(P.d)) + ' · ' + n + ' waiting</span></h3>' +
+    '<p class="soon">Nothing goes into your list until you tick it and press Add. What you leave stays here until the next check replaces it.</p>' + rows +
+    '<div class="id-pbar"><button class="btn primary" data-act="propadd" id="propadd">Add ticked</button><button class="btn" data-act="propskip">Dismiss the rest</button>' +
+    '<span class="soon id-ptot" id="proptot"></span></div></section>';
+}
+// the running total under the list: ideas together must stay inside what your core leaves
+function propTotal() {
+  var el = $('proptot'); if (!el) return;
+  var n = 0, d = 0; [].forEach.call(document.querySelectorAll('#idprops input[data-pid]'), function (b) { if (b.checked) { n++; d += +b.getAttribute('data-d') || 0; } });
+  var room = 100 - coreMin(), t = Math.round((ideasPctNow() + d) * 10) / 10;
+  el.innerHTML = 'Ideas after this: <b class="' + (t > room ? 'neg' : '') + '">' + t + '%</b> of ' + room + '% · core ' + (Math.round((100 - t) * 10) / 10) + '%' + (t > room ? ' · over: each idea would be scaled down' : '');
+  var b = $('propadd'); if (b) { b.textContent = 'Add ticked (' + n + ')'; b.disabled = !n; }
+}
+function propsApply(ids, dismissRest) {
+  var P = propsGet(); if (!P) return Promise.resolve(0);
+  P.state = P.state || {}; var list = ideas(), chain = Promise.resolve(), added = [];
+  (P.items || []).forEach(function (x) {
+    if (P.state[x.id]) return;
+    if (ids.indexOf(x.id) < 0) { if (dismissRest || x.kind === 'info') P.state[x.id] = 'dismissed'; return; }
+    var t = String(x.t || '').toUpperCase(), have = findIdea(list, t, x.n), day = ymd(today());
+    if (!have) {
+      have = { id:Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name:x.n, ticker:t, date:day, source:x.src || '', views:[{ date:day, verdict:x.r || 'watch', text:x.x || x.why || '', pct:+x.p || 0, source:x.src || '' }], checks:[] };
+    } else {
+      have.checks = [{ date:day, verdict:x.r, pct:+x.p || 0, note:'Ticked by you from the check of ' + dm(P.d) + ': ' + (x.why || ''), price:null }].concat((have.checks || []).filter(function (c) { return c.date !== day; }));
+    }
+    if (x.m) setMove(have, P.d, x.src || '', x.m);
+    if (x.trig) setTrigger(have, x.trig, 'Claude');
+    P.state[x.id] = 'added'; added.push(x.n);
+    chain = chain.then(function () { return saveIdea(have); });
+  });
+  return chain.then(function () { return saveSetting('check_proposals', JSON.stringify(P)); }).then(function () { return added; });
 }
 // the latest call on an idea: a Friday check or a full view, whichever is newer
 function latest(i) {
@@ -435,6 +498,7 @@ function ideasHTML() {
   if (view === 'tax') return h + taxHTML();
   if (UI.idea) { var one = list.filter(function (i) { return i.id === UI.idea; })[0]; if (one) return h + ideaHTML(one); UI.idea = ''; }
   h += availHTML();
+  h += propsHTML();
   h += '<section class="card id-list"><h3>Your ideas<span class="r">since mentioned · vs world (' + esc(bench()) + ')</span></h3>';
   h += list.length ? listHTML(list) : '<p class="soon">No ideas yet. Tell me about one in the chat, or add it here.</p>';
   h += '<div class="bh-btns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="idadd">+ Add an idea</button>' +
@@ -607,4 +671,4 @@ function trigSave(id) {
 }
 function trigDel(id) { var i = ideas().filter(function (x) { return x.id === id; })[0]; if (!i) return Promise.resolve(); delete i.trigger; return saveIdea(i); }
 
-export { syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT, trigUp, trigSave, trigDel, trigState, backers, applyInbox };
+export { propsApply, propTotal, propsPending, syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT, trigUp, trigSave, trigDel, trigState, backers, applyInbox };

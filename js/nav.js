@@ -10,7 +10,7 @@ import { $, periodAt, periodLabel, txs } from './core.js';
 import { dashboardCharts, dashboardHTML, savingsChart } from './dashboard.js';
 import { calendarHTML } from './calendar.js';
 import { behaviourHTML } from './behaviour.js';
-import { ideasHTML } from './ideas.js';
+import { ideasHTML, propTotal } from './ideas.js';
 import { jointAcctHTML, wireBal } from './jointacct.js';
 import { pendingHTML } from './snapimport.js';
 import { goalsHTML } from './goals.js';
@@ -66,7 +66,7 @@ function draw() {
   else if (UI.page === 'calendar') v.innerHTML = calendarHTML();
   else if (UI.page === 'owed') v.innerHTML = owedHTML();
   else if (UI.page === 'behaviour') v.innerHTML = behaviourHTML();
-  else if (UI.page === 'ideas') v.innerHTML = ideasHTML();
+  else if (UI.page === 'ideas') { v.innerHTML = ideasHTML(); propTotal(); }
   else if (UI.page === 'joint') { v.innerHTML = jointAcctHTML(); wireBal(); }
   else v.innerHTML = soonHTML();
   if (UI.page === 'monthly') {

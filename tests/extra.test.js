@@ -719,6 +719,40 @@ module.exports = async function () {
     h.eq(Object.values(app.store.Settings).filter(function (r) { return /^idea_/.test(r.key) && !/benchmark/.test(r.key); }).length, 2, 'still two ideas');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Friday tick list: suggestions wait until ticked; Add puts in the ticked ones, the total warns, Dismiss clears', async function () {
+    var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
+    var ymd = require('./demo-data').ymd, d = ymd(new Date());
+    app.gas.drive.push({ id: 'p1', name: 'FlowFin ideas inbox p1.json', created: new Date(Date.now() - 9e4), text: JSON.stringify({ ideas: [
+      { n: 'Example Shops', t: 'EXS', d: d, s: 'your idea', v: { d: d, r: 'watch', p: 0, x: 'Watching.' } },
+      { n: 'Example Index', t: 'EXI', d: d, s: 'chat', v: { d: d, r: 'small', p: 10, x: 'Index.' } }] }) });
+    app.gas.drive.push({ id: 'p2', name: 'FlowFin ideas inbox p2 check.json', created: new Date(Date.now() - 6e4), text: JSON.stringify({ proposals: { d: d, items: [
+      { id: 'a', kind: 'up', t: 'EXS', n: 'Example Shops', r: 'small', p: 2, why: 'An investor added.', src: 'Investor X', tick: true, m: { act: 'up', note: 'added' } },
+      { id: 'b', kind: 'new', t: 'NEWCO', n: 'New Co', r: 'watch', p: 0, why: 'Newly disclosed.', src: 'Investor Y', x: '**What it is.** A made-up company.', trig: { k: 'below', v: 10, why: 'cheap', to: { r: 'small', p: 2 } } },
+      { id: 'c', kind: 'up', t: 'BIGCO', n: 'Big Co', r: 'small', p: 25, why: 'Too big on purpose.' },
+      { id: 'd', kind: 'info', t: 'EXI', n: 'Example Index', r: 'small', p: 10, why: 'Already applied.' }] } }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000); await pg.waitForTimeout(500);
+    var t = await pg.innerText('#idprops');
+    h.assert(/From Friday’s check/.test(t) && /3 waiting/.test(t) && /Example Shops/.test(t) && /New Co/.test(t) && /DONE BY THE CHECK/.test(t), 'tick list: ' + t);
+    h.assert(/watch 0% → small 2%/.test(t), 'from → to');
+    h.assert(/Add ticked \(1\)/.test(t) && /Ideas after this: 12%/.test(t), 'pre-ticked one, running total 10 + 2: ' + t);
+    h.eq(await pg.locator('.id-li:has-text("New Co")').count(), 0, 'not in your list before you tick it');
+    await pg.check('#idprops input[data-pid=c]'); t = await pg.innerText('#idprops');
+    h.assert(/Ideas after this: 37%/.test(t) && /over/.test(t), 'over the room warns: ' + t);
+    await pg.uncheck('#idprops input[data-pid=c]'); await pg.check('#idprops input[data-pid=b]');
+    await pg.click('[data-act=propadd]'); await h.settled(app, 10000); await pg.waitForTimeout(400);
+    var ideasNow = Object.values(app.store.Settings).filter(function (r) { return /^idea_[a-z0-9]+$/.test(r.key) && !/benchmark|proposals/.test(r.key); }).map(function (r) { return JSON.parse(r.value); });
+    var exs = ideasNow.filter(function (i) { return i.ticker === 'EXS'; })[0], neu = ideasNow.filter(function (i) { return i.ticker === 'NEWCO'; })[0];
+    h.assert(exs && exs.checks[0].verdict === 'small' && exs.checks[0].pct === 2 && /Ticked by you/.test(exs.checks[0].note), 'move up recorded as a dated check');
+    h.assert(neu && neu.views[0].verdict === 'watch' && /made-up company/.test(neu.views[0].text) && neu.trigger && neu.trigger.v === 10, 'new idea with write-up and trigger');
+    t = await pg.innerText('#view');
+    h.assert(/1 waiting/.test(t) && /Big Co/.test(t) && !/Example Shops<\/b>[\s\S]*MOVE UP/.test(t), 'only the unticked one waits: ' + t.slice(0, 500));
+    await pg.click('[data-act=propskip]'); await h.settled(app, 10000); await pg.waitForTimeout(300);
+    h.eq(await pg.locator('#idprops').count(), 0, 'dismissed: the list is gone');
+    // the same check arriving again does not bring them back
+    await pg.click('[data-act=idsync]'); await h.settled(app); await pg.waitForTimeout(300);
+    h.eq(await pg.locator('#idprops').count(), 0, 'stays gone');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Ideas list: in the plan / watch / pass, investor chips and filter, triggers you can hit, move up and set yourself', async function () {
     var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
     var ymd = require('./demo-data').ymd, d = ymd(new Date()), soon = ymd(new Date(Date.now() + 5 * 864e5));

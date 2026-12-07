@@ -13,7 +13,7 @@ import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoa
 import { importFiles } from './import.js';
 import { draw, drawNav, go } from './nav.js';
 import { saveSetting } from './settings.js';
-import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel } from './ideas.js';
+import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel, propsApply, propTotal } from './ideas.js';
 import { lastSalary } from './payday.js';
 import { KNOWN, parsePaste, readForm as hdReadForm, taxTSV, trades } from './holdings.js';
 import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js';
@@ -171,6 +171,10 @@ document.addEventListener('click', function (e) {
   if (act === 'idtrigk') { var keep = { v:($('trV') || {}).value, r:($('trR') || {}).value, p:($('trP') || {}).value, w:($('trW') || {}).value }; UI.idTrigK = a.getAttribute('data-v'); draw(); if ($('trR')) { $('trR').value = keep.r; $('trP').value = keep.p; $('trW').value = keep.w; } return; }
   if (act === 'idtrigsave') return trigSave(a.getAttribute('data-id')).then(function (ok) { if (ok) { UI.idTrigEdit = ''; UI.idTrigK = ''; toast('Trigger saved'); } draw(); });
   if (act === 'idtrigdel') return trigDel(a.getAttribute('data-id')).then(function () { toast('Trigger removed'); draw(); });
+  if (act === 'propadd' || act === 'propskip') {   // the Friday check's tick list (7.12.2026)
+    var pids = act === 'propadd' ? [].map.call(document.querySelectorAll('#idprops input[data-pid]:checked'), function (b) { return b.getAttribute('data-pid'); }) : [];
+    return propsApply(pids, act === 'propskip').then(function (added) { toast(added.length ? 'Added: ' + added.join(', ') : 'Dismissed'); draw(); });
+  }
   if (act === 'idtrigup') return trigUp(a.getAttribute('data-id')).then(function () { toast('Moved up: it’s in your split from today'); draw(); });
   if (act === 'idpaste') {
     return addFromCode(($('idCode') || {}).value).then(function (r) {
@@ -392,6 +396,7 @@ document.addEventListener('change', function (e) {
   var id = e.target.id;
   if (id === 'jtfile') return importFile(e.target.files && e.target.files[0]);
   if (id === 'jtcfile') return importFile(e.target.files && e.target.files[0]);   // a credit card statement (4.12.2026)
+  if (e.target.matches && e.target.matches('#idprops input[data-pid]')) return propTotal();
   if (id === 'jtKgFrom') { UI.jtKgFrom = e.target.value; return draw(); }
   if (FORM && /^sp_c\d+$/.test(id)) { readForm(); return drawModal(); }
   if (id === 'fscope') { UI.tx.scope = e.target.value; draw(); }

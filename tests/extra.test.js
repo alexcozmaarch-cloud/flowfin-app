@@ -617,7 +617,9 @@ module.exports = async function () {
     var capSel = 'section.bh-card:has-text("Collectibles this period") h3 .r';
     var capBefore = +(await pg.innerText(capSel)).replace(/.*· /, '').replace(/[^0-9]/g, '');
     await pg.click('[data-act=bhsale]'); await pg.fill('#bhfName', 'Old binder'); await pg.fill('#bhfAmt', '120'); await pg.click('[data-act=bhsalesave]'); await h.settled(app);
-    h.assert(Object.values(app.store.Transaction).some(function (x) { return x.type === 'refund' && x.category === 'Collectibles' && +x.amount === 120; }), 'sale saved');
+    var sold = function () { return Object.values(app.store.Transaction).some(function (x) { return x.type === 'refund' && x.category === 'Collectibles' && +x.amount === 120; }); };
+    for (var w = 0; w < 20 && !sold(); w++) await pg.waitForTimeout(100);   // the save can land just after the page settles
+    h.assert(sold(), 'sale saved');
     var capAfter = +(await pg.innerText(capSel)).replace(/.*· /, '').replace(/[^0-9]/g, '');
     h.eq(capAfter - capBefore, 120, 'cap grew by the sale');
     // quick update writes Wealth
@@ -725,6 +727,45 @@ module.exports = async function () {
     // nothing is imported twice
     await pg.click('[data-act=idopen][data-id=""]'); await pg.click('[data-act=idsync]'); await h.settled(app); await pg.waitForTimeout(300);
     h.eq(Object.values(app.store.Settings).filter(function (r) { return /^idea_/.test(r.key) && !/benchmark/.test(r.key); }).length, 2, 'still two ideas');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Buy list: this period’s buys with fees, whole Swiss shares saved up, tick bought, record units', async function () {
+    var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
+    var d = require('./demo-data').ymd(new Date());
+    app.gas.drive.push({ id: 'b1', name: 'FlowFin ideas inbox b1.json', created: new Date(Date.now() - 9e4), text: JSON.stringify({ ideas: [
+      { n: 'Example Swiss', t: 'EXCH.SW', d: d, s: 'chat', v: { d: d, r: 'small', p: 3, x: 'A Swiss share.' } },
+      { n: 'Example US', t: 'EXUS', d: d, s: 'chat', v: { d: d, r: 'small', p: 5, x: 'A US share.' } }] }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000); await pg.waitForTimeout(400);
+    var t = await pg.innerText('#idbl');
+    h.assert(/Buy list ·/.test(t) && /core 92% · ideas 8%/.test(t) && /available to invest this period/.test(t), 'header: ' + t);
+    h.assert(/Core\s/.test(t) && /Example US[\s\S]*fractions/.test(t) && /Example Swiss[\s\S]*saving up/.test(t), 'rows: ' + t);
+    h.assert(/0 of 2/.test(t), 'two lines to buy this period (core + the US slice): ' + t);
+    await pg.click('#idbl [data-act=blbuy][data-s=EXUS]'); await h.settled(app); await pg.waitForTimeout(300);
+    t = await pg.innerText('#idbl'); h.assert(/1 of 2/.test(t) && /Record units/.test(t), 'ticked: ' + t);
+    var st = Object.values(app.store.Settings).filter(function (r) { return /^buylist_/.test(r.key); })[0];
+    h.assert(st && JSON.parse(st.value).EXUS, 'tick saved for this period');
+    await pg.click('#idbl [data-act=blrec][data-s=EXUS]'); await pg.waitForTimeout(300);
+    h.eq(await pg.inputValue('#hd-t'), 'EXUS', 'trade form opened with the ticker');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Tax pack: Wealth › Tax shows what the return needs from the account lines, opens and copies them, documents tick off', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), y = new Date().getFullYear() - (new Date().getMonth() >= 9 ? 0 : 1), bal = 20000, rows = [];
+    for (var m = 0; m < 12; m++) { var dd = y + '-' + String(m + 1).padStart(2, '0') + '-';
+      [['27', 'EXAMPLE DAYCARE AG', -2000], ['26', 'EXAMPLE HEALTH INSURER', -500], ['05', 'EXAMPLE PHARMACY', -40], ['15', 'SALARY EXAMPLE', 9000]].forEach(function (q, j) { bal += q[2]; rows.push({ id: 'j' + m + j, date: dd + q[0], booking_date: dd + q[0], description: q[1], detail: q[1], amount: q[2], balance: bal, card: '', kind: q[2] > 0 ? 'credit' : 'dd' }); });
+      if (m % 3 === 2) { bal -= 1000; rows.push({ id: 'h' + m, date: dd + '28', booking_date: dd + '28', description: 'EXAMPLE MORTGAGE', detail: 'interest', amount: -1000, balance: bal, card: '', kind: 'dd' }); } }
+    rows.push({ id: 'dn', date: y + '-05-02', booking_date: y + '-05-02', description: 'Stiftung Example', detail: 'Spende', amount: -150, balance: bal, card: '', kind: 'other' });
+    data.JointTx = rows; data.Settings.push({ id: 'jc', key: 'joint_cfg', value: JSON.stringify({ startDay: 10, rules: [['DAYCARE', 'Kids', 'Daycare'], ['HEALTH INSURER', 'Health', 'Health insurance'], ['MORTGAGE', 'Home', 'Mortgage interest'], ['PHARMACY', 'Health', 'Pharmacy']], income: [['SALARY', 'Salary']] }) });
+    var app = await h.openApp({ data: data, hash: 'wealth' }), pg = app.page; await h.settled(app, 10000);
+    await pg.click('[data-act=wtab][data-v=tax]'); await pg.waitForTimeout(400);
+    var t = await pg.innerText('#taxpack');
+    h.assert(new RegExp('Tax return ' + y).test(t), 'year: ' + t.slice(0, 80));
+    h.assert(/Childcare \(daycare, 12 payments\)\s*24[’']000/.test(t), 'childcare: ' + t);
+    h.assert(/Health insurance premiums\s*6[’']000/.test(t) && /Health costs you paid yourself\s*480/.test(t) && /Mortgage interest\s*4[’']000/.test(t), 'health and mortgage: ' + t);
+    h.assert(/Donations[^\n]*\s*150/.test(t), 'donation found: ' + t);
+    await pg.click('[data-act=taxopen][data-v=child]'); await pg.waitForTimeout(200);
+    h.assert(/EXAMPLE DAYCARE AG/.test(await pg.innerText('#taxpack')) && await pg.locator('[data-act=taxcopy]').count() === 1, 'lines open');
+    await pg.click('[data-act=taxdoc][data-v=bank]'); await h.settled(app); await pg.waitForTimeout(200);
+    h.assert(/Documents to collect · 1 of 8/.test(await pg.innerText('#taxpack')), 'document ticked');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Friday tick list: suggestions wait until ticked; Add puts in the ticked ones, the total warns, Dismiss clears', async function () {
@@ -997,6 +1038,12 @@ module.exports = async function () {
     t = await pg.innerText('#jtlist');
     h.assert(/Hobby Shop Muster[\s\S]*Shopping › Hobbies & collectibles · credit card/.test(t), 'purchase listed in its month: ' + t.slice(0, 600));
     h.assert(/8[’']100|balance/.test(await pg.innerText('#view')), 'balance still from the account');
+    // subscriptions on the card: grouped by service, keep / cancel, what cancelling saves (8.12.2026)
+    var sb = await pg.innerText('#jtsubs');
+    h.assert(/Subscriptions & apps on the card/.test(sb) && /EXAMPLE SOFTWARE/.test(sb) && /EXAMPLE APPS/.test(sb) && /a year at this pace/.test(sb), 'subscriptions: ' + sb);
+    await pg.click('#jtsubs [data-act=subkc][data-k="EXAMPLE APPS"][data-v=cancel]'); await h.settled(app); await pg.waitForTimeout(300);
+    h.assert(/If you cancel what’s marked:\s*−20 a month, −244 a year/.test(await pg.innerText('#jtsubs')), 'saving: ' + await pg.innerText('#jtsubs'));
+    h.eq(JSON.parse(Object.values(app.store.Settings).filter(function (r) { return r.key === 'subs_choice'; })[0].value)['EXAMPLE APPS'], 'cancel', 'choice saved');
     // the same statement again adds nothing
     await pg.setInputFiles('#jtcfile', path.join(__dirname, 'fixtures', 'ubs-card-fake.pdf')); await pg.waitForFunction(function () { return UI.jtImport; }, null, { timeout: 15000 });
     h.assert(/0 new lines, 6 already in/.test(await pg.innerText('#jtimp')), 'dedupe');
@@ -1348,6 +1395,7 @@ module.exports = async function () {
     h.assert(/Wealth over time/.test(t) && /total profit/.test(t) && /in 5 years/.test(t) && /the projection assumes/i.test(t), 'card: ' + t.slice(0, 300));
     await pg.click('[data-act="woyears"][data-v="10"]'); await pg.waitForTimeout(200);
     h.assert(/in 10 years/.test(await pg.innerText('.wo-card')), 'horizon switch');
+    await pg.locator('#woSvg').scrollIntoViewIfNeeded();
     var box = await pg.locator('#woSvg').boundingBox(); await pg.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2); await pg.waitForTimeout(100);
     h.assert(/projected/.test(await pg.innerText('#woRo')), 'readout follows the pointer into the projection');
     h.noErrors(app); await app.ctx.close();

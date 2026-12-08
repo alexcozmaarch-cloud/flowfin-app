@@ -59,6 +59,8 @@ function draw() {
   // a redraw (sync finished, inbox arrived, a new version) must not wipe what you're typing (8.12.2026)
   var ae = document.activeElement, keep = ae && ae.id && v.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && !/^(checkbox|radio|file|button|submit)$/.test(ae.type) ?
     { id:ae.id, val:ae.value, s:ae.selectionStart, e:ae.selectionEnd } : null;
+  var typed = [];   // other fields you've filled in on the page (a half-filled form) are kept too
+  [].forEach.call(v.querySelectorAll('input[id], textarea[id]'), function (el) { if (!/^(checkbox|radio|file|button|submit|hidden)$/.test(el.type) && el.value !== el.defaultValue && (!keep || el.id !== keep.id)) typed.push([el.id, el.value]); });
   if (UI.page === 'dashboard') v.innerHTML = dashboardHTML();
   else if (UI.page === 'transactions') v.innerHTML = transactionsHTML();
   else if (UI.page === 'settings') v.innerHTML = settingsHTML();
@@ -72,6 +74,7 @@ function draw() {
   else if (UI.page === 'ideas') { v.innerHTML = ideasHTML(); propTotal(); }
   else if (UI.page === 'joint') { v.innerHTML = jointAcctHTML(); wireBal(); }
   else v.innerHTML = soonHTML();
+  typed.forEach(function (t) { var el = $(t[0]); if (el && el.value === el.defaultValue && el.value !== t[1]) el.value = t[1]; });
   if (keep) { var ne = $(keep.id); if (ne && /^(INPUT|TEXTAREA)$/.test(ne.tagName)) {
     var was = ne.value; ne.value = keep.val; ne.focus();
     try { if (keep.s !== null) ne.setSelectionRange(keep.s, keep.e); } catch (e) {}

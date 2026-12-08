@@ -4,14 +4,14 @@
 // Prices come from your Apps Script (API 5), which asks Yahoo Finance; they're kept on this phone for 12 hours.
 // Claude's views arrive as a paste code "FFIDEA:<base64 JSON>" written in the chat.
 import { post } from './api.js';
-import { $, addDays, chf0, daysBetween, esc, fmtCHF, lsGet, lsSet, pd, toast, today, ymd } from './core.js';
+import { $, addDays, chf0, daysBetween, esc, fmtCHF, lsGet, lsSet, pd, periodFor, toast, today, ymd } from './core.js';
 import { draw, topbar } from './nav.js';
 import { saveSetting } from './settings.js';
 import { setting } from './transactions.js';
 import { behaviourModel } from './behaviour.js';
 import { capHTML, VIX, SPX, GAUGE_FROM } from './capitulation.js';
-import { brokersHTML, sliceAdvice } from './brokers.js';
-import { holdingsHTML, taxHTML, holdingSymbols, buysOf, positions } from './holdings.js';
+import { brokersHTML, sliceAdvice, mainBroker, stockCost, perBuyCost } from './brokers.js';
+import { holdingsHTML, taxHTML, holdingSymbols, buysOf, positions, closeOn, fxOn } from './holdings.js';
 import { ownedFor, sectorFor } from './exposure.js';
 import { applySnapshots } from './snapimport.js';
 import { importRows } from './jointacct.js';
@@ -466,13 +466,71 @@ function coreNow() {
   var tot = 0, core = 0; P.forEach(function (p) { var v = p.cost; tot += v; if (isCore(p.t)) core += v; });
   return tot ? core / tot * 100 : null;
 }
-function allocHTML(list) {
+function split(list) {
   var inv = investable(), min = coreMin(), rows = list.map(function (i) { return { i:i, l:latest(i) }; }).filter(function (x) { return x.l && x.l.pct > 0; });
   var asked = rows.reduce(function (a, x) { return a + x.l.pct; }, 0), room = 100 - min, scale = asked > room ? room / asked : 1;
   var cn = coreNow(), refill = cn !== null && cn < min;   // core under its minimum: this period's money goes to the core first
   if (refill) scale = 0;
   rows.forEach(function (x) { x.p = Math.round(x.l.pct * scale * 10) / 10; });
-  var tot = rows.reduce(function (a, x) { return a + x.p; }, 0), coreP = 100 - tot, coreV = inv * coreP / 100;
+  var tot = rows.reduce(function (a, x) { return a + x.p; }, 0);
+  return { inv:inv, min:min, rows:rows, asked:asked, room:room, scale:scale, cn:cn, refill:refill, coreP:100 - tot };
+}
+// ─── this period's buy list (approved 8.12.2026, mockup "FlowFin Three More" #1) ───
+// The split above turned into what to buy at your broker this period, with the fee, and a tick when it's bought.
+// Swiss and London lines can't be bought in fractions at IBKR: their slice is saved up until it pays for a whole share.
+function periodKey() { return ymd(periodFor(today()).start); }
+function blState() { try { return JSON.parse(setting('buylist_' + periodKey(), '') || '{}'); } catch (e) { return {}; } }
+function fractional(sym, b) { return !/\.[A-Z]+$/.test(sym) && !(b.st && b.st.whole); }   // US lines: fractions where the broker offers them
+function periodsSince(d) {   // pay periods from d's period to now, this one included
+  var a = periodFor(pd(d)).start, b = periodFor(today()).start; return Math.max(1, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1);
+}
+function blRows(list) {
+  var S = split(list), b = mainBroker(), out = [], st = blState();
+  var core = { sym:CORE.sym, n:'Core', sub:CORE.name + ' · USD', p:S.coreP, etf:true };
+  out.push(core);
+  S.rows.forEach(function (x) { if (x.p > 0) out.push({ sym:String(x.i.ticker || '').toUpperCase(), n:x.i.name, sub:'', p:x.p, etf:isEtf(x.i), since:x.l.date }); });
+  out.forEach(function (r) {
+    r.v = S.inv * r.p / 100; r.done = st[r.sym] || '';
+    var c = r.sym ? closeOn(r.sym) : null, fx = c ? fxOn(c.ccy) : null; r.px = c && fx ? c.v * fx : null;
+    r.frac = r.sym && !r.etf && fractional(r.sym, b);
+    if (!r.sub) r.sub = r.etf ? 'ETF · whole shares' : r.frac ? 'fractions' : 'whole shares';
+    if (r.etf || r.frac) { r.buy = r.v; r.fee = r.etf ? perBuyCost(b, r.v) : stockCost(b, r.v); }
+    else {   // whole shares: saved up since your last buy (or since the idea went in at this share), at most a year
+      var last = buysOf(r.sym).map(function (t) { return t.d; }).pop(), from = last && (!r.since || last > r.since) ? ymd(addDays(pd(last), 1)) : r.since || periodKey();
+      r.saved = r.v * Math.min(12, periodsSince(from)); r.buy = r.px && r.saved >= r.px ? Math.floor(r.saved / r.px) * r.px : 0;
+      r.fee = r.buy ? stockCost(b, r.buy) : 0;
+    }
+  });
+  return { S:S, b:b, rows:out };
+}
+function buyListHTML(list) {
+  var B = blRows(list), S = B.S, p = periodFor(today()), rows = B.rows;
+  if (!S.inv) return '<section class="card id-bl" id="idbl"><h3>Buy list · ' + esc(dm(ymd(p.start))) + ' – ' + esc(dm(ymd(p.end))) + '<span class="r">' + esc(B.b.n) + '</span></h3><p class="soon">Nothing to invest yet this period: the list fills in once you’ve saved something.</p></section>';
+  var due = rows.filter(function (r) { return r.buy > 0; }), fees = due.reduce(function (a, r) { return a + (r.fee || 0); }, 0), spend = due.reduce(function (a, r) { return a + r.buy; }, 0);
+  var done = due.filter(function (r) { return r.done; }).length;
+  var tr = rows.map(function (r) {
+    var what = r.buy > 0 ? (r.etf ? 'whole shares' + (r.px ? ' · ≈ ' + Math.floor(r.buy / r.px) + ' × ' + chf0(r.px) : '') : r.frac ? (r.px ? (r.buy / r.px).toFixed(3) + ' share' : 'a fraction') : Math.round(r.buy / r.px) + ' share' + (Math.round(r.buy / r.px) > 1 ? 's' : '') + ' · saved ' + chf0(r.saved))
+      : r.px ? 'saving up · ' + chf0(r.saved) + ' of ' + chf0(r.px) + ' · ≈ ' + Math.ceil((r.px - r.saved) / Math.max(1, r.v)) + ' more period' + (Math.ceil((r.px - r.saved) / Math.max(1, r.v)) > 1 ? 's' : '') : 'saving up · ' + chf0(r.saved) + ' (price loads with the prices)';
+    return '<tr' + (r.done ? ' class="done"' : '') + '><td>' + (r.buy > 0 ? '<input type="checkbox" data-act="blbuy" data-s="' + esc(r.sym) + '"' + (r.done ? ' checked' : '') + ' aria-label="Bought ' + esc(r.n) + '">' : '') + '</td>' +
+      '<td><b>' + esc(r.n) + '</b> <span class="soon">' + esc(r.sym.replace('.L', ' · LSE').replace('.SW', ' · SIX')) + ' · ' + esc(r.sub) + '</span>' + (r.done ? ' <button class="linkbtn" data-act="blrec" data-s="' + esc(r.sym) + '">Record units →</button>' : '') + '</td>' +
+      '<td class="num r">' + r.p + '%</td><td class="num r">' + chf0(r.buy > 0 ? r.buy : r.v) + '</td><td class="r soon">' + esc(what) + '</td><td class="num r">' + (r.buy > 0 && r.fee !== null ? '≈ ' + fmtCHF.format(r.fee) : '—') + '</td></tr>';
+  }).join('');
+  return '<section class="card id-bl" id="idbl"><h3>Buy list · ' + esc(dm(ymd(p.start))) + ' – ' + esc(dm(ymd(p.end))) + '<span class="r">' + esc(B.b.n) + ' · core ' + Math.round(S.coreP) + '% · ideas ' + Math.round(100 - S.coreP) + '%</span></h3>' +
+    '<div class="id-bl-tiles"><div><b class="num">' + chf0(S.inv) + '</b><span>available to invest this period</span></div><div><b class="num">≈ ' + fmtCHF.format(fees) + '</b><span>fees for this period’s buys' + (spend ? ', ' + (fees / spend * 100).toFixed(1) + '%' : '') + '</span></div><div><b class="num">' + done + ' of ' + due.length + '</b><span>bought so far</span></div></div>' +
+    '<div class="tablewrap"><table class="id-bl-t"><tr><th></th><th>Buy</th><th class="r">Share</th><th class="r">CHF</th><th class="r">How</th><th class="r">Fee</th></tr>' + tr + '</table></div>' +
+    '<p class="soon">Tick a line when it’s bought, then record the units and price so the next list knows what you hold. Fees are estimates from the broker table. ' + (S.refill ? 'Your core is under its minimum, so this period everything goes to the core.' : 'Paused ideas drop out by themselves; anything you add from the Friday list joins here.') + '</p></section>';
+}
+function blToggle(sym) {
+  var st = blState(); if (st[sym]) delete st[sym]; else st[sym] = ymd(today());
+  return saveSetting('buylist_' + periodKey(), JSON.stringify(st));
+}
+function blRecord(sym) {
+  var c = closeOn(sym), r = blRows(ideas()).rows.filter(function (x) { return x.sym === sym; })[0];
+  UI.idView = 'holdings'; UI.hdErr = '';
+  UI.hdForm = { d:ymd(today()), k:'buy', t:sym, ccy:c ? c.ccy : /\.SW$/.test(sym) ? 'CHF' : 'USD', broker:mainBroker().n, px:c ? Math.round(c.v * 100) / 100 : null, sh:r && r.px && r.buy ? Math.round(r.buy / r.px * 10000) / 10000 : null };
+}
+function allocHTML(list) {
+  var S = split(list), inv = S.inv, min = S.min, rows = S.rows, asked = S.asked, room = S.room, scale = S.scale, cn = S.cn, refill = S.refill, coreP = S.coreP, coreV = inv * coreP / 100;
   var coreHow = coreV >= 200 || !inv ? '<i class="go">monthly</i> at IBKR, or a Yuh savings plan' : '<i class="wait">every 2nd month</i> at IBKR (London fee about USD 1–2 a buy), or monthly in a Yuh savings plan';
   var h = '<div class="id-alloc"><div class="lbl">Of what you save this period' + (inv ? ' (' + chf0(inv) + ' to invest)' : '') + '</div>' +
     '<div class="core"><span><b>Core · ' + esc(CORE.sym.replace('.L', '')) + '</b> ' + esc(CORE.name) + '<small class="id-how">' + coreHow + '</small></span><span class="num">' + (Math.round(coreP * 10) / 10) + '%</span><span class="num">' + (inv ? chf0(coreV) : '—') + '</span></div>' +
@@ -503,6 +561,7 @@ function ideasHTML() {
   h += list.length ? listHTML(list) : '<p class="soon">No ideas yet. Tell me about one in the chat, or add it here.</p>';
   h += '<div class="bh-btns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="idadd">+ Add an idea</button>' +
     ((UI.api || 1) >= 6 ? '<button class="btn" data-act="idsync">Check for Claude’s updates</button>' : '') + '</div>' + (UI.idAdd ? addHTML() : '') + '</section>';
+  h += buyListHTML(list);
   h += '<section class="card"><h3>Your split: core and ideas<span class="r">checked every Friday</span></h3>' + allocHTML(list) + '</section>';
   h += capHTML(list, latest);
   h += brokersHTML(investable(), stockSlice(list));
@@ -671,4 +730,4 @@ function trigSave(id) {
 }
 function trigDel(id) { var i = ideas().filter(function (x) { return x.id === id; })[0]; if (!i) return Promise.resolve(); delete i.trigger; return saveIdea(i); }
 
-export { propsApply, propTotal, propsPending, syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT, trigUp, trigSave, trigDel, trigState, backers, applyInbox };
+export { blToggle, blRecord, propsApply, propTotal, propsPending, syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT, trigUp, trigSave, trigDel, trigState, backers, applyInbox };

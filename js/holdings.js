@@ -186,4 +186,4 @@ function taxTSV(year) {
 // buys of an idea's ticker: for its chart and for ticking off its slice
 function buysOf(ticker) { var b = base(ticker); return trades().filter(function (t) { return t.k === 'buy' && base(t.t) === b; }); }
 
-export { trades, positions, posValue, holdingsValue, holdingsHTML, taxHTML, taxTSV, parsePaste, readForm, symbols as holdingSymbols, buysOf, KNOWN, num };
+export { closeOn, fxOn, trades, positions, posValue, holdingsValue, holdingsHTML, taxHTML, taxTSV, parsePaste, readForm, symbols as holdingSymbols, buysOf, KNOWN, num };

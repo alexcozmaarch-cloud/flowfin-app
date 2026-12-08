@@ -1187,3 +1187,27 @@ details.fold>summary:hover h3{color:var(--muted)}
 .id-pto{font-size:13px;text-align:right;white-space:nowrap}.id-pto small{display:block;color:var(--muted);font-size:11px}
 .id-pbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:2px solid var(--ink);padding-top:12px}.id-ptot{margin-left:auto}
 @media (max-width:560px){.id-prop{grid-template-columns:24px minmax(0,1fr)}.id-pto{grid-column:2;text-align:left}.id-ptot{margin-left:0}}
+/* buy list (8.12.2026) */
+.id-bl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:4px 0 12px}
+.id-bl-tiles>div{display:grid;gap:2px;padding:10px 12px 10px 0}.id-bl-tiles>div+div{border-left:1px solid var(--rule);padding-left:12px}.id-bl-tiles b{font-size:20px;font-weight:500}.id-bl-tiles span{font-size:12px;color:var(--muted)}
+.id-bl .tablewrap{overflow-x:auto}.id-bl-t{width:100%;border-collapse:collapse;font-size:14px}.id-bl-t th{text-align:left;font-weight:500;font-size:12px;color:var(--muted);border-bottom:1px solid var(--ink);padding:6px 8px 6px 0}
+.id-bl-t td{border-bottom:1px solid var(--rule);padding:8px 8px 8px 0;vertical-align:top}.id-bl-t .r{text-align:right}.id-bl-t td.r.soon{font-size:12.5px}
+.id-bl-t input{width:17px;height:17px;accent-color:var(--ink);cursor:pointer}.id-bl-t tr.done td{color:var(--muted)}
+.id-bl .linkbtn{background:none;border:0;padding:0;font:inherit;font-size:12.5px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;margin-left:6px}
+@media (max-width:560px){.id-bl-t th:nth-child(5),.id-bl-t td:nth-child(5){display:none}}
+/* Wealth › Tax pack (8.12.2026) */
+.w-tabs{margin:0 0 16px}
+.tx-t{width:100%;border-collapse:collapse;font-size:14px}.tx-t th{text-align:left;font-weight:500;font-size:12px;color:var(--muted);border-bottom:1px solid var(--ink);padding:6px 8px 6px 0}
+.tx-t td{border-bottom:1px solid var(--rule);padding:9px 8px 9px 0;vertical-align:top}.tx-t .r{text-align:right;white-space:nowrap}.tx-t tr.on>td{background:var(--bg)}
+.tx-pack .linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.tx-st{font-family:var(--f-mono);font-size:11px;border:1px solid currentColor;padding:0 5px;white-space:nowrap}.tx-st.pos{color:var(--good)}.tx-st.neg{color:var(--signal)}.tx-st.mu{color:var(--muted)}
+.tx-lines td{background:var(--bg)}.tx-lines table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:8px}.tx-lines table td{padding:4px 8px 4px 0;border-bottom:1px solid var(--rule)}.tx-lines .r{text-align:right}
+.tx-pack h4{font-size:13px;margin:18px 0 8px}.tx-docs{display:grid;gap:6px;font-size:14px}.tx-doc{display:flex;gap:8px;align-items:flex-start}.tx-doc input{width:17px;height:17px;margin-top:2px;accent-color:var(--ink)}
+/* card subscriptions (8.12.2026) */
+.jt-ktiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:4px 0 12px}
+.jt-ktiles>div{display:grid;gap:2px;padding:10px 12px 10px 0}.jt-ktiles>div+div{border-left:1px solid var(--rule);padding-left:12px}.jt-ktiles b{font-size:20px;font-weight:500}.jt-ktiles span{font-size:12px;color:var(--muted)}
+.jt-sub{display:grid;grid-template-columns:minmax(0,1fr) 2.4em 5.6em 8.5em;gap:10px;align-items:center;border-top:1px solid var(--rule);padding:7px 0;font-size:14px}
+.jt-sub.hd{border-top:0;font-size:12px;color:var(--muted)}.jt-sub.ended{opacity:.55}.jt-sub .num{text-align:right}
+.jt-new{font-family:var(--f-mono);font-size:10.5px;border:1px solid var(--good);color:var(--good);padding:0 4px}
+.jt-kc button{font-size:12px;padding:3px 9px}
+@media (max-width:560px){.jt-sub{grid-template-columns:minmax(0,1fr) 5em 7.5em}.jt-sub>span:nth-child(2){display:none}}

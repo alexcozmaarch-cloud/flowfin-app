@@ -554,6 +554,9 @@ function dailyModel(ov, r, room, n) {
   var first = firstTxDay(), mp = spendByDay(ov, r, addDays(from, -89), t);
   // an average needs some days behind it: the 30-day line starts after 14 days of history, the 90-day one after 30
   past.forEach(function (x) { var age = daysBetween(first, x.d) + 1; ['personal', 'spec'].forEach(function (k) { x[k + '30'] = age >= 14 ? movingAvg(mp, k, x.d, 30, first) : null; x[k + '90'] = age >= 30 ? movingAvg(mp, k, x.d, 90, first) : null; }); });
+  // the days ahead (8.12.2026): where the averages go if you spend nothing beyond what's scheduled or expected
+  days.forEach(function (x) { if (!x.future) return; var c = mp[x.key] = { personal:0, spec:0 }; ['personal', 'spec'].forEach(function (k) { c[k] = Math.max(0, x[k] - x.back[k]); }); });
+  days.forEach(function (x) { if (!x.future) return; var age = daysBetween(first, x.d) + 1; ['personal', 'spec'].forEach(function (k) { x[k + '30'] = age >= 14 ? movingAvg(mp, k, x.d, 30, first) : null; x[k + '90'] = age >= 30 ? movingAvg(mp, k, x.d, 90, first) : null; }); });
   return { days:days, past:past, sum:sum, room:room, first:first, full90:daysBetween(first, t) >= 89, spendDays:past.filter(function (x) { return x.free > 0.5; }).length };
 }
 // Two panes, like a price chart: top = what went out each day (stacked), bottom = 30- and 90-day averages per day
@@ -592,7 +595,7 @@ function daysHTML(M, m) {
   // grid and right-hand scale
   for (v = 0; v <= max1; v += st1) g += '<line x1="0" x2="' + PW + '" y1="' + y1(v).toFixed(1) + '" y2="' + y1(v).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (PW + 6) + '" y="' + (y1(v) + 3.5).toFixed(1) + '" class="t">' + chf0(v) + '</text>';
   for (v = 0; v <= max2; v += st2) g += '<line x1="0" x2="' + PW + '" y1="' + y2(v).toFixed(1) + '" y2="' + y2(v).toFixed(1) + '" stroke="var(--rule)"/>';
-  g += '<text x="0" y="' + (T1 - 8) + '" class="t">CHF a day</text><text x="0" y="' + (T2 - 8) + '" class="t">average a day · 30 d solid · 90 d dashed</text>';
+  g += '<text x="0" y="' + (T1 - 8) + '" class="t">CHF a day</text><text x="0" y="' + (T2 - 8) + '" class="t">average a day · 30 d solid · 90 d dashed</text>' + (M.days.length > M.past.length ? '<text x="' + ((todayI + 1) * bw + 4).toFixed(1) + '" y="' + (T2 - 8) + '" class="t">if nothing else is spent</text>' : '');
   // bars
   M.days.forEach(function (x, i) {
     var gap = bw > 8 ? 3 : bw > 3 ? 1 : 0, xx = i * bw + gap / 2, w = Math.max(0.8, bw - gap), cur = B1, tot = x.total, over = tot > max1, sc = over ? (B1 - T1 - 12) / tot : (B1 - T1) / max1, bars = '';
@@ -627,6 +630,9 @@ function daysHTML(M, m) {
   lines.forEach(function (l) {
     var pts = []; M.past.forEach(function (x, i) { if (x[l.k] !== null && x[l.k] !== undefined) pts.push(X(i).toFixed(1) + ',' + y2(x[l.k]).toFixed(1)); });
     if (pts.length > 1) g += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + l.c + '" stroke-width="' + l.w + '"' + (l.dash ? ' stroke-dasharray="' + l.dash + '"' : '') + ' stroke-linejoin="round"/>';
+    // projection: from today on, nothing spent beyond what's scheduled (lighter, same line style)
+    var fp = []; M.days.forEach(function (x, i) { if (i >= todayI && x[l.k] !== null && x[l.k] !== undefined) fp.push(X(i).toFixed(1) + ',' + y2(x[l.k]).toFixed(1)); });
+    if (fp.length > 1) g += '<polyline class="bh-proj" points="' + fp.join(' ') + '" fill="none" stroke="' + l.c + '" stroke-width="' + l.w + '" opacity=".4"' + (l.dash ? ' stroke-dasharray="' + l.dash + '"' : '') + ' stroke-linejoin="round"/>';
     if (last && last[l.k] !== null) tags.push({ y:y2(last[l.k]), t:last[l.k].toFixed(1), n:l.n, c:l.c, solid:!l.dash });
   });
   if (mode !== 'personal' && capDay > 0) tags.push({ y:y2(capDay), t:capDay.toFixed(1), n:'cap a day', c:'var(--signal)', cap:true });
@@ -668,6 +674,7 @@ function daysHTML(M, m) {
     box = '<div class="bh-daybox"><div class="bh-dayhead"><b>' + sel.d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }) + (sel.future ? ' · scheduled' : '') + '</b><button class="iconbtn" data-act="bhday" data-d="" aria-label="Close">×</button></div>' +
       (sel.items.length ? sel.items.map(function (it) { return '<div><span>' + esc(it.name) + (it.approx ? ' <small>expected</small>' : '') + '</span><span class="num">' + (it.amount < 0 ? '−' : '') + chf0(Math.abs(it.amount)) + '</span></div>'; }).join('') : '<p class="soon">Nothing ' + (sel.future ? 'scheduled' : 'spent') + '.</p>') +
       (!sel.future && sel.free > M.room ? '<div class="soon"><span>Over your room by</span><span class="num neg">' + chf0(sel.free - M.room) + '</span></div>' : '') +
+      (sel.future && sel.personal30 !== null && sel.personal30 !== undefined ? '<div class="soon"><span>Averages if nothing else is spent · personal ' + sel.personal30.toFixed(1) + ' / ' + (sel.personal90 === null ? '–' : sel.personal90.toFixed(1)) + ' · collectibles ' + (sel.spec30 === null ? '–' : sel.spec30.toFixed(1)) + ' / ' + (sel.spec90 === null ? '–' : sel.spec90.toFixed(1)) + '</span></div>' : '') +
       (!sel.future && sel.personal30 !== null ? '<div class="soon"><span>Personal average · 30 / 90 days</span><span class="num">' + sel.personal30.toFixed(1) + ' / ' + sel.personal90.toFixed(1) + '</span></div>' +
         '<div class="soon"><span>Collectibles average · 30 / 90 days</span><span class="num">' + sel.spec30.toFixed(1) + ' / ' + sel.spec90.toFixed(1) + '</span></div>' : '') + '</div>';
   }

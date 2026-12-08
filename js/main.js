@@ -471,6 +471,6 @@ document.addEventListener('ff:loaded', function () {
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(function (r) { if (r) r.update(); }).catch(function () {}); } catch (e) {} }
 
 // exposed for the diagnostic check only
-window.FF = { periodModel:periodModel, calcTotals:calcTotals, periodAt:periodAt, applyData:applyData, DATA:DATA };
+window.FF = { draw:draw, periodModel:periodModel, calcTotals:calcTotals, periodAt:periodAt, applyData:applyData, DATA:DATA };
 
 export { openDrill, wantAdd };

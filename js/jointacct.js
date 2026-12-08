@@ -554,6 +554,7 @@ function householdHTML() {
     target = (base + steps) / 12; ty = Pl.year || today().getFullYear() + 1;
   }
   var last = H.M[H.M.length - 1], yr = String(today().getFullYear()), thisY = H.M.filter(function (x) { return x.k.slice(0, 4) === yr; });
+  if (!thisY.length && H.M.length) { yr = String(+yr - 1); thisY = H.M.filter(function (x) { return x.k.slice(0, 4) === yr; }); }   // early January: last year until the new one has a month (8.12.2026)
   var avgY = thisY.length ? thisY.reduce(function (s, x) { return s + x.v; }, 0) / thisY.length : 0;
   var byY = {}; H.M.forEach(function (x) { byY[x.k.slice(0, 4)] = (byY[x.k.slice(0, 4)] || 0) + x.v; });
   var past = Object.keys(byY).filter(function (y) { return y !== yr; }).sort();
@@ -571,11 +572,11 @@ function householdHTML() {
   if (target !== null) { var x0 = ml + H.M.length * bw; o += '<line x1="' + x0.toFixed(1) + '" x2="' + W + '" y1="' + y(target).toFixed(1) + '" y2="' + y(target).toFixed(1) + '" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/><text x="' + (W - 2) + '" y="' + (y(target) - 6).toFixed(1) + '" text-anchor="end" fill="var(--good)">' + ty + ' plan ' + (target >= 0 ? '+' : '−') + chf0(Math.abs(target)) + '</text><text x="' + (x0 + 4).toFixed(1) + '" y="' + (Ht - 4) + '">' + ty + '</text>'; }
   var sg = function (v) { return (v >= 0 ? '+' : '−') + chf0(Math.abs(v)); };
   return '<section class="card hh-card"><h3>Household: saved each month<span class="r">joint account · ' + esc(H.savings || 'joint savings') + (H.withPersonal ? ' · your account' : '') + '</span></h3>' +
-    '<p class="jt-find">' + past.map(function (y) { return y + ' <b class="num ' + (byY[y] < 0 ? 'neg' : 'pos') + '">' + sg(byY[y]) + '</b>'; }).join(', ') + (thisY.length ? ', ' + yr + ' so far <b class="num ' + (byY[yr] < 0 ? 'neg' : 'pos') + '">' + sg(byY[yr]) + '</b>' : '') + '.' + (target !== null ? ' The ' + ty + ' plan asks for about <b class="num pos">' + sg(target) + '</b> a month.' : '') + '</p>' +
+    '<p class="jt-find">' + past.map(function (y) { return y + ' <b class="num ' + (byY[y] < 0 ? 'neg' : 'pos') + '">' + sg(byY[y]) + '</b>'; }).join(', ') + (thisY.length ? ', ' + yr + (String(today().getFullYear()) === yr ? ' so far' : '') + ' <b class="num ' + (byY[yr] < 0 ? 'neg' : 'pos') + '">' + sg(byY[yr]) + '</b>' : '') + '.' + (target !== null ? ' The ' + ty + ' plan asks for about <b class="num pos">' + sg(target) + '</b> a month.' : '') + '</p>' +
     '<div class="wo-hero"><div><b class="num ' + (last.v < 0 ? 'neg' : 'pos') + '">' + sg(last.v) + '</b><span>saved in ' + esc(mLab(last.k, true)) + '</span></div>' +
       '<div><b class="num ' + (avgY < 0 ? 'neg' : 'pos') + '">' + sg(avgY) + '</b><span>a month on average in ' + yr + ' (' + thisY.length + ' months)</span></div>' +
       (target !== null ? '<div><b class="num pos">' + sg(target) + '</b><span>a month in the ' + ty + ' plan</span></div>' : '<div></div>') +
-      '<div><b class="num">≈ ' + sg(Math.round(avgY * 12 / 100) * 100) + '</b><span>' + yr + ' at this pace</span></div></div>' +
+      (String(today().getFullYear()) === yr ? '<div><b class="num">≈ ' + sg(Math.round(avgY * 12 / 100) * 100) + '</b><span>' + yr + ' at this pace</span></div>' : '<div><b class="num ' + (byY[yr] < 0 ? 'neg' : 'pos') + '">' + sg(byY[yr]) + '</b><span>' + yr + ' in total</span></div>') + '</div>' +
     '<svg class="jt-chart" viewBox="0 0 ' + W + ' ' + Ht + '" role="img" aria-label="Household saved each month"><g font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--muted)">' + o + '</g></svg>' +
     '<p class="soon">Saved = how much these accounts grew in the month; payments in of 5’000 or more from elsewhere are left out as one-offs. A month without a statement is skipped.</p></section>';
 }

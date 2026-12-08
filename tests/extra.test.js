@@ -631,6 +631,9 @@ module.exports = async function () {
     var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000);
     h.eq(await pg.locator('.bh-dayhit').count(), 37, '30 days and 7 ahead');
     h.assert(await pg.locator('.bh-chart svg rect[fill="url(#bhHatch)"]').count() >= 1, 'scheduled day hatched');
+    h.assert(await pg.locator('.bh-chart .bh-proj').count() >= 2 && /if nothing else is spent/.test(await pg.innerText('.bh-chart')), 'averages projected over the days ahead');
+    var proj = await pg.evaluate(function () { var l = document.querySelector('.bh-chart .bh-proj').getAttribute('points').trim().split(' '); return l.length; });
+    h.assert(proj >= 7, 'projection runs from today to the last scheduled day: ' + proj);
     await pg.locator('.bh-dayhit[data-d="' + dstr(-2) + '"]').click(); await pg.waitForTimeout(200);
     h.assert(/TCG Cards - Cardshow/.test(await pg.innerText('.bh-daybox')), 'day details');
     await pg.locator('.bh-dayhit[data-d="' + dstr(3) + '"]').click(); await pg.waitForTimeout(200);

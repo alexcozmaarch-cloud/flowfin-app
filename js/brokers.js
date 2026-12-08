@@ -104,4 +104,4 @@ function brokersHTML(inv, slice) {
   return h;
 }
 
-export { brokersHTML, yearCost, stockCost, sensibleFrom, sliceAdvice, mainBroker, DEFAULT as BROKERS_DEFAULT };
+export { perBuy as perBuyCost, brokersHTML, yearCost, stockCost, sensibleFrom, sliceAdvice, mainBroker, DEFAULT as BROKERS_DEFAULT };

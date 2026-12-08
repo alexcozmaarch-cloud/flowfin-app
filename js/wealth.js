@@ -1,5 +1,6 @@
 // FlowFin · Wealth & Assets and the month-end model.
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
+import { taxPackHTML, taxYear } from './taxpack.js';
 import { removeWithUndo } from './bin.js';
 import { deleteRow, saveRow } from './api.js';
 import { truthy } from './budgets.js';
@@ -136,6 +137,11 @@ function wealthHTML() {
   if (!acc.length && !arch.length) {
     return h + '<section class="card"><h3>No accounts yet</h3><p class="soon" style="margin:0">Import NetWorthEntry.csv and AssetSnapshot.csv in <button class="navlink" data-nav="settings">Settings → Import data</button>, or add your first account.</p></section>';
   }
+  // tabs: the overview, and the tax return pack (8.12.2026)
+  var wt = UI.wTab || 'overview', ty = taxYear();
+  h += '<span class="seg2 w-tabs" role="radiogroup" aria-label="View">' + [['overview', 'Overview'], ['tax', 'Tax ' + ty]].map(function (o) {
+    return '<button role="radio" aria-checked="' + (wt === o[0]) + '" class="' + (wt === o[0] ? 'on' : '') + '" data-act="wtab" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>';
+  if (wt === 'tax') return h + taxPackHTML();
   var ms = monthEnds(), cur = ms[ms.length - 1], prev = ms.length > 1 ? ms[ms.length - 2] : null;
   var gain = cur.invValue - cur.invested, end = mEnd(cur.key), left = daysBetween(today(), end);
   h += '<section class="hero"><div class="main"><div class="eyebrow">Net worth · ' + esc(mName(cur.key)) + ' so far</div>' +

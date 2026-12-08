@@ -1,5 +1,6 @@
 // FlowFin · Entry point: delegated events and boot. Loaded by index.html after js/config.js.
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
+import { taxPackList, taxDocToggle } from './taxpack.js';
 import { markPaid, writeOff } from './owed.js';
 import { normDesc, recurringItems } from './recurring.js';
 import { emptyBin, forget, removeWithUndo, restore } from './bin.js';
@@ -13,14 +14,14 @@ import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoa
 import { importFiles } from './import.js';
 import { draw, drawNav, go } from './nav.js';
 import { saveSetting } from './settings.js';
-import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel, propsApply, propTotal } from './ideas.js';
+import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel, propsApply, propTotal, blToggle, blRecord } from './ideas.js';
 import { lastSalary } from './payday.js';
 import { KNOWN, parsePaste, readForm as hdReadForm, taxTSV, trades } from './holdings.js';
 import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js';
 import { behaviourModel, quickSave, readBhForm, saleRow, saveLabel, wantPark, wantDone } from './behaviour.js';
 import { startMic, voicePreview } from './voicetest.js';
 import { keepBoth } from './dupes.js';
-import { importFile, logPayback, saveImport, saveOverride, saveSavingsEntry } from './jointacct.js';
+import { importFile, logPayback, saveImport, saveOverride, saveSavingsEntry, saveSubChoice } from './jointacct.js';
 import { applyPending, dropPending } from './snapimport.js';
 import { FORM, addCustomSub, autofill, fxInfo, paintTagChips, searchWithout, toggleTag, closeModal, drawModal, filteredTx, hideSugg, openTx, paintSugg, pickSugg, readForm, recalcFx, ruleFromForm, saveForm, saveMany, splitRest, subsOf, suggestedRules, tagsOf } from './transactions.js';
 import { WFORM, accounts, closeWForm, deleteAcct, drawAcct, isArchived, openAcct, openUpdate, readAcct, saveAcct, saveUpdate } from './wealth.js';
@@ -171,6 +172,14 @@ document.addEventListener('click', function (e) {
   if (act === 'idtrigk') { var keep = { v:($('trV') || {}).value, r:($('trR') || {}).value, p:($('trP') || {}).value, w:($('trW') || {}).value }; UI.idTrigK = a.getAttribute('data-v'); draw(); if ($('trR')) { $('trR').value = keep.r; $('trP').value = keep.p; $('trW').value = keep.w; } return; }
   if (act === 'idtrigsave') return trigSave(a.getAttribute('data-id')).then(function (ok) { if (ok) { UI.idTrigEdit = ''; UI.idTrigK = ''; toast('Trigger saved'); } draw(); });
   if (act === 'idtrigdel') return trigDel(a.getAttribute('data-id')).then(function () { toast('Trigger removed'); draw(); });
+  if (act === 'subkc') return saveSubChoice(a.getAttribute('data-k'), a.getAttribute('data-v')).then(function () { draw(); });   // card subscriptions (8.12.2026)
+  if (act === 'wtab') { UI.wTab = a.getAttribute('data-v'); return draw(); }   // Wealth › Tax (8.12.2026)
+  if (act === 'taxopen') { var tk = a.getAttribute('data-v'); UI.taxOpen = UI.taxOpen === tk ? '' : tk; return draw(); }
+  if (act === 'taxideas') { UI.idView = 'tax'; return go('ideas'); }
+  if (act === 'taxdoc') return taxDocToggle(a.getAttribute('data-v')).then(function () { draw(); });
+  if (act === 'taxcopy') { var tsv = taxPackList(a.getAttribute('data-v')); try { navigator.clipboard.writeText(tsv).then(function () { toast('Copied: paste into a spreadsheet'); }, function () { toast('Couldn’t copy here'); }); } catch (e) { toast('Couldn’t copy here'); } return; }
+  if (act === 'blbuy') return blToggle(a.getAttribute('data-s')).then(function () { draw(); });   // buy list (8.12.2026)
+  if (act === 'blrec') { blRecord(a.getAttribute('data-s')); window.scrollTo(0, 0); return draw(); }
   if (act === 'propadd' || act === 'propskip') {   // the Friday check's tick list (7.12.2026)
     var pids = act === 'propadd' ? [].map.call(document.querySelectorAll('#idprops input[data-pid]:checked'), function (b) { return b.getAttribute('data-pid'); }) : [];
     return propsApply(pids, act === 'propskip').then(function (added) { toast(added.length ? 'Added: ' + added.join(', ') : 'Dismissed'); draw(); });

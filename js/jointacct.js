@@ -819,6 +819,44 @@ var CCGROUPS = [['Food & eating out', function (x) { return x.g === 'Food'; }], 
   ['Subscriptions & apps', function (x) { return x.s === 'Subscriptions & apps'; }], ['Shopping', function (x) { return x.g === 'Shopping'; }], ['Travel', function (x) { return x.g === 'Travel'; }],
   ['Getting around', function (x) { return x.g === 'Getting around' || x.g === 'Car'; }], ['Sent by TWINT', function (x) { return x.s === 'Sent by TWINT'; }], ['Other', function () { return true; }]];
 function ccGroup(x) { for (var i = 0; i < CCGROUPS.length; i++) if (CCGROUPS[i][1](x)) return CCGROUPS[i][0]; return 'Other'; }
+// ─── subscriptions on the card (approved 8.12.2026, mockup "FlowFin Three More" #3) ───
+// Repeat charges from the card statements, grouped by service, with a keep / cancel list. Your choices stay in Settings.
+var SVC = [[/anthropic|claude/i, 'Anthropic'], [/openai|chatgpt/i, 'ChatGPT'], [/github/i, 'GitHub'], [/apify/i, 'Apify'], [/base44/i, 'Base44'], [/capcut/i, 'CapCut'],
+  [/google ?one|google \*google one/i, 'Google One'], [/google/i, 'Google'], [/apple\.com|itunes/i, 'Apple'], [/patreon/i, 'Patreon'], [/spotify/i, 'Spotify'], [/netflix/i, 'Netflix'],
+  [/adobe/i, 'Adobe'], [/microsoft|msft/i, 'Microsoft'], [/dropbox/i, 'Dropbox'], [/notion/i, 'Notion'], [/canva/i, 'Canva'], [/midjourney/i, 'Midjourney'], [/disney/i, 'Disney+'], [/youtube/i, 'YouTube']];
+function svcOf(x) { var d = x.r.description || ''; for (var i = 0; i < SVC.length; i++) if (SVC[i][0].test(d)) return SVC[i][1]; return x.s === 'Subscriptions & apps' ? d.replace(/\b(paypal|sp)\s*\*?\s*/i, '').replace(/[\d*#].*$/, '').trim().split(/\s+/).slice(0, 2).join(' ') : ''; }
+function subsChoice() { try { return JSON.parse(setting('subs_choice', '') || '{}'); } catch (e) { return {}; } }
+function subsModel(M) {
+  var by = {}, stm = Object.keys(M.CS.by).sort(), last = stm[stm.length - 1], prev = stm[stm.length - 2];
+  M.L.forEach(function (x) {
+    if (!x.cc || x.t === 'move') return; var k = svcOf(x); if (!k) return; var st = cardStmt(x.r);
+    var S = by[k] || (by[k] = { k:k, per:{}, n:0, tot:0, fee:0 }); S.per[st] = (S.per[st] || 0) - x.a; S.n++; S.tot -= x.a;
+    var f = String(x.r.detail || '').match(/fee (\d+\.\d\d)/); if (f) S.fee += +f[1]; else if (/;\s*[A-Z]{3} [\d']+\.\d\d/.test(x.r.detail || '')) S.fee -= x.a * 0.0175 / 1.0175;
+  });
+  var L = Object.keys(by).map(function (k) { var S = by[k], ms = Object.keys(S.per).length; S.month = S.tot / Math.max(1, stm.filter(function (m) { return m >= Object.keys(S.per).sort()[0]; }).length); S.last = S.per[last] || 0;
+    S.nLast = M.L.filter(function (x) { return x.cc && svcOf(x) === k && cardStmt(x.r) === last; }).length; S.isNew = !!(prev && S.per[last] && !Object.keys(S.per).some(function (m) { return m < last; }) && stm.length > 1); S.ended = !!(prev && !S.per[last] && S.per[prev]); S.ms = ms; return S; })
+    .sort(function (a, b) { return b.last - a.last || b.tot - a.tot; });
+  return { L:L, last:last, n:stm.length };
+}
+function subsHTML(M) {
+  var S = subsModel(M); if (!S.L.length) return '';
+  var C = subsChoice(), cur = S.L.filter(function (x) { return x.last > 0; }), mTot = cur.reduce(function (a, x) { return a + x.last; }, 0), fees = cur.reduce(function (a, x) { return a + x.fee / Math.max(1, x.ms); }, 0);
+  var yr = S.L.reduce(function (a, x) { return a + (x.ended ? 0 : x.month); }, 0) * 12, cut = S.L.filter(function (x) { return C[x.k] === 'cancel' && !x.ended; }).reduce(function (a, x) { return a + x.month; }, 0);
+  var rows = S.L.map(function (x) {
+    var ch = C[x.k] || '';
+    return '<div class="jt-sub' + (x.ended ? ' ended' : '') + '"><span><b>' + esc(x.k) + '</b>' + (x.isNew ? ' <span class="jt-new">NEW</span>' : '') + (x.ended ? ' <span class="soon">ended</span>' : '') + (x.nLast > 2 ? ' <span class="soon">' + x.nLast + ' charges, billed by use</span>' : '') + '</span>' +
+      '<span class="num">' + (x.nLast || '') + '</span><span class="num">' + (x.last ? fmtCHF.format(x.last) : '—') + '</span>' +
+      (x.ended ? '<span></span>' : '<span class="seg2 jt-kc" role="radiogroup" aria-label="Keep ' + esc(x.k) + '?">' + [['keep', 'Keep'], ['cancel', 'Cancel']].map(function (o) {
+        return '<button role="radio" aria-checked="' + (ch === o[0]) + '" class="' + (ch === o[0] ? 'on' : '') + '" data-act="subkc" data-k="' + esc(x.k) + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>') + '</div>';
+  }).join('');
+  var lastD = S.last ? pd(S.last).toLocaleDateString('en-GB', { month:'long' }) : '';
+  return '<section class="card jt-card" id="jtsubs"><h3>Subscriptions &amp; apps on the card<span class="r">' + cur.length + ' services · ' + cur.reduce(function (a, x) { return a + x.nLast; }, 0) + ' charges on the ' + esc(lastD) + ' statement</span></h3>' +
+    '<div class="jt-ktiles"><div><b class="num neg">' + chf0(mTot) + '</b><span>on the latest statement</span></div><div><b class="num">≈ ' + chf0(yr) + '</b><span>a year at this pace' + (S.n > 1 ? ' (' + S.n + ' statements)' : '') + '</span></div><div><b class="num">≈ ' + fmtCHF.format(fees) + '</b><span>a month of 1.75% foreign-currency surcharge</span></div></div>' +
+    '<div class="jt-subs"><div class="jt-sub hd"><span>Service</span><span>×</span><span>CHF</span><span>Keep?</span></div>' + rows + '</div>' +
+    (cut ? '<p class="jt-lead"><b>If you cancel what’s marked:</b> <span class="num pos">−' + chf0(cut) + ' a month, −' + chf0(cut * 12) + ' a year</span>.</p>' : '<p class="soon">Mark what you’d cancel to see what it saves.</p>') +
+    '<p class="soon">Each new statement adds a month: a service seen for the first time is marked new, one that stops shows as ended. The names come from the card statements only.</p></section>';
+}
+function saveSubChoice(k, v) { var C = subsChoice(); if (C[k] === v) delete C[k]; else C[k] = v; return saveSetting('subs_choice', JSON.stringify(C)); }
 function cardHTML(M) {
   var CS = M.CS, bills = M.L.filter(function (x) { return isCardBill(x.r); }), stm = Object.keys(CS.by).sort().reverse();
   if (!bills.length && !stm.length) return '';
@@ -850,7 +888,7 @@ function cardHTML(M) {
     '<h4>' + (n ? 'Card spending by group · ' + n + ' statement' + (n === 1 ? '' : 's') + ', ' + chf0(tot) : 'Then the card spending by group') + '</h4>' + rowsH +
     (n && fees >= 0.5 ? '<p class="soon">Foreign-currency surcharges (1.75%): about <b class="num">' + fmtCHF.format(fees) + '</b>. Software billed from abroad pays it every month.</p>' : '') +
     '<p class="soon">' + (n ? '' : 'Hatched = waiting for the statements. ') + 'The card bill on your account becomes a move, so nothing counts twice.</p></div></div>' +
-    (n ? '<ul class="jt-stm">' + stH + '</ul>' : '') + '</section>';
+    (n ? '<ul class="jt-stm">' + stH + '</ul>' : '') + '</section>' + subsHTML(M);
 }
 
 // ─── reading UBS files ────────────────────────────────────────────────────
@@ -1025,4 +1063,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { parseCardText, householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { saveSubChoice, withAcct, parseCardText, householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

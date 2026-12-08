@@ -209,10 +209,15 @@ module.exports = async function () {
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Settings · Say it test: a typed sentence shows what would be filled in', async function () {
-    var app = await h.openApp({ data: demo.data, hash: 'settings' }), pg = app.page;
+    var app = await h.openApp({ data: demo.data, hash: 'settings' }), pg = app.page; await h.settled(app, 10000);
     await pg.fill('#vttext', '45 francs training shorts, hobbies, credit card'); await pg.waitForTimeout(200);
     var t = await pg.innerText('#vtOut');
     h.assert(/45 CHF/.test(t) && /Training shorts/.test(t) && /Hobbies/.test(t) && /Credit card/.test(t), t);
+    // a redraw while you type (a sync finishing) keeps the text, the cursor and the preview (8.12.2026)
+    await pg.focus('#vttext'); await pg.evaluate(function () { FF.draw(); }); await pg.waitForTimeout(150);
+    h.eq(await pg.inputValue('#vttext'), '45 francs training shorts, hobbies, credit card', 'text kept');
+    h.assert(await pg.evaluate(function () { return document.activeElement && document.activeElement.id === 'vttext'; }), 'still typing there');
+    h.assert(/Training shorts/.test(await pg.innerText('#vtOut')), 'preview kept');
     await pg.click('[data-act=vtmic]'); await pg.waitForFunction(function () { return /mic/i.test(document.getElementById('vtStatus').innerText); }, null, { timeout: 3000 }).catch(function () {});
     h.assert(/mic/i.test(await pg.innerText('#vtStatus')), 'mic status shown');
     h.noErrors(app); await app.ctx.close();

@@ -597,6 +597,7 @@ function daysHTML(M, m) {
   for (v = 0; v <= max2; v += st2) g += '<line x1="0" x2="' + PW + '" y1="' + y2(v).toFixed(1) + '" y2="' + y2(v).toFixed(1) + '" stroke="var(--rule)"/>';
   g += '<text x="0" y="' + (T1 - 8) + '" class="t">CHF a day</text><text x="0" y="' + (T2 - 8) + '" class="t">average a day · 30 d solid · 90 d dashed</text>' + (M.days.length > M.past.length ? '<text x="' + ((todayI + 1) * bw + 4).toFixed(1) + '" y="' + (T2 - 8) + '" class="t">if nothing else is spent</text>' : '');
   // bars
+  var LAB = null;
   M.days.forEach(function (x, i) {
     var gap = bw > 8 ? 3 : bw > 3 ? 1 : 0, xx = i * bw + gap / 2, w = Math.max(0.8, bw - gap), cur = B1, tot = x.total, over = tot > max1, sc = over ? (B1 - T1 - 12) / tot : (B1 - T1) / max1, bars = '';
     DAY_KEYS.forEach(function (k) {
@@ -605,7 +606,12 @@ function daysHTML(M, m) {
     });
     if (x.backTotal > 0) { var dn = B1 + 1;   // money back: hollow bars under the line, at most 22px deep
       DAY_KEYS.forEach(function (k) { if (!(x.back[k] > 0)) return; var hb = Math.max(1.5, Math.min(22, x.back[k] * (B1 - T1) / max1)); bars += '<rect class="bh-back" x="' + (xx + 0.5).toFixed(1) + '" y="' + dn.toFixed(1) + '" width="' + Math.max(0.6, w - 1).toFixed(1) + '" height="' + hb.toFixed(1) + '" fill="var(--paper)" stroke="' + COL[k] + '" stroke-width="1"/>'; dn += hb; }); }
-    if (over && nd <= 31) bars += '<rect x="' + xx.toFixed(1) + '" y="' + (T1 + 22) + '" width="' + w.toFixed(1) + '" height="4" fill="var(--paper)"/><text x="' + (xx + w / 2).toFixed(1) + '" y="' + (cur - 4).toFixed(1) + '" text-anchor="middle" class="t">' + chf0(tot) + '</text>';
+    if (over && nd <= 31) {   // cut bars carry their total; neighbours' labels step up instead of overlapping (8.12.2026)
+      var lt = chf0(tot), lw = lt.length * 6.6 + 4, lx = xx + w / 2, ly = cur - 4;
+      if (LAB && lx - LAB.x < (lw + LAB.w) / 2 && LAB.y >= ly - 1) ly = LAB.y - 12;
+      LAB = { x:lx, w:lw, y:ly };
+      bars += '<rect x="' + xx.toFixed(1) + '" y="' + (T1 + 22) + '" width="' + w.toFixed(1) + '" height="4" fill="var(--paper)"/><text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" class="t bh-halo">' + lt + '</text>';
+    }
     if (UI.bhDay === x.key) selI = i;
     g += '<g class="bh-dayhit" data-act="bhday" data-d="' + x.key + '" role="button" tabindex="0" aria-label="' + x.d.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' }) + ': ' + chf0(tot) + (x.future ? ' scheduled' : '') + '">' +
       '<rect x="' + (i * bw).toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + H + '" fill="transparent"/>' + bars + '</g>';

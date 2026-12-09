@@ -1397,11 +1397,26 @@ module.exports = async function () {
     h.assert(/in 10 years/.test(await pg.innerText('.wo-card')), 'horizon switch');
     await pg.click('[data-act="woyears"][data-v="0.5"]'); await pg.waitForTimeout(200);
     h.assert(/in 6 months/.test(await pg.innerText('.wo-card')), '6-month horizon (9.12.2026)');
+    h.assert(/All your history[\s\S]*and the next 6 months/.test(await pg.innerText('.wo-card')), 'short history: all of it');
     h.assert(new RegExp(String(new Date().getFullYear() + 1)).test(await pg.evaluate(function () { return document.getElementById('woSvg').textContent; })), 'the year is named on the axis');
     await pg.click('[data-act="woyears"][data-v="10"]'); await pg.waitForTimeout(200);
     await pg.locator('#woSvg').scrollIntoViewIfNeeded();
     var box = await pg.locator('#woSvg').boundingBox(); await pg.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2); await pg.waitForTimeout(100);
     h.assert(/projected/.test(await pg.innerText('#woRo')), 'readout follows the pointer into the projection');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Wealth over time: the period reaches back as far as it projects ahead', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), D = require('./demo-data'), t0 = new Date();
+    data.NetWorthEntry.push({ id: 'longacc', name: 'Long savings', account_type: 'savings', currency: 'CHF', current_value: 30000, exchange_rate: 1 });
+    for (var m = 30; m >= 1; m--) { var d = new Date(t0.getFullYear(), t0.getMonth() - m + 1, 0); data.AssetSnapshot.push({ id: 'ls' + m, entry_id: 'longacc', date: D.ymd(d), value: 30000 - m * 300, exchange_rate: 1 }); }
+    var app = await h.openApp({ data: data, hash: 'wealth' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(300);
+    await pg.click('[data-act="woyears"][data-v="0.5"]'); await pg.waitForTimeout(200);
+    var lab = await pg.evaluate(function () { return document.getElementById('woSvg').getAttribute('aria-label'); });
+    var six = new Date(t0.getFullYear(), t0.getMonth() - 6, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    h.assert(lab.indexOf(six) >= 0, '6 m starts six months back: ' + lab + ' vs ' + six);
+    h.assert(/The last 6 months and the next 6 months/.test(await pg.innerText('.wo-card')), 'caption');
+    await pg.click('[data-act="woyears"][data-v="5"]'); await pg.waitForTimeout(200);
+    h.assert(/All your history/.test(await pg.innerText('.wo-card')), '5 yrs: all 30 months');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Day by day: 30 days by default, longer windows (90d, 6m, 1y) back to where the history starts', async function () {

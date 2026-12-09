@@ -51,8 +51,9 @@ function overHTML(ms, acc, savedFn) {
   var H = history(ms, acc); if (!H.length) return '';
   var years = UI.woYears || 5, J = project(H, Math.round(years * 12), savedFn), hzn = years < 1 ? Math.round(years * 12) + ' months' : years + ' year' + (years > 1 ? 's' : ''), P = J.P, last = H[H.length - 1], prev = H.length > 1 ? H[H.length - 2] : null;
   var profit = last.net - last.put, end = P[P.length - 1];
+  var Hv = H.slice(-(Math.round(years * 12) + 1));   // the period reaches both ways: as far back as it projects ahead (9.12.2026)
   var kinds = KINDS.filter(function (g) { return H.some(function (h) { return h.by[g.k] > 0; }); });
-  var h = '<section class="card wo-card"><h3>Wealth over time<span class="r"><span class="seg2" role="radiogroup" aria-label="Projection">' + [0.5, 1, 3, 5, 10].map(function (y) {
+  var h = '<section class="card wo-card"><h3>Wealth over time<span class="r"><span class="seg2" role="radiogroup" aria-label="Period: back and ahead">' + [0.5, 1, 3, 5, 10].map(function (y) {
       return '<button role="radio" aria-checked="' + (y === years) + '" class="' + (y === years ? 'on' : '') + '" data-act="woyears" data-v="' + y + '">' + (y < 1 ? Math.round(y * 12) + ' m' : y + (y === 1 ? ' yr' : ' yrs')) + '</button>'; }).join('') + '</span></span></h3>' +
     '<div class="wo-hero"><div><b class="num big">' + sw0(last.net) + '</b><span>net worth · ' + esc(mLabel(last.key, true)) + (last.final ? '' : ' so far') + '</span></div>' +
     (prev ? '<div><b class="num ' + (last.chg >= 0 ? 'pos' : 'neg') + '">' + (last.chg >= 0 ? '+' : '−') + sw0(Math.abs(last.chg)) + '</b><span>this month · market ' + (last.market >= 0 ? '+' : '−') + sw0(Math.abs(last.market)) + ' · you ' + (last.you >= 0 ? '+' : '−') + sw0(Math.abs(last.you)) + '</span></div>' : '<div></div>') +
@@ -61,7 +62,8 @@ function overHTML(ms, acc, savedFn) {
     '<div class="wo-keys">' + kinds.slice().reverse().map(function (g) { return '<span><i style="background:' + g.c + ';opacity:.65"></i>' + g.n + ' <b class="num">' + sw0(last.by[g.k]) + '</b></span>'; }).join('') +
       '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="2 3"/></svg>What you put in</span>' +
       '<span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Projection · likely range</span></div>' +
-    '<div class="wo-chart">' + svg(H, P, kinds) + '</div><div class="wo-ro" id="woRo">' + readout(H, P, H.length - 1) + '</div>' +
+    '<div class="wo-chart">' + svg(Hv, P, kinds) + '</div><div class="wo-ro" id="woRo">' + readout(Hv, P, Hv.length - 1) + '</div>' +
+    '<p class="soon wo-span">' + (Hv.length < H.length ? 'The last ' + hzn + ' and the next ' + hzn + '.' : 'All your history' + (H.length > 1 ? ' (since ' + esc(mLabel(H[0].key, true)) + ')' : '') + ' and the next ' + hzn + '.') + '</p>' +
     '<div class="lbl">The projection assumes</div><div class="wo-ass">' +
       '<div><b class="num">' + (J.add >= 0 ? '+' : '−') + sw0(Math.abs(J.add)) + ' a month</b><span>' + (J.add > 0 ? (J.how === 'tx' ? 'what you saved a month on average (income − spending, last 6 months), kept up' : 'what you added a month on average, kept up') : 'you saved nothing on average lately, so only growth counts') + '</span></div>' +
       KINDS.filter(function (g) { return g.k !== 'phys' || last.by.phys > 0; }).map(function (g) { return '<div><b class="num">' + g.n.split(' ')[0] + ' ' + (g.r[1] * 100).toFixed(g.r[1] < 0.01 && g.r[1] > 0 ? 1 : 0) + '%</b><span>a year' + (g.r[0] !== g.r[2] ? ' · range ' + (g.r[0] * 100).toFixed(0) + ' to ' + (g.r[2] * 100).toFixed(0) + '%' : '') + '</span></div>'; }).join('') + '</div>' +

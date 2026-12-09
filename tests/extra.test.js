@@ -1395,6 +1395,10 @@ module.exports = async function () {
     h.assert(/Wealth over time/.test(t) && /total profit/.test(t) && /in 5 years/.test(t) && /the projection assumes/i.test(t), 'card: ' + t.slice(0, 300));
     await pg.click('[data-act="woyears"][data-v="10"]'); await pg.waitForTimeout(200);
     h.assert(/in 10 years/.test(await pg.innerText('.wo-card')), 'horizon switch');
+    await pg.click('[data-act="woyears"][data-v="0.5"]'); await pg.waitForTimeout(200);
+    h.assert(/in 6 months/.test(await pg.innerText('.wo-card')), '6-month horizon (9.12.2026)');
+    h.assert(new RegExp(String(new Date().getFullYear() + 1)).test(await pg.evaluate(function () { return document.getElementById('woSvg').textContent; })), 'the year is named on the axis');
+    await pg.click('[data-act="woyears"][data-v="10"]'); await pg.waitForTimeout(200);
     await pg.locator('#woSvg').scrollIntoViewIfNeeded();
     var box = await pg.locator('#woSvg').boundingBox(); await pg.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2); await pg.waitForTimeout(100);
     h.assert(/projected/.test(await pg.innerText('#woRo')), 'readout follows the pointer into the projection');

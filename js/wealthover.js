@@ -49,15 +49,15 @@ function project(H, months, savedFn) {
 var VIEW = null;   // what the chart drew, for the readout
 function overHTML(ms, acc, savedFn) {
   var H = history(ms, acc); if (!H.length) return '';
-  var years = UI.woYears || 5, J = project(H, years * 12, savedFn), P = J.P, last = H[H.length - 1], prev = H.length > 1 ? H[H.length - 2] : null;
+  var years = UI.woYears || 5, J = project(H, Math.round(years * 12), savedFn), hzn = years < 1 ? Math.round(years * 12) + ' months' : years + ' year' + (years > 1 ? 's' : ''), P = J.P, last = H[H.length - 1], prev = H.length > 1 ? H[H.length - 2] : null;
   var profit = last.net - last.put, end = P[P.length - 1];
   var kinds = KINDS.filter(function (g) { return H.some(function (h) { return h.by[g.k] > 0; }); });
-  var h = '<section class="card wo-card"><h3>Wealth over time<span class="r"><span class="seg2" role="radiogroup" aria-label="Projection">' + [1, 3, 5, 10].map(function (y) {
-      return '<button role="radio" aria-checked="' + (y === years) + '" class="' + (y === years ? 'on' : '') + '" data-act="woyears" data-v="' + y + '">' + y + (y === 1 ? ' yr' : ' yrs') + '</button>'; }).join('') + '</span></span></h3>' +
+  var h = '<section class="card wo-card"><h3>Wealth over time<span class="r"><span class="seg2" role="radiogroup" aria-label="Projection">' + [0.5, 1, 3, 5, 10].map(function (y) {
+      return '<button role="radio" aria-checked="' + (y === years) + '" class="' + (y === years ? 'on' : '') + '" data-act="woyears" data-v="' + y + '">' + (y < 1 ? Math.round(y * 12) + ' m' : y + (y === 1 ? ' yr' : ' yrs')) + '</button>'; }).join('') + '</span></span></h3>' +
     '<div class="wo-hero"><div><b class="num big">' + sw0(last.net) + '</b><span>net worth · ' + esc(mLabel(last.key, true)) + (last.final ? '' : ' so far') + '</span></div>' +
     (prev ? '<div><b class="num ' + (last.chg >= 0 ? 'pos' : 'neg') + '">' + (last.chg >= 0 ? '+' : '−') + sw0(Math.abs(last.chg)) + '</b><span>this month · market ' + (last.market >= 0 ? '+' : '−') + sw0(Math.abs(last.market)) + ' · you ' + (last.you >= 0 ? '+' : '−') + sw0(Math.abs(last.you)) + '</span></div>' : '<div></div>') +
     '<div><b class="num ' + (profit >= 0 ? 'pos' : 'neg') + '">' + (profit >= 0 ? '+' : '−') + sw0(Math.abs(profit)) + '</b><span>total profit' + (last.put > 0 ? ' · ' + (profit >= 0 ? '+' : '−') + Math.abs(profit / last.put * 100).toFixed(0) + '% on what you put in' : '') + '</span></div>' +
-    '<div><b class="num">≈ ' + sw0(Math.round(end.mid / 1000) * 1000) + '</b><span>in ' + years + ' year' + (years > 1 ? 's' : '') + ' · likely ' + fk(end.lo) + '–' + fk(end.hi) + '</span></div></div>' +
+    '<div><b class="num">≈ ' + sw0(Math.round(end.mid / 1000) * 1000) + '</b><span>in ' + hzn + ' · likely ' + fk(end.lo) + '–' + fk(end.hi) + '</span></div></div>' +
     '<div class="wo-keys">' + kinds.slice().reverse().map(function (g) { return '<span><i style="background:' + g.c + ';opacity:.65"></i>' + g.n + ' <b class="num">' + sw0(last.by[g.k]) + '</b></span>'; }).join('') +
       '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="2 3"/></svg>What you put in</span>' +
       '<span><svg width="22" height="10" aria-hidden="true"><rect width="22" height="10" fill="var(--ink)" opacity=".12"/><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="6 3"/></svg>Projection · likely range</span></div>' +
@@ -106,7 +106,16 @@ function svg(H, P, kinds) {
   // x labels: first month, today, then years
   g += '<text x="0" y="' + (B + 16) + '" class="t">' + esc(mLabel(H[0].key)) + '</text>';
   if (nh > 1) g += '<text x="' + tx.toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle" class="t">' + esc(mLabel(last.key)) + '</text>';
-  P.forEach(function (p, k) { if (p.key.slice(5) === '01' && x(nh + k) - tx > 40) g += '<text x="' + x(nh + k).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle" class="t">' + p.key.slice(0, 4) + '</text>'; });
+  // years (9.12.2026): a faint line at each new year, the year's name in the middle of its stretch
+  var keys = H.map(function (h) { return h.key; }).concat(P.map(function (p) { return p.key; })), xs = function (i) { return i < nh ? x(i) : x(nh + i - nh); };
+  var marks = [], fx = esc(mLabel(H[0].key)).length * 6.6 + 8;
+  keys.forEach(function (k, i) { if (i > 0 && k.slice(5) === '01') { marks.push(i); g += '<line x1="' + xs(i).toFixed(1) + '" x2="' + xs(i).toFixed(1) + '" y1="' + T + '" y2="' + (B + 4) + '" stroke="var(--rule)"/>'; } });
+  var edges = [0].concat(marks, [keys.length - 1]);
+  for (var q = 0; q < edges.length - 1; q++) {
+    var a0 = xs(edges[q]), a1 = xs(edges[q + 1]), mx = (a0 + a1) / 2, yr = keys[edges[q + 1] === keys.length - 1 && q === edges.length - 2 ? edges[q] : edges[q]].slice(0, 4);
+    if (a1 - a0 < 44 || mx < fx + 18 || Math.abs(mx - tx) < 44) continue;
+    g += '<text x="' + mx.toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle" class="t">' + yr + '</text>';
+  }
   g += '<line x1="0" x2="' + PW + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="var(--ink)"/>';
   VIEW = { H:H, P:P, nh:nh, N:N, hw:hw, PW:PW, W:W };
   return '<svg id="woSvg" viewBox="0 0 ' + W + ' ' + (B + 22) + '" role="img" aria-label="Net worth by month since ' + esc(mLabel(H[0].key, true)) + ', with a projection">' + g + '<line id="woCross" x1="-10" x2="-10" y1="' + T + '" y2="' + B + '" stroke="var(--muted)" stroke-dasharray="2 2"/></svg>';

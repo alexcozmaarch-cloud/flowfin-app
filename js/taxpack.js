@@ -7,7 +7,7 @@ import { setting } from './transactions.js';
 import { saveSetting } from './settings.js';
 import { jointAcctModel, withAcct } from './jointacct.js';
 import { threeA } from './behaviour.js';
-import { accounts, isLiab, snapsByEntry, wealthOn } from './wealth.js';
+import { accounts, isLiab, snapsByEntry, wealthOn, wealthNow } from './wealth.js';
 import { trades } from './holdings.js';
 
 // deduction limits per child (tax office pages; the 2025 figures until the 2026 ones are out)
@@ -34,12 +34,12 @@ function model(year) {
   var I = [], end = year + '-12-31', late = year + '-12-20';
   // 1 · balances on 31 December
   var bal = ['joint', 'personal'].map(function (a) { var c = closing(a, year); return { n:a === 'joint' ? 'Joint account' : 'Your account', c:c }; });
-  var by = snapsByEntry(), W = wealthOn(end, by), other = accounts().filter(function (e) { return W.per[e.id]; }).map(function (e) { return { n:e.name, v:W.per[e.id], liab:isLiab(e) }; });
+  var by = snapsByEntry(), yearOver = ymd(today()) > end, W = yearOver ? wealthOn(end, by) : wealthNow(), other = accounts().filter(function (e) { return W.per[e.id]; }).map(function (e) { return { n:e.name, v:W.per[e.id], liab:isLiab(e) }; });
   var balOk = bal.every(function (b) { return b.c && b.c.d >= late; });
   I.push({ k:'bal', n:'Bank balances on 31 December', amt:bal.filter(function (b) { return b.c; }).length ? bal.map(function (b) { return b.n.split(' ')[0] + ' ' + (b.c ? chf0(b.c.v) : '—'); }).join(' · ') : 'from statements',
     from:bal.map(function (b) { return b.c ? b.n + ' to ' + b.c.d.slice(8, 10) + '.' + b.c.d.slice(5, 7) + '.' : b.n + ': no statement'; }).join(', '), st:balOk ? 'ready' : 'wait', stT:balOk ? '' : 'needs the December statements' });
   I.push({ k:'wealth', n:'Other accounts and debts on 31 December (Wealth)', amt:other.length ? chf0(other.filter(function (o) { return !o.liab; }).reduce(function (s, o) { return s + o.v; }, 0)) + (other.some(function (o) { return o.liab; }) ? ' · debts ' + chf0(-other.filter(function (o) { return o.liab; }).reduce(function (s, o) { return s + o.v; }, 0)) : '') : '—',
-    from:other.length + ' accounts, last value on or before 31.12.', st:other.length ? 'ready' : 'fill', stT:'check against the year-end statements', list:other.map(function (o) { return { d:'', n:o.n, a:o.v }; }) });
+    from:other.length + (yearOver ? ' accounts, last value on or before 31.12.' : ' accounts, today’s values until the year ends'), st:other.length ? 'ready' : 'fill', stT:'check against the year-end statements', list:other.map(function (o) { return { d:'', n:o.n, a:o.v }; }) });
   // 2 · pillar 3a
   var ta = threeA(year);
   I.push({ k:'3a', n:'Pillar 3a paid in ' + year, amt:chf0(ta.paid) + ' of ' + chf0(ta.max), from:'your 3a entries' + (ta.marked ? ' + marked paid' : ''), st:ta.paid > 0 ? 'ready' : 'fill', stT:ta.paid >= ta.max ? 'the maximum' : ta.paid > 0 ? '' : 'none recorded' });

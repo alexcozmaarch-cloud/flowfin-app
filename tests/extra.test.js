@@ -549,7 +549,7 @@ module.exports = async function () {
     var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await pg.waitForTimeout(800); await h.settled(app, 10000);
     var t = await pg.innerText('#view');
     ['Where it went', 'Collectibles this period', 'Your wealth by risk', 'Emergency cash', 'Pillar 3a'].forEach(function (x) { h.assert(t.indexOf(x) > -1, x + ' missing'); });
-    h.assert(/cap 9% · /.test(t), 'starting share 9%');
+    h.assert(/cap \d+% · /.test(t), 'the cap shows its share (it starts at 9% and steps each closed period)');
     h.eq(app.store.Transaction.cx1.type, 'expense', 'card purchase logged as investment is now spending');
     h.assert(/Pillar 3a[\s\S]*2026 maxed/i.test(t) || new Date().getFullYear() > 2026, '3a 2026 marked as maxed');
     await pg.click('summary:has-text("How this cap was set")'); await pg.waitForTimeout(150);
@@ -729,9 +729,19 @@ module.exports = async function () {
     h.eq(Object.values(app.store.Settings).filter(function (r) { return /^idea_/.test(r.key) && !/benchmark/.test(r.key); }).length, 2, 'still two ideas');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Personal account with only card lines (a card statement before any account file) opens without an error', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), d = require('./demo-data').ymd(new Date());
+    data.PersonalTx = [{ id: 'c1', date: d, booking_date: d, description: 'EXAMPLE SHOP', detail: 'Visa statement ' + d + '; Grocery stores', amount: -20, balance: '', card: 'visa', kind: 'ccard' }];
+    var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000);
+    await pg.click('[data-act=jtacct][data-v=personal]'); await pg.waitForTimeout(400);
+    h.assert(/Import from UBS/.test(await pg.innerText('#view')), 'import card shows');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Buy list: this period’s buys with fees, whole Swiss shares saved up, tick bought, record units', async function () {
-    var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
-    var d = require('./demo-data').ymd(new Date());
+    var data = JSON.parse(JSON.stringify(demo.data)), d = require('./demo-data').ymd(new Date());
+    var cut = require('./demo-data').ymd(new Date(Date.now() - 31 * 864e5));   // a quiet month, so something is left to invest whatever day of the period the tests run
+    data.Transaction = data.Transaction.filter(function (t) { return t.type === 'income' || t.date < cut; });
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
     app.gas.drive.push({ id: 'b1', name: 'FlowFin ideas inbox b1.json', created: new Date(Date.now() - 9e4), text: JSON.stringify({ ideas: [
       { n: 'Example Swiss', t: 'EXCH.SW', d: d, s: 'chat', v: { d: d, r: 'small', p: 3, x: 'A Swiss share.' } },
       { n: 'Example US', t: 'EXUS', d: d, s: 'chat', v: { d: d, r: 'small', p: 5, x: 'A US share.' } }] }) });
@@ -766,6 +776,9 @@ module.exports = async function () {
     h.assert(/EXAMPLE DAYCARE AG/.test(await pg.innerText('#taxpack')) && await pg.locator('[data-act=taxcopy]').count() === 1, 'lines open');
     await pg.click('[data-act=taxdoc][data-v=bank]'); await h.settled(app); await pg.waitForTimeout(200);
     h.assert(/Documents to collect · 1 of 8/.test(await pg.innerText('#taxpack')), 'document ticked');
+    if (y === new Date().getFullYear()) h.assert(/Other accounts and debts[\s\S]*today’s values until the year ends/.test(await pg.innerText('#taxpack')) && !/\n0 accounts/.test(await pg.innerText('#taxpack')), 'Wealth accounts counted with today’s values while the year runs (12.12.2026)');
+    await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(200);
+    h.eq(await pg.evaluate(function () { return document.documentElement.scrollWidth - document.documentElement.clientWidth; }), 0, 'no sideways scroll on a phone');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Friday tick list: suggestions wait until ticked; Add puts in the ticked ones, the total warns, Dismiss clears', async function () {
@@ -1239,7 +1252,8 @@ module.exports = async function () {
     await pg.evaluate(function () { location.hash = 'transactions'; }); await pg.waitForTimeout(700);
     var card = function () { return pg.locator('.dupcard').innerText().catch(function () { return ''; }); };
     h.assert(/Ricardo test/.test(await card()), 'review card lists the pair');
-    h.assert(!/Parking/.test(await card()), 'routine purchases on consecutive days are not flagged');
+    var routinePairs = await pg.evaluate(function () { return import('./js/dupes.js').then(function (m) { return m.dupPairs().filter(function (p) { return /parking/i.test(p.a.description) && p.a.date !== p.b.date; }).length; }); });
+    h.eq(routinePairs, 0, 'routine purchases on consecutive days are not flagged (same-day twins still are)');
     await pg.click('.dupcard .duprow:has-text("Ricardo test") [data-act=dupkeep]'); await pg.waitForTimeout(700); await h.settled(app);
     h.assert(!/Ricardo test/.test(await card()), 'kept both: pair gone');
     h.noErrors(app); await app.ctx.close();

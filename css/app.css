@@ -1211,3 +1211,6 @@ details.fold>summary:hover h3{color:var(--muted)}
 .jt-new{font-family:var(--f-mono);font-size:10.5px;border:1px solid var(--good);color:var(--good);padding:0 4px}
 .jt-kc button{font-size:12px;padding:3px 9px}
 @media (max-width:560px){.jt-sub{grid-template-columns:minmax(0,1fr) 5em 7.5em}.jt-sub>span:nth-child(2){display:none}}
+
+/* tables wider than a phone scroll inside their box, never the page (12.12.2026) */
+.tablewrap{overflow-x:auto;max-width:100%}

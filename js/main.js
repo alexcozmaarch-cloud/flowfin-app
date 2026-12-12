@@ -21,7 +21,7 @@ import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js'
 import { behaviourModel, quickSave, readBhForm, saleRow, saveLabel, wantPark, wantDone } from './behaviour.js';
 import { startMic, voicePreview } from './voicetest.js';
 import { keepBoth } from './dupes.js';
-import { importFile, logPayback, saveImport, saveOverride, saveSavingsEntry, saveSubChoice } from './jointacct.js';
+import { importFile, logPayback, saveImport, saveOverride, saveSavingsEntry, saveSubChoice, budSave } from './jointacct.js';
 import { applyPending, dropPending } from './snapimport.js';
 import { FORM, addCustomSub, autofill, fxInfo, paintTagChips, searchWithout, toggleTag, closeModal, drawModal, filteredTx, hideSugg, openTx, paintSugg, pickSugg, readForm, recalcFx, ruleFromForm, saveForm, saveMany, splitRest, subsOf, suggestedRules, tagsOf } from './transactions.js';
 import { WFORM, accounts, closeWForm, deleteAcct, drawAcct, isArchived, openAcct, openUpdate, readAcct, saveAcct, saveUpdate } from './wealth.js';
@@ -172,6 +172,9 @@ document.addEventListener('click', function (e) {
   if (act === 'idtrigk') { var keep = { v:($('trV') || {}).value, r:($('trR') || {}).value, p:($('trP') || {}).value, w:($('trW') || {}).value }; UI.idTrigK = a.getAttribute('data-v'); draw(); if ($('trR')) { $('trR').value = keep.r; $('trP').value = keep.p; $('trW').value = keep.w; } return; }
   if (act === 'idtrigsave') return trigSave(a.getAttribute('data-id')).then(function (ok) { if (ok) { UI.idTrigEdit = ''; UI.idTrigK = ''; toast('Trigger saved'); } draw(); });
   if (act === 'idtrigdel') return trigDel(a.getAttribute('data-id')).then(function () { toast('Trigger removed'); draw(); });
+  if (act === 'rvmonth') { var rk = a.getAttribute('data-v'); UI.rvMonth = UI.rvMonth === rk ? '' : rk; return draw(); }   // year in review (12.12.2026)
+  if (act === 'budsave') return budSave().then(function () { toast('Budget saved'); draw(); });   // budget for next year (12.12.2026)
+  if (act === 'budedit') { UI.budEdit = a.getAttribute('data-v') === '1'; return draw(); }
   if (act === 'subkc') return saveSubChoice(a.getAttribute('data-k'), a.getAttribute('data-v')).then(function () { draw(); });   // card subscriptions (8.12.2026)
   if (act === 'wtab') { UI.wTab = a.getAttribute('data-v'); return draw(); }   // Wealth › Tax (8.12.2026)
   if (act === 'taxopen') { var tk = a.getAttribute('data-v'); UI.taxOpen = UI.taxOpen === tk ? '' : tk; return draw(); }
@@ -406,6 +409,7 @@ document.addEventListener('change', function (e) {
   if (id === 'jtfile') return importFile(e.target.files && e.target.files[0]);
   if (id === 'jtcfile') return importFile(e.target.files && e.target.files[0]);   // a credit card statement (4.12.2026)
   if (e.target.matches && e.target.matches('#idprops input[data-pid]')) return propTotal();
+  if (e.target.matches && e.target.matches('#jtbud input[data-bg]')) { var bt = 0; [].forEach.call(document.querySelectorAll('#jtbud input[data-bg]'), function (i) { bt += +i.value || 0; }); var be = document.getElementById('budtot'); if (be) be.textContent = Math.round(bt).toLocaleString('de-CH'); return; }
   if (id === 'jtKgFrom') { UI.jtKgFrom = e.target.value; return draw(); }
   if (FORM && /^sp_c\d+$/.test(id)) { readForm(); return drawModal(); }
   if (id === 'fscope') { UI.tx.scope = e.target.value; draw(); }

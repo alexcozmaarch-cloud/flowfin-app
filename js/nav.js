@@ -11,7 +11,7 @@ import { dashboardCharts, dashboardHTML, savingsChart } from './dashboard.js';
 import { calendarHTML } from './calendar.js';
 import { behaviourHTML } from './behaviour.js';
 import { ideasHTML, propTotal } from './ideas.js';
-import { jointAcctHTML, wireBal } from './jointacct.js';
+import { jointAcctHTML, wireBal, reviewHTML } from './jointacct.js';
 import { pendingHTML } from './snapimport.js';
 import { goalsHTML } from './goals.js';
 import { monthlyChart, monthlyHTML } from './monthly.js';
@@ -51,7 +51,7 @@ function draw() {
   // an address that isn't a page (an old bookmark, a typo) opens the nearest page instead of an empty 'being rebuilt' card (4.12.2026)
   var ALIAS = { home:'dashboard', txns:'transactions', spend:'transactions', fund:'budgets', plan:'budgets', import:'transactions', accounts:'joint', personal:'joint' };
   if (ALIAS[UI.page]) { if (UI.page === 'personal') UI.jtAcct = 'personal'; UI.page = ALIAS[UI.page]; try { history.replaceState(null, '', '#' + UI.page); } catch (e) {} }
-  var KNOWN = ['dashboard', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'more'];
+  var KNOWN = ['dashboard', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'more', 'review'];
   if (KNOWN.indexOf(UI.page) < 0 && !BUILT[UI.page]) { UI.page = 'dashboard'; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }
   drawNav();
   Object.keys(CHARTS).forEach(function (k) { CHARTS[k].destroy(); delete CHARTS[k]; });
@@ -71,6 +71,7 @@ function draw() {
   else if (UI.page === 'calendar') v.innerHTML = calendarHTML();
   else if (UI.page === 'owed') v.innerHTML = owedHTML();
   else if (UI.page === 'behaviour') v.innerHTML = behaviourHTML();
+  else if (UI.page === 'review') v.innerHTML = reviewHTML();
   else if (UI.page === 'ideas') { v.innerHTML = ideasHTML(); propTotal(); }
   else if (UI.page === 'joint') { v.innerHTML = jointAcctHTML(); wireBal(); }
   else v.innerHTML = soonHTML();

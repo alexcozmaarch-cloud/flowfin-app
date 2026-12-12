@@ -70,6 +70,7 @@ function dashboardHTML() {
   var m = periodModel(UI.periodOffset), D = d2dModel(UI.periodOffset), P = d2dModel(UI.periodOffset - 1);
   var h = topbar('Dashboard', true, '<button class="btn primary" data-act="addtx">+ Add</button>');
   if (!UI.periodOffset) h += paydayHTML();
+  if (!UI.periodOffset && (today().getMonth() === 11 || today().getMonth() === 0) && (DATA.JointTx || []).length) h += '<button class="linkrow rv-link" data-nav="review"><h3>' + (today().getMonth() === 0 ? today().getFullYear() - 1 : today().getFullYear()) + ' in review</h3><span class="r">where the money went, against last year ›</span></button>';   // 12.12.2026
   if (!D.budget) {
     h += '<section class="notice"><span>Set your day-to-day budgets (Personal Cash, Collectibles) to see what’s left to spend.</span><button class="btn primary" data-nav="budgets">Plan budgets</button></section>';
   }

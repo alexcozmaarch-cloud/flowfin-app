@@ -737,6 +737,29 @@ module.exports = async function () {
     h.assert(/Import from UBS/.test(await pg.innerText('#view')), 'import card shows');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Year ahead: bills coming up with the balance line, next year’s budget from this year, and the year in review', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t = new Date(), bal = 30000, rows = [];
+    for (var m = 26; m >= 0; m--) { var b = new Date(t.getFullYear(), t.getMonth() - m, 1), d = b.getFullYear() + '-' + String(b.getMonth() + 1).padStart(2, '0') + '-';
+      [['04', 'EXAMPLE LEASE AG', -313.2], ['25', 'PERSON ONE', 6500], ['26', 'EXAMPLE INSURER', -893.35], ['27', 'EXAMPLE DAYCARE GMBH', -2396], ['12', 'COOP-1234 ZUERICH', b.getFullYear() === t.getFullYear() ? -900 : -800]].forEach(function (q, j) {
+        var ds = d + q[0]; if (new Date(ds) > t) return; bal += q[2]; rows.push({ id: 'j' + m + j, date: ds, booking_date: ds, description: q[1], detail: q[1], amount: q[2], balance: Math.round(bal * 100) / 100, card: '', kind: q[2] > 0 ? 'credit' : 'dd' }); }); }
+    data.JointTx = rows.reverse(); data.Settings.push({ id: 'jc', key: 'joint_cfg', value: JSON.stringify({ startDay: 10, rules: [['DAYCARE', 'Kids', 'Daycare'], ['INSURER', 'Health', 'Health insurance'], ['LEASE', 'Car', 'Lease']], income: [['PERSON ONE', 'Transfers in']] }) });
+    var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(300);
+    var c = await pg.innerText('#jtcoming');
+    h.assert(/Coming up/.test(c) && /EXAMPLE DAYCARE GMBH/.test(c) && /usual money in/.test(c) && /lowest/.test(c), 'coming up: ' + c);
+    var bu = await pg.innerText('#jtbud');
+    h.assert(/Budget \d{4} · both accounts/.test(bu) && /Food[\s\S]*−8%|Food[\s\S]*level/.test(bu) && /Kids[\s\S]*mostly fixed/.test(bu), 'budget: ' + bu);
+    await pg.fill('#jtbud input[data-bg="Food"]', '700'); await pg.click('[data-act=budsave]'); await h.settled(app); await pg.waitForTimeout(300);
+    var sv = Object.values(app.store.Settings).filter(function (r) { return /^hh_budget_/.test(r.key); })[0];
+    h.assert(sv && JSON.parse(sv.value).Food === 700, 'budget saved with your change');
+    h.assert(/Saved\. From January/.test(await pg.innerText('#jtbud')), 'saved state');
+    await pg.evaluate(function () { location.hash = 'review'; }); await pg.waitForTimeout(600);
+    var rv = await pg.innerText('#view');
+    h.assert(/in review/.test(rv) && /What changed against/.test(rv) && /Joint account, month by month/.test(rv), 'review: ' + rv.slice(0, 400));
+    h.assert(/Food[\s\S]*\+/.test(rv), 'food rose against last year');
+    await pg.click('.rv-m >> nth=0'); await pg.waitForTimeout(200);
+    h.assert(/biggest payments/.test(await pg.innerText('#view')), 'a month opens its biggest payments');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Buy list: this period’s buys with fees, whole Swiss shares saved up, tick bought, record units', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = require('./demo-data').ymd(new Date());
     var cut = require('./demo-data').ymd(new Date(Date.now() - 31 * 864e5));   // a quiet month, so something is left to invest whatever day of the period the tests run

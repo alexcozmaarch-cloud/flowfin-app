@@ -1214,3 +1214,20 @@ details.fold>summary:hover h3{color:var(--muted)}
 
 /* tables wider than a phone scroll inside their box, never the page (12.12.2026) */
 .tablewrap{overflow-x:auto;max-width:100%}
+
+/* joint · coming up (12.12.2026) */
+.jt-ct{width:100%;border-collapse:collapse;font-size:13.5px}.jt-ct td{border-bottom:1px solid var(--rule);padding:6px 8px 6px 0}.jt-ct td.r{text-align:right}.jt-ct tr.mu td{color:var(--muted)}
+#jtcoming svg .t{font-family:var(--f-mono);font-size:10px;fill:var(--muted)}#jtcoming svg .t.neg{fill:var(--signal)}
+
+/* joint · next year's budget (12.12.2026) */
+.jt-budt th{text-align:left;font-weight:500;font-size:12px;color:var(--muted);border-bottom:1px solid var(--ink);padding:6px 8px 6px 0}.jt-budt th.r{text-align:right}.jt-budt tr.tot th{border-top:1px solid var(--ink);border-bottom:0;color:var(--ink);font-size:14px}
+.jt-bud{width:6.2em;font:inherit;font-family:var(--f-mono);text-align:right;border:1px solid var(--rule);background:var(--paper);color:var(--ink);padding:3px 6px}
+
+/* year in review (12.12.2026) */
+.rv h4{font-size:13px;margin:4px 0 8px}
+.rv-ch{display:grid;grid-template-columns:minmax(0,8.5em) 1fr 5em;gap:10px;align-items:center;border-top:1px solid var(--rule);padding:6px 0;font-size:14px}.rv-ch .num{text-align:right}
+.rv-dv{position:relative;height:10px}.rv-dv i{position:absolute;top:0;bottom:0;opacity:.7}.rv-dv::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--ink)}
+.rv-ms{display:flex;align-items:flex-end;gap:4px;height:96px;border-bottom:1px solid var(--ink)}.rv-m{flex:1;border:0;padding:0;background:var(--faint);opacity:.75;cursor:pointer;min-width:0}.rv-m.hi{background:var(--signal);opacity:.6}.rv-m.lo{background:var(--good);opacity:.6}.rv-m.on{outline:2px solid var(--ink);outline-offset:1px}
+.rv-ml{display:flex;gap:4px;font-family:var(--f-mono);font-size:10px;color:var(--muted);margin-bottom:6px}.rv-ml span{flex:1;text-align:center}
+.rv-big{display:grid;gap:4px;font-size:13.5px;margin:8px 0;padding:10px;background:var(--bg)}.rv-big>div{display:flex;justify-content:space-between;gap:10px}
+.rv-notes{margin:0;padding-left:20px;font-size:14px;display:grid;gap:4px}

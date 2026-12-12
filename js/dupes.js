@@ -12,7 +12,7 @@ function cents(a) { return Math.round((+a || 0) * 100); }
 function skip(t) { return t.type === 'refund' || t.type === 'income' || /(^|,\s*)split(\s*,|$)/.test(String(t.tags || '')); }
 function okList() { try { return JSON.parse(setting('dup_ok', '') || '[]'); } catch (e) { return []; } }
 function pairKey(a, b) { return [a, b].sort().join('|'); }
-// something you buy often (4+ times in the window, e.g. parking or a coffee) only counts on the very same day
+// something you buy often (4+ times in the window from the same place, any amount: parking, a coffee) only counts on the very same day
 function same(a, b, routine) {
   return a.id !== b.id && cents(a.amount) === cents(b.amount) && cents(a.amount) > 0 && norm(a.description) === norm(b.description) &&
     (a.account || '') === (b.account || '') && Math.abs(daysBetween(pd(a.date), pd(b.date))) <= (routine ? 0 : 1);
@@ -22,14 +22,16 @@ function same(a, b, routine) {
 function findDuplicate(row) {
   if (skip(row) || !(cents(row.amount) > 0)) return null;
   var hit = null, cut = Date.now() - WINDOW_DAYS * 864e5, k = norm(row.description) + '|' + cents(row.amount) + '|' + (row.account || '');
-  var routine = txs().filter(function (t) { return !skip(t) && pd(t.date).getTime() >= cut && norm(t.description) + '|' + cents(t.amount) + '|' + (t.account || '') === k; }).length >= 3;
+  var routine = (oftenBought(cut)[norm(row.description) + '|' + (row.account || '')] || 0) >= 3;
   txs().forEach(function (t) { if (!skip(t) && same(row, t, routine) && (!hit || String(t.created_date || '') > String(hit.created_date || ''))) hit = t; });
   return hit;
 }
 
 // pairs among recent transactions that you haven't said to keep
+// how often each place (name + account) shows up in the window, whatever the amount (12.12.2026: parking at 3.00 and 3.50 is still routine)
+function oftenBought(cut) { var n = {}; txs().forEach(function (t) { if (skip(t) || pd(t.date).getTime() < cut) return; var k = norm(t.description) + '|' + (t.account || ''); n[k] = (n[k] || 0) + 1; }); return n; }
 function dupPairs() {
-  var ok = okList(), cut = Date.now() - WINDOW_DAYS * 864e5, groups = {};
+  var ok = okList(), cut = Date.now() - WINDOW_DAYS * 864e5, groups = {}, often = oftenBought(cut);
   txs().forEach(function (t) {
     if (skip(t) || pd(t.date).getTime() < cut) return;
     var k = norm(t.description) + '|' + cents(t.amount) + '|' + (t.account || '');
@@ -39,7 +41,7 @@ function dupPairs() {
   Object.keys(groups).forEach(function (k) {
     var g = groups[k].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : String(a.created_date || '') < String(b.created_date || '') ? -1 : 1; });
     for (var i = 0; i < g.length; i++) for (var j = i + 1; j < g.length; j++) {
-      if (!same(g[i], g[j], g.length >= 4)) continue;
+      if (!same(g[i], g[j], g.length >= 4 || (often[norm(g[i].description) + '|' + (g[i].account || '')] || 0) >= 4)) continue;
       if (ok.indexOf(pairKey(g[i].id, g[j].id)) > -1) continue;
       out.push({ a:g[i], b:g[j] });
     }

@@ -486,6 +486,7 @@ function periodsSince(d) {   // pay periods from d's period to now, this one inc
 }
 function blRows(list) {
   var S = split(list), b = mainBroker(), out = [], st = blState();
+  if (!S.inv) { try { var pot = behaviourModel().pot; if (pot && pot.etf > 0) { S.inv = Math.round(pot.etf); S.expected = true; } } catch (e) {} }   // early in a period: plan with what's expected by its end (12.12.2026)
   var core = { sym:CORE.sym, n:'Core', sub:CORE.name + ' · USD', p:S.coreP, etf:true };
   out.push(core);
   S.rows.forEach(function (x) { if (x.p > 0) out.push({ sym:String(x.i.ticker || '').toUpperCase(), n:x.i.name, sub:'', p:x.p, etf:isEtf(x.i), since:x.l.date }); });
@@ -516,7 +517,7 @@ function buyListHTML(list) {
       '<td class="num r">' + r.p + '%</td><td class="num r">' + chf0(r.buy > 0 ? r.buy : r.v) + '</td><td class="r soon">' + esc(what) + '</td><td class="num r">' + (r.buy > 0 && r.fee !== null ? '≈ ' + fmtCHF.format(r.fee) : '—') + '</td></tr>';
   }).join('');
   return '<section class="card id-bl" id="idbl"><h3>Buy list · ' + esc(dm(ymd(p.start))) + ' – ' + esc(dm(ymd(p.end))) + '<span class="r">' + esc(B.b.n) + ' · core ' + Math.round(S.coreP) + '% · ideas ' + Math.round(100 - S.coreP) + '%</span></h3>' +
-    '<div class="id-bl-tiles"><div><b class="num">' + chf0(S.inv) + '</b><span>available to invest this period</span></div><div><b class="num">≈ ' + fmtCHF.format(fees) + '</b><span>fees for this period’s buys' + (spend ? ', ' + (fees / spend * 100).toFixed(1) + '%' : '') + '</span></div><div><b class="num">' + done + ' of ' + due.length + '</b><span>bought so far</span></div></div>' +
+    '<div class="id-bl-tiles"><div><b class="num">' + (S.expected ? '≈ ' : '') + chf0(S.inv) + '</b><span>' + (S.expected ? 'expected by the period’s end (nothing saved yet)' : 'available to invest this period') + '</span></div><div><b class="num">≈ ' + fmtCHF.format(fees) + '</b><span>fees for this period’s buys' + (spend ? ', ' + (fees / spend * 100).toFixed(1) + '%' : '') + '</span></div><div><b class="num">' + done + ' of ' + due.length + '</b><span>bought so far</span></div></div>' +
     '<div class="tablewrap"><table class="id-bl-t"><tr><th></th><th>Buy</th><th class="r">Share</th><th class="r">CHF</th><th class="r">How</th><th class="r">Fee</th></tr>' + tr + '</table></div>' +
     '<p class="soon">Tick a line when it’s bought, then record the units and price so the next list knows what you hold. Fees are estimates from the broker table. ' + (S.refill ? 'Your core is under its minimum, so this period everything goes to the core.' : 'Paused ideas drop out by themselves; anything you add from the Friday list joins here.') + '</p></section>';
 }

@@ -791,7 +791,7 @@ function txListHTML(M, cur, key) {
 
 function importHTML(M) {
   var P = UI.jtImport;
-  return '<section class="card jt-card" id="jtimp"><h3>Import from UBS<span class="r">' + (M.L.length ? M.L.length + ' lines in · ' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) : 'PDF or Excel (CSV)') + '</span></h3>' +
+  return '<section class="card jt-card" id="jtimp"><h3>Import from UBS<span class="r">' + (M.L.length && M.first && M.last ? M.L.length + ' lines in · ' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) : 'PDF or Excel (CSV)') + '</span></h3>' +
     (P ? '<div class="jt-prev"><div><b>' + P.add.length + ' new line' + (P.add.length === 1 ? '' : 's') + '</b>' + (P.skip ? ', ' + P.skip + ' already in' : '') + ' · ' + esc(P.name) + (P.add.length ? '<span class="soon"> ' + dm(pd(P.add[P.add.length - 1].date)) + ' – ' + dm(pd(P.add[0].date)) + '</span>' : '') + '</div>' +
       '<div class="bh-btns">' + (P.add.length ? '<button class="btn primary" data-act="jtimpsave">Save ' + P.add.length + '</button>' : '') + '<button class="btn" data-act="jtimpno">Cancel</button></div></div>' :
       '<label class="jt-file"><input type="file" id="jtfile" accept=".pdf,.csv,application/pdf,text/csv"><span class="btn">Choose a UBS file</span><span class="soon">UBS Digital Banking › the joint account › Download › PDF or Excel (CSV). Lines already in are skipped (same date, amount and balance).</span></label>') + '</section>';

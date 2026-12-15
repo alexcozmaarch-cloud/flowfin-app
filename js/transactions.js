@@ -20,6 +20,8 @@ function catIco(cat, sub) { return ico(SUB_ICON[sub] || CAT_ICON[cat] || 'tag', 
 function txIco(tx) { return tx.type === 'refund' ? ico('undo-2', 'var(--good)') : tx.type === 'income' && tx.subcategory !== 'Cash' ? ico('arrow-down-to-line', 'var(--good)') : catIco(tx.category, tx.subcategory); }
 function goalIco(g) { var f = goalFund(g); return f.mode === 'category' && /3a/.test(f.category) ? ico('landmark', CAT_TINT['Retirement 3a']) : /porsch|porch|car|auto/i.test(g.name) ? ico('car', '#D97706') : ico('target', '#D97706'); }
 function tagsOf(tx) { return String(tx.tags || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
+// 'notjoint' is a hidden marker: you unticked "for the household" on a purchase that would otherwise count as one
+function shownTag(t) { return String(t).toLowerCase() !== 'notjoint'; }
 // ─── Suggested tags in the add form ─────────────────────────────────────────
 // Ranked: tags you used on transactions with similar words > tags you used in the same subcategory >
 // starter tags from common words (below) > your most used tags. Tap to add; with time your own tags take over.
@@ -41,7 +43,7 @@ var TAG_WORDS = [
 function tagKey(t) { return String(t || '').trim().toLowerCase(); }
 function tagSuggestions(F) {
   var have = tagsOf({ tags:F.tags }).map(tagKey), score = {}, label = {};
-  function add(t, s) { var k = tagKey(t); if (!k || have.indexOf(k) > -1) return; score[k] = (score[k] || 0) + s; if (!label[k]) label[k] = String(t).trim(); }
+  function add(t, s) { var k = tagKey(t); if (!k || !shownTag(t) || have.indexOf(k) > -1) return; score[k] = (score[k] || 0) + s; if (!label[k]) label[k] = String(t).trim(); }
   var desc = String(F.description || '').toLowerCase(), words = desc.split(/[^a-z0-9äöüéèàç]+/).filter(function (w) { return w.length > 2; });
   txs().forEach(function (tx) {
     var tg = tagsOf(tx); if (!tg.length || tx.id === F.id) return;
@@ -63,7 +65,7 @@ function tagChipsHTML(F, quick) {
   return '<div class="field full tagpick"><label>Tags</label><div class="tchips" id="mtagchips">' + tagChipsInner(sel, sug) + '</div></div>';
 }
 function tagChipsInner(sel, sug) {
-  return sel.map(function (t) { return '<button type="button" class="tchip on" data-act="tagoff" data-t="' + esc(t) + '" aria-label="Remove tag ' + esc(t) + '">#' + esc(t) + ' ×</button>'; }).join('') +
+  return sel.filter(shownTag).map(function (t) { return '<button type="button" class="tchip on" data-act="tagoff" data-t="' + esc(t) + '" aria-label="Remove tag ' + esc(t) + '">#' + esc(t) + ' ×</button>'; }).join('') +
     sug.map(function (t) { return '<button type="button" class="tchip" data-act="tagon" data-t="' + esc(t) + '">#' + esc(t) + '</button>'; }).join('') +
     (FORM && FORM._newtag ? '<span class="tnew"><input id="mnewtag" autocomplete="off" placeholder="new tag" aria-label="New tag"><button type="button" class="tchip" data-act="tagadd">Add</button></span>'
       : '<button type="button" class="tchip add" data-act="tagnew">+ tag</button>');
@@ -78,7 +80,7 @@ function allTags() {
   var m = {};
   txs().forEach(function (tx) {
     var net = tx.type === 'refund' ? -(+tx.amount || 0) : tx.type === 'income' ? 0 : (+tx.amount || 0);
-    tagsOf(tx).forEach(function (t) {
+    tagsOf(tx).filter(shownTag).forEach(function (t) {
       m[t] = m[t] || { tag:t, total:0, n:0, from:tx.date, to:tx.date };
       m[t].total += net; m[t].n++;
       if (tx.date < m[t].from) m[t].from = tx.date; if (tx.date > m[t].to) m[t].to = tx.date;

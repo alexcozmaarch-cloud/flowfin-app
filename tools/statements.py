@@ -7,8 +7,10 @@ the running balance, and writes one inbox file per account that the app picks up
 and balance), so sending a month twice is harmless.
 
 No account numbers live in this file (the repo is public): pass them on the command line, e.g.
-    python3 -I tools/statements.py --account joint=235042.40 --account personal=235902.40 \
-        --out /tmp/inbox  file1.pdf file2.csv ...
+    python3 -I tools/statements.py --account joint=<number> --account personal=<number> \
+        --account savings=<number> --out /tmp/inbox  file1.pdf file2.csv ...
+The savings account is written as month-end balances ({"snapshots": ...}) for its Wealth account, not as rows:
+transfers to and from it already show in the joint account's history.
 A file whose account number matches none of them is reported and left out. Exit code 2 if any balance
 check failed (the file is then left out too, so nothing wrong reaches the app).
 Needs pdftotext (poppler-utils) for PDFs.
@@ -218,6 +220,25 @@ def parse_csv(path):
             problems.append('%s %.2f: %.2f − %.2f ≠ %.2f' % (a['date'], a['amount'], a['balance'], a['amount'], b['balance']))
     return (acct.group(1) if acct else ''), out, problems
 
+def month_ends(rows):
+    """Balance at each finished month's end (months with no movement carry the last balance); the current month is left
+    out because it hasn't ended. now = the latest balance, which helps the app find the right Wealth account."""
+    import datetime
+    if not rows: return None
+    rows = sorted(reversed(rows), key=lambda r: r['date'])   # exports list newest first: reverse so a day's last line ends up last
+    by_m = {}
+    for r in rows: by_m[r['date'][:7]] = r['balance']   # last row of each month wins (sorted by date; same-day order as listed)
+    y, m = map(int, rows[0]['date'][:7].split('-'))
+    stop = datetime.date.today().strftime('%Y-%m')
+    vals, bal = [], None
+    while '%04d-%02d' % (y, m) < stop:
+        k = '%04d-%02d' % (y, m)
+        if k in by_m: bal = by_m[k]
+        vals.append({'m': k, 'v': round(bal, 2)})
+        m += 1
+        if m > 12: y, m = y + 1, 1
+    return {'label': 'joint savings', 're': 'sav|spar', 'src': 'UBS export', 'now': round(rows[-1]['balance'], 2), 'values': vals}
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--account', action='append', default=[], help='name=accountnumber, e.g. joint=123456.40')
@@ -238,6 +259,12 @@ def main():
         if name and not problems: by[name] += rows
     os.makedirs(a.out, exist_ok=True)
     written = []
+    if 'savings' in by:
+        snap = month_ends(by.pop('savings'))
+        if snap:
+            p = os.path.join(a.out, 'savings_snapshots.json')
+            json.dump({'v': 1, 'by': 'Claude', 'snapshots': snap}, open(p, 'w'), ensure_ascii=False)
+            written.append({'account': 'savings', 'file': p, 'months': len(snap['values']), 'now': snap['now']})
     for name, rows in by.items():
         seen, uniq = set(), []
         for r in sorted(rows, key=lambda r: r['date'], reverse=True):

@@ -18,9 +18,11 @@ function infraCat() { var r = roles(); return r.infra[0] || 'Family Infrastructu
 function isInfraCat(c) { var r = roles(); return r.infra.length ? r.infra.indexOf(c) > -1 : c === 'Family Infrastructure'; }
 function firstWord(s) { return normDesc(String(s || '').replace(/\b(refund|rückerstattung|direct debit|lastschrift)\b/ig, '')).split(' ')[0] || ''; }
 function hasJointTag(tx) { return tagsOf(tx).some(function (t) { return t.toLowerCase() === 'joint'; }); }
+function hasNotJoint(tx) { return tagsOf(tx).some(function (t) { return t.toLowerCase() === 'notjoint'; }); }
 
 function isJointPurchase(tx, always) {
   if (tx.type !== 'expense') return false;
+  if (hasNotJoint(tx)) return false;   // you unticked it: paid by you, nothing to pay back
   if (hasJointTag(tx)) return true;
   if (!isInfraCat(tx.category)) return false;
   always = always || alwaysList();
@@ -123,11 +125,16 @@ function jointNoteHTML(F) {
 }
 // switch on: household category (keeps a household subcategory if you had one) and #joint; off: back to what it was
 function toggleJoint(F, on) {
-  var tags = tagsOf(F).filter(function (t) { return t.toLowerCase() !== 'joint'; });
+  var tags = tagsOf(F).filter(function (t) { var k = t.toLowerCase(); return k !== 'joint' && k !== 'notjoint'; });
   if (on) {
     if (!isInfraCat(F.category)) { F._preJoint = { category:F.category, subcategory:F.subcategory }; F.category = infraCat(); F.subcategory = 'General Household'; }
     tags.push('joint');
-  } else if (F._preJoint) { F.category = F._preJoint.category; F.subcategory = F._preJoint.subcategory; F._preJoint = null; }
+  } else {
+    if (F._preJoint) { F.category = F._preJoint.category; F.subcategory = F._preJoint.subcategory; F._preJoint = null; }
+    // still household by name (an "always" word like JOINT Account)? mark it so the untick sticks
+    F.tags = tags.join(', ');
+    if (isJointPurchase(F)) tags.push('notjoint');
+  }
   F.tags = tags.join(', ');
 }
 

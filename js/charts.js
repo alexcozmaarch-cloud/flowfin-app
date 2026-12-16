@@ -1,6 +1,6 @@
 // FlowFin · Charts (Chart.js), drawn after fonts load.
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
-import { $, calcTotals, inPeriod, isInfra, isSalary, pd, periodAt, periodLabel, roles, today, txs } from './core.js';
+import { $, calcTotals, inPeriod, isInfra, isSalary, lsGet, lsSet, pd, periodAt, periodLabel, roles, today, txs } from './core.js';
 import { sumBy, sw0 } from './dashboard.js';
 
 // ─── Charts (drawn after fonts load, so axis labels are measured correctly) ─
@@ -9,10 +9,37 @@ function chartColors() {
   var g = function (n) { return css.getPropertyValue(n).trim(); };
   return { ink:g('--ink'), muted:g('--muted'), faint:g('--faint'), rule:g('--rule'), signal:g('--signal') };
 }
-// Net saved per period, last 12 periods, against the free-cash target
+// ─── one range for the period charts (Saved per period, Trends, Per period): 1y · 2y · All (16.12.2026) ─
+var HIST_KEY = 'ff_hist_range';
+function histRange() { var v = UI.histR || lsGet(HIST_KEY) || 'all'; return v === '1y' || v === '2y' ? v : 'all'; }
+function setHistRange(v) { UI.histR = v; lsSet(HIST_KEY, v); }
+// how many periods to show, ending at period offset `last` (included); All = back to your first transaction
+function histCount(last) {
+  var r = histRange(); if (r === '1y') return 12; if (r === '2y') return 24;
+  var first = txs().reduce(function (m, t) { var d = String(t.date || '').slice(0, 10); return /^\d{4}-\d\d-\d\d$/.test(d) && (!m || d < m) ? d : m; }, '');
+  if (!first) return 12; var f = pd(first), n = 1; while (n < 120 && periodAt(last - n).end >= f) n++; return Math.max(n, 3);
+}
+function histSegHTML() {
+  var r = histRange();
+  return '<div class="histseg"><span class="seg3" role="radiogroup" aria-label="How far back">' + [['1y', '1y'], ['2y', '2y'], ['all', 'All']].map(function (x) {
+    return '<button type="button" role="radio" aria-checked="' + (r === x[0]) + '" class="' + (r === x[0] ? 'on' : '') + '" data-act="histr" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</span></div>';
+}
+// x-axis labels for many periods: every 3rd period, the year underneath the first label of each year; up to 13 periods: all, as before
+function histTicks(starts, short) {
+  var n = starts.length, lastShown = -9, lastYear = '', out = [];
+  starts.forEach(function (d, i) {
+    var mon = d.toLocaleDateString('en-GB', { month:'short' }), y = String(d.getFullYear());
+    if (n <= 13) { out.push(short ? short[i] : mon); return; }
+    var show = (i % 3 === 0 && i - lastShown >= 3) || (i === n - 1 && i - lastShown >= 2);
+    if (!show) { out.push(''); return; }
+    lastShown = i; out.push(y !== lastYear ? [mon, y] : mon); lastYear = y;
+  });
+  return out;
+}
+// Net saved per period, as far back as the range says, against the free-cash target
 function netSavingsData() {
   var r = roles(), totalPct = sumBy(DATA.FundAllocation || [], function (f) { return +f.pct; }), out = [];
-  for (var i = 11; i >= 0; i--) {
+  for (var i = histCount(UI.periodOffset) - 1; i >= 0; i--) {
     var off = UI.periodOffset - i, p = periodAt(off), t = today();
     var cutoff = p.end < t ? p.end : t;
     var list = txs().filter(function (tx) { return inPeriod(tx, p); });
@@ -21,14 +48,14 @@ function netSavingsData() {
     var sal = sumBy(list, function (tx) { return isSalary(tx, r) && pd(tx.date) <= cutoff ? +tx.amount : 0; });
     var inf = sumBy(list, function (tx) { return isInfra(tx, r) && pd(tx.date) <= cutoff ? +tx.amount : 0; });
     var free = sal > 0 ? Math.max(0, sal - inf) : BENCHMARK_SALARY - BENCHMARK_INFRA;
-    out.push({ label:p.start.toLocaleDateString('en-GB', { month:'short' }), range:periodLabel(p), net:T.netSaved, target:Math.round(free * (totalPct > 0 ? totalPct / 100 : 0.2)), current:off === 0 });
+    out.push({ start:p.start, label:p.start.toLocaleDateString('en-GB', { month:'short' }), range:periodLabel(p), net:T.netSaved, target:Math.round(free * (totalPct > 0 ? totalPct / 100 : 0.2)), current:off === 0 });
   }
   return out;
 }
 function netSavingsChart() {
   var el = $('chNet'); if (!el || !window.Chart || CHARTS.net) return;
   if (!el.closest('details[open]')) return;          // drawn when its section is opened
-  var d = netSavingsData(), C = chartColors();
+  var d = netSavingsData(), C = chartColors(), tk = histTicks(d.map(function (x) { return x.start; }), d.map(function (x) { return x.label; }));
   CHARTS.net = new Chart(el, {
     data:{ labels:d.map(function (x) { return x.label; }), datasets:[
       { type:'bar', label:'Net saved', data:d.map(function (x) { return +x.net.toFixed(2); }),
@@ -38,11 +65,11 @@ function netSavingsChart() {
       plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:C.ink, cornerRadius:0, titleFont:{ family:'IBM Plex Mono' }, bodyFont:{ family:'IBM Plex Mono' },
         callbacks:{ title:function (it) { return d[it[0].dataIndex].range; }, label:function (c) { return 'Saved: ' + sw0(c.raw) + (d[c.dataIndex].current ? ' (so far)' : ''); } } } },
       scales:{
-        x:{ ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 } }, grid:{ display:false }, border:{ color:C.ink } },
+        x:{ ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, autoSkip:false, maxRotation:0, callback:function (v, i) { return tk[i]; } }, grid:{ display:false }, border:{ color:C.ink } },
         y:{ ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, callback:function (v) { return sw0(v); } },
             grid:{ color:function (c) { return c.tick.value === 0 ? C.ink : C.rule; } }, border:{ display:false } }
       } }
   });
 }
 
-export { chartColors, netSavingsData, netSavingsChart };
+export { chartColors, netSavingsData, netSavingsChart, histRange, setHistRange, histCount, histSegHTML, histTicks };

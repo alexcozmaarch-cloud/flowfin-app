@@ -23,7 +23,8 @@ var FXSYM = { USD:'USDCHF=X', EUR:'EURCHF=X', GBP:'GBPCHF=X', HKD:'HKDCHF=X', JP
 var BENCHES = [{ sym:null, label:'World', short:'world', dash:'' }, { sym:'^GSPC', label:'S&P 500', short:'S&P', dash:'6 4' }, { sym:'^SSMI', label:'SMI', short:'SMI', dash:'2 3' }];
 var CORR_DAYS = 250;   // about one year of trading days for "moves with" 
 var PX_KEY = 'ff_prices_v1', PX_TTL = 12 * 3600e3;
-var VERDICTS = { pass:['pass', 'neg'], watch:['watch', ''], small:['worth a small position', 'pos'], core:['worth a core position', 'pos'] };
+var VERDICTS = { pass:['pass', 'neg'], watch:['watch', ''], small:['worth a small position', 'pos'], core:['worth a core position', 'pos'],
+  hold:['hold: keep it, don’t add', ''], sell:['sell', 'neg'] };   // hold and sell are for what you own (16.12.2026)
 var LOADING = {};
 
 function ideas() {
@@ -298,6 +299,11 @@ function applyInbox(obj, list, changed) {
     changed[have.id] = have;
   });
 }
+// the file the Friday check reads: your ideas, and what you own so it can say hold or sell for each (16.12.2026); stays in your own Drive
+function exportJson(ideasList) {
+  return JSON.stringify({ exported:new Date().toISOString(), ideas:ideasList,
+    holdings:positions().filter(function (p) { return p.sh > 1e-9; }).map(function (p) { return { t:p.t, n:p.n, sh:+p.sh.toFixed(6), cost_chf:Math.round(p.cost * 100) / 100, ccy:p.ccy, since:(p.buys[0] || {}).d || '' }; }) });
+}
 var SYNCED = false, INBOX_BUSY = null;
 function hashStr(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
@@ -308,7 +314,7 @@ function syncInbox(force) {
   if (!force) SYNCED = true;   // the Ideas page checks once per visit; the automatic check after each load is separate
   if (INBOX_BUSY) return INBOX_BUSY.then(function () { return 0; });   // never two at once: a file must not be applied twice
   var list = ideas(), done = doneList();
-  var exp = JSON.stringify({ exported:new Date().toISOString(), ideas:list.map(function (i) { var c = Object.assign({}, i); delete c._sid; delete c._key; return c; }) });
+  var exp = exportJson(list.map(function (i) { var c = Object.assign({}, i); delete c._sid; delete c._key; return c; }));
   // the export file in Drive is rewritten only when the ideas changed since it was last sent: the inbox is now
   // checked after every load, and rewriting the file each time made every check slow (4.12.2026)
   var sig = String(exp.replace(/"exported":"[^"]*",?/, '').length) + ':' + hashStr(exp.replace(/"exported":"[^"]*",?/, ''));
@@ -364,7 +370,7 @@ function syncInbox(force) {
     return chain.then(function () { return saveSetting('ideas_inbox_done', JSON.stringify(done.slice(-300))); })
       .then(function () {   // send the updated list back, so Claude's next check sees what's in the app now
         var now = ideas().map(function (i) { var c = Object.assign({}, i); delete c._sid; delete c._key; return c; });
-        var ex2 = JSON.stringify({ exported:new Date().toISOString(), ideas:now }), s2 = ex2.replace(/"exported":"[^"]*",?/, '');
+        var ex2 = exportJson(now), s2 = ex2.replace(/"exported":"[^"]*",?/, '');
         lsSet('ff_ideas_export_sig', s2.length + ':' + hashStr(s2));
         return post({ action:'ideasSync', done:done, export:ex2 }).catch(function () {});
       }).then(function () { var n = ids.length + what.length; if (ids.length) UI.inboxWhat = UI.inboxWhat.concat([ids.length + ' idea' + (ids.length > 1 ? 's' : '')]); return n; });
@@ -390,7 +396,7 @@ function propsHTML() {
   var inv = investable();
   var rows = items.map(function (x) {
     var have = findIdea(ideas(), x.t, x.n), l = have && latest(have), from = x.kind === 'new' ? 'new' : l ? (l.verdict === 'small' ? 'small' : l.verdict) + ' ' + (l.pct || 0) + '%' : '';
-    var to = (x.r === 'small' ? 'small' : x.r) + ' ' + (+x.p || 0) + '%', k = KIND[x.kind] || KIND.up, info = x.kind === 'info';
+    var to = (x.r === 'small' ? 'small' : x.r) + ' ' + (+x.p || 0) + '%', k = x.r === 'sell' ? ['SELL', 'neg'] : x.r === 'hold' ? ['HOLD', ''] : KIND[x.kind] || KIND.up, info = x.kind === 'info';
     return '<label class="id-prop' + (info ? ' info' : '') + '">' + (info ? '<span class="id-dot" aria-hidden="true">✓</span>' : '<input type="checkbox" data-pid="' + esc(x.id) + '" data-d="' + propDelta(x) + '"' + (x.tick ? ' checked' : '') + '>') +
       '<span class="id-pb"><b>' + esc(x.n) + '</b> <span class="mono mu">' + esc(x.t || '') + '</span> <span class="id-k ' + k[1] + '">' + k[0] + '</span>' +
       '<span class="id-pw">' + esc(x.why || '') + '</span>' + (x.src ? '<span class="soon">' + esc(x.src) + '</span>' : '') + '</span>' +
@@ -579,7 +585,7 @@ function ideasHTML() {
 function rowHTML(i, S) {
   var st = i.ticker ? stats(i) : null, v = latest(i), B = backers(i), M = mentions(i);
   return '<div class="id-li' + (S && S.hit ? ' hit' : '') + '"><button class="id-row" data-act="idopen" data-id="' + esc(i.id) + '"><span class="id-n"><b>' + esc(i.name) + (i.ticker ? ' · ' + esc(i.ticker) : '') + (B.split ? ' <span class="id-split">investors split</span>' : '') + (S && S.hit ? ' <span class="id-hitl">● trigger hit</span>' : '') + '</b>' +
-    '<small>' + (M.length > 1 ? M.length + ' mentions · first ' + dm(i.date) : dm(i.date) + (i.source && !B.list.length ? ' · ' + esc(i.source) : '')) + (v && v.pct > 0 ? ' · <b class="num">' + v.pct + '%</b> of investing' : '') + '</small>' +
+    '<small>' + (M.length > 1 ? M.length + ' mentions · first ' + dm(i.date) : dm(i.date) + (i.source && !B.list.length ? ' · ' + esc(i.source) : '')) + (v && v.pct > 0 ? ' · <b class="num">' + v.pct + '%</b> of investing' : v && v.verdict === 'hold' ? ' · <b>hold</b>: keep, no new money' : v && v.verdict === 'sell' ? ' · <b class="neg">sell</b>' : '') + '</small>' +
     chipsHTML(B) + (v && v.verdict === 'watch' || !v ? trigHTML(i, S) : '') + '</span>' + spark(st) +
     '<span class="id-c num">' + (st ? '<span class="' + (st.chg >= 0 ? 'pos' : 'neg') + '">' + pct(st.chg) + '</span>' + (st.bchg !== null ? '<small>world ' + pct(st.bchg) + '</small>' : '') : '<small>' + (i.ticker ? 'price…' : 'no ticker') + '</small>') + '</span></button>' +
     '<button class="iconbtn id-x" data-act="iddel" data-id="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '" title="Delete">×</button></div>';
@@ -596,8 +602,8 @@ function listHTML(all) {
     return '<button role="radio" aria-checked="' + (who === o[0]) + '" class="chip' + (who === o[0] ? ' on' : '') + '" data-act="idwho" data-v="' + o[0] + '">' + o[1] + ' <small>' + counts[o[0]] + '</small></button>'; }).join('') + '</div>';
   var list = all.filter(function (i) { if (!who) return true; var B = backers(i); return who === 'mine' ? B.mine : B.list.some(function (b) { return b.inv.k === who; }); });
   var plan = [], watch = [], pass = [];
-  list.forEach(function (i) { var v = latest(i); if (v && v.pct > 0) plan.push(i); else if (v && v.verdict === 'pass') pass.push(i); else watch.push(i); });
-  plan.sort(function (a, b) { return latest(b).pct - latest(a).pct; });
+  list.forEach(function (i) { var v = latest(i); if (v && (v.pct > 0 || v.verdict === 'hold')) plan.push(i); else if (v && (v.verdict === 'pass' || v.verdict === 'sell')) pass.push(i); else watch.push(i); });
+  plan.sort(function (a, b) { return (latest(b).pct || 0) - (latest(a).pct || 0); });
   var W = watch.map(function (i) { return { i:i, S:trigState(i) }; });
   W.sort(function (a, b) { var x = a.S ? (a.S.hit ? 2 : a.S.T.k === 'note' ? 0.01 : a.S.close) : -1, y = b.S ? (b.S.hit ? 2 : b.S.T.k === 'note' ? 0.01 : b.S.close) : -1; return y - x; });
   var ideasP = plan.reduce(function (a, i) { return a + latest(i).pct; }, 0);

@@ -23,7 +23,8 @@ function calls(i) {
   var prev = 0;
   return ev.map(function (e) { var p = e.p === null || e.p === undefined ? (e.r === 'small' || e.r === 'core' ? prev : 0) : +e.p || 0; prev = p; return { d:e.d, r:e.r, p:p }; });
 }
-function pctBefore(cl, d) { var p = 0; for (var k = 0; k < cl.length && cl[k].d < d; k++) p = cl[k].p; return p; }
+// the latest call made BEFORE day d (index into cl), -1 if none yet
+function callBefore(cl, d) { var k = -1; while (k + 1 < cl.length && cl[k + 1].d < d) k++; return k; }
 
 function model(list, coreSym, latest) {
   var start = list.reduce(function (a, i) { return !a || i.date < a ? i.date : a; }, '');
@@ -33,12 +34,13 @@ function model(list, coreSym, latest) {
   all.forEach(function (d) { if (d >= start) days.push(d); });
   if (days.length < 2) return null;
   var A = list.map(function (i) {
-    var cl = calls(i), ever = cl.some(function (c) { return c.p > 0; });
+    var cl = calls(i), ever = cl.some(function (c) { return c.p > 0 && c.r !== 'hold'; });
     var priced = !!(i.ticker && chf(i.ticker, days[days.length - 1]) && chf(i.ticker, i.date >= days[0] ? i.date : days[0]));
     return { i:i, cl:cl, ever:ever, priced:priced, u:0, pnl:0, v:[], first:'' };
   });
   var inPlan = A.filter(function (a) { return a.ever && a.priced; }), noPx = A.filter(function (a) { return a.ever && !a.priced; });
-  var V = 1, cu = 0, cpnl = 0, mix = [], world = [], w0 = chf(coreSym, days[0]), trades = 0, fees = 0, last = null;
+  var V = 1, cu = 0, cpnl = 0, mix = [], world = [], w0 = chf(coreSym, days[0]), trades = 0, fees = 0;
+  inPlan.forEach(function (a) { a.at = -1; });
   days.forEach(function (d, t) {
     var pcore = chf(coreSym, d);
     // move the day's prices
@@ -46,20 +48,21 @@ function model(list, coreSym, latest) {
       inPlan.forEach(function (a) { var p = chf(a.i.ticker, d), q = chf(a.i.ticker, days[t - 1]); if (p && q && a.u) a.pnl += a.u * (p - q); });
       var qc = chf(coreSym, days[t - 1]); if (qc) cpnl += cu * (pcore - qc);
     }
+    if (t === 0) cu = 1 / pcore;   // day one: everything in the world fund
     V = cu * pcore + inPlan.reduce(function (s, a) { var p = chf(a.i.ticker, d); return s + (p ? a.u * p : 0); }, 0);
-    if (t === 0) V = 1;
-    // the % each idea should have today; more than 100% in ideas would be scaled down (it never should be)
-    var W = inPlan.map(function (a) { return pctBefore(a.cl, d) / 100; }), sum = W.reduce(function (s, x) { return s + x; }, 0);
-    if (sum > 1) W = W.map(function (x) { return x / sum; });
-    var key = W.join(',');
-    if (key !== last) {   // rebalance on paper; the first day is the start, not a trade
-      var traded = 0, cw = 1 - Math.min(1, sum);
-      inPlan.forEach(function (a, k) { var p = chf(a.i.ticker, d) || 0, now = a.u * p, want = V * W[k]; if (p) { traded += Math.abs(want - now); if (want > 0 && !a.first) a.first = d; } });
-      traded += Math.abs(V * cw - cu * pcore);
-      if (t > 0 && traded > 1e-9) { var fee = traded * FEE; fees += fee; V -= fee; trades++; }
-      inPlan.forEach(function (a, k) { var p = chf(a.i.ticker, d); a.u = p ? V * W[k] / p : 0; });
-      cu = V * cw / pcore; last = key;
-    }
+    // a new call trades only that idea, against the world fund (16.12.2026):
+    //   a % (small/core) → buy or sell to that share of the mix; hold → keep the shares, its value moves with the price;
+    //   sell, watch or pass → sell it all
+    inPlan.forEach(function (a) {
+      var k = callBefore(a.cl, d); if (k === a.at) return; a.at = k; if (k < 0) return;
+      var c = a.cl[k], p = chf(a.i.ticker, d); if (!p || c.r === 'hold') return;
+      var now = a.u * p, want = (c.r === 'sell' || c.r === 'watch' || c.r === 'pass') ? 0 : V * c.p / 100, move = want - now;
+      if (Math.abs(move) < 1e-9) return;
+      var fee = Math.abs(move) * FEE * 2;   // both legs: the idea and the world fund
+      a.u = want / p; cu -= (move + fee) / pcore; fees += fee; trades++;
+      if (want > 0 && !a.first) a.first = d;
+    });
+    V = cu * pcore + inPlan.reduce(function (s, a) { var p = chf(a.i.ticker, d); return s + (p ? a.u * p : 0); }, 0);
     inPlan.forEach(function (a) { var p = chf(a.i.ticker, d); a.v.push(p ? a.u * p : 0); });
     mix.push(V); world.push(pcore / w0);
   });
@@ -68,7 +71,7 @@ function model(list, coreSym, latest) {
     var from = a.i.date > days[0] ? a.i.date : days[0], p0 = chf(a.i.ticker, from), p1 = chf(a.i.ticker, end), l = latest(a.i);
     return p0 && p1 ? { n:a.i.name, r:l ? l.verdict : 'watch', chg:(p1 / p0 - 1) * 100, d:a.i.date } : null;
   }).filter(Boolean).sort(function (a, b) { return b.chg - a.chg; });
-  inPlan.forEach(function (a) { var l = latest(a.i); a.now = l && l.pct > 0 ? +l.pct : 0; a.r = l ? l.verdict : ''; var p0 = chf(a.i.ticker, a.first), p1 = chf(a.i.ticker, end); a.chg = p0 && p1 ? (p1 / p0 - 1) * 100 : null; });
+  inPlan.forEach(function (a) { var l = latest(a.i); a.now = l && l.pct > 0 && l.verdict !== 'hold' ? +l.pct : 0; a.r = l ? l.verdict : ''; a.held = a.v[a.v.length - 1] > 1e-9; var p0 = chf(a.i.ticker, a.first), p1 = chf(a.i.ticker, end); a.chg = p0 && p1 ? (p1 / p0 - 1) * 100 : null; });
   inPlan.sort(function (a, b) { return b.now - a.now || (a.first < b.first ? -1 : 1); });
   return { days:days, mix:mix, world:world, A:inPlan, noPx:noPx, notTaken:notTaken, cpnl:cpnl, cnow:cu * chf(coreSym, end), trades:trades, fees:fees, start:days[0] };
 }
@@ -96,10 +99,10 @@ function trackHTML(list, coreSym, coreName, latest) {
       '<div class="wo-chart">' + stackSVG(M, shown, amt) + '</div>';
   }
   h += '<div class="lbl">Each call</div><div class="tablewrap"><table class="tx-t tr-t"><thead><tr><th>Idea</th><th>Now</th><th>Since</th><th class="r">Return</th><th class="r">Added, CHF</th></tr></thead><tbody>' +
-    M.A.map(function (a) { return '<tr><td>' + esc(a.i.name) + '</td><td>' + (a.now ? a.now + '%' : esc(a.r || 'watch') + ' 0%') + '</td><td class="num">' + esc(dm(a.first || M.start)) + '</td><td class="r num ' + (a.chg >= 0 ? 'pos' : 'neg') + '">' + (a.chg === null ? '–' : pc(a.chg)) + '</td><td class="r num ' + (a.pnl >= 0 ? 'pos' : 'neg') + '">' + sg(a.pnl * amt, 1) + '</td></tr>'; }).join('') +
+    M.A.map(function (a) { return '<tr><td>' + esc(a.i.name) + '</td><td>' + (a.r === 'hold' && a.held ? 'hold' : a.now ? a.now + '%' : esc(a.r || 'watch') + ' 0%') + '</td><td class="num">' + esc(dm(a.first || M.start)) + '</td><td class="r num ' + (a.chg >= 0 ? 'pos' : 'neg') + '">' + (a.chg === null ? '–' : pc(a.chg)) + '</td><td class="r num ' + (a.pnl >= 0 ? 'pos' : 'neg') + '">' + sg(a.pnl * amt, 1) + '</td></tr>'; }).join('') +
     '<tr><td><b>' + esc(coreName.charAt(0).toUpperCase() + coreName.split(' (')[0].slice(1)) + '</b></td><td>the rest</td><td class="num">' + esc(dm(M.start)) + '</td><td class="r num ' + (w1 >= 1 ? 'pos' : 'neg') + '">' + pc((w1 - 1) * 100) + '</td><td class="r num ' + (M.cpnl >= 0 ? 'pos' : 'neg') + '">' + sg(M.cpnl * amt, 1) + '</td></tr></tbody></table></div>';
   if (M.notTaken.length) h += '<p class="soon"><b>Calls not taken</b> (watch or pass, since you added them): ' + M.notTaken.slice(0, 12).map(function (x) { return esc(x.n) + ' <span class="num ' + (x.chg >= 0 ? 'pos' : 'neg') + '">' + pc(x.chg) + '</span>'; }).join(' · ') + (M.notTaken.length > 12 ? ' · +' + (M.notTaken.length - 12) + ' more' : '') + '</p>';
-  h += '<p class="soon">In CHF, so the dollar’s moves count. A call made on a day trades at the next day’s close; each change pays about 0.1% on what moves. ' +
+  h += '<p class="soon">In CHF, so the dollar’s moves count. A call made on a day trades at the next day’s close: a % buys or sells to that share, hold keeps the shares as they are, sell or watch sells them; each change pays about 0.1% on what moves. ' +
     (M.noPx.length ? 'No prices for ' + M.noPx.map(function (a) { return esc(a.i.name); }).join(', ') + ': counted as the world fund. ' : '') + 'Tap the chart to read a day.</p></section>';
   VIEW = { M:M, amt:amt };
   return h;

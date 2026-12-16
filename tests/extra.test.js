@@ -1677,6 +1677,22 @@ module.exports = async function () {
     h.assert(!/6,?500/.test(await pg.innerText('#view')), 'not owed by the joint account');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('old statement lines (#backfill) are history: not owed by the joint account, not listed to review', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
+    function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });
+    data.Transaction.push(
+      { id: 'bf1', date: dstr(400), description: 'JOINT Account', category: 'Family Infrastructure', subcategory: 'General Household', amount: 4321, type: 'expense', account: 'debit_card', tags: 'backfill' },
+      { id: 'bf2', date: dstr(390), description: 'From the joint account', category: 'Family Infrastructure', subcategory: 'General Household', amount: 77, type: 'refund', account: 'debit_card', tags: 'backfill' },
+      { id: 'bf3', date: dstr(380), description: 'Odd bonus', category: 'Personal Cash', subcategory: 'Cash', amount: 987, type: 'income', account: 'debit_card', tags: 'backfill, check' },
+      { id: 'nw1', date: dstr(5), description: 'Odd gift', category: 'Personal Cash', subcategory: 'Cash', amount: 654, type: 'income', account: 'debit_card' });
+    var app = await h.openApp({ data: data, hash: 'owed' }), pg = app.page; await pg.waitForTimeout(800); await h.settled(app, 10000);
+    var o = await pg.innerText('#view');
+    h.assert(!/4.?321/.test(o) && !/From the joint account/.test(o), 'old joint lines not listed: ' + o.slice(0, 400));
+    var an = await pg.evaluate(function () { return import('/js/anomalies.js').then(function (m) { return m.anomalyList().map(function (x) { return x.tx.id; }); }); });
+    h.assert(an.indexOf('bf3') < 0 && an.indexOf('nw1') > -1, 'review list skips old lines, keeps new: ' + an.join(','));
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

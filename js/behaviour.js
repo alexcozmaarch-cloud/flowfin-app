@@ -311,6 +311,8 @@ function behaviourModel() {
   var pot = potModel(now, room, past, ov, r);
   // what each period made available to invest and what went in, for the Ideas page (16.12.2026): saved = take-home − household
   // − personal − collectibles; available = saved × your investing share; carried = available not invested yet, added up
+  // the last 12 finished periods: a rolling year. Going further back (old statements reach Dec 2024) would count
+  // 2025 savings as still waiting to be invested, which they aren't (checked 16.12.2026)
   var ah = [], fst = firstTxDay();
   for (var j = 12; j >= 1; j--) {
     var pj = periodAt(-j); if (pj.end < fst) continue;
@@ -811,7 +813,7 @@ function moneyHTML(m) {
   function row(a, b) { return '<dt>' + a + '</dt><dd class="num">' + b + '</dd>'; }
   var gain = x.value - x.cost;
   return '<section class="card bh-card"><h3>Money in vs value</h3><dl class="bh-money">' +
-    row('Spent on collectibles since FlowFin started' + (x.first ? ' (' + pd(x.first).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) + ')' : ''), chf0(x.spent)) +
+    row('Spent on collectibles' + (x.first ? ' since ' + pd(x.first).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) + ' (your first transaction)' : ''), chf0(x.spent)) +
     row('… of which fees, import, top-ups', chf0(x.fees)) + (x.back ? row('Sold or refunded', '− ' + chf0(x.back)) : '') +
     (x.value ? row('Cost on Wealth (whole collection)', chf0(x.cost)) + row('Value on Wealth', chf0(x.value)) : '') + '</dl>' +
     (x.value ? '<p class="soon">On paper <b class="' + (gain >= 0 ? 'pos' : 'neg') + '">' + (gain >= 0 ? '+' : '−') + chf0(Math.abs(gain)) + '</b>. Selling means platform fees and real sale prices, so expect less.' +

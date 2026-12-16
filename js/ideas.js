@@ -504,14 +504,31 @@ function coreNow() {
   var tot = 0, core = 0; P.forEach(function (p) { var v = p.cost; tot += v; if (isCore(p.t)) core += v; });
   return tot ? core / tot * 100 : null;
 }
+// 3a counted as core (approved 16.12.2026, mockup "Split with 3a"): your 3a already buys world funds each month, so the
+// core minimum is met over everything going in (3a + here) and the ideas may use the rest of their 30% from the money here
+function count3a() { return String(setting('core_incl_3a', '1')) !== '0'; }
+function threeAMonth() {
+  try {
+    var m = behaviourModel(), now = m.now && m.now.f ? m.now.f.stable || 0 : 0;
+    if (now > 0) return now;
+    var past = (m.past || []).slice(0, 3).map(function (f) { return f.stable || 0; }).filter(function (v) { return v > 0; });
+    return past.length ? past.reduce(function (a, v) { return a + v; }, 0) / past.length : 0;
+  } catch (e) { return 0; }
+}
 function split(list) {
-  var inv = investable(), min = coreMin(), rows = list.map(function (i) { return { i:i, l:latest(i) }; }).filter(function (x) { return x.l && x.l.pct > 0; });
+  var inv = investable(), min = coreMin(), rows = list.map(function (i) { return { i:i, l:latest(i) }; }).filter(function (x) { return x.l && x.l.pct > 0 && x.l.verdict !== 'hold'; });
   var asked = rows.reduce(function (a, x) { return a + x.l.pct; }, 0), room = 100 - min, scale = asked > room ? room / asked : 1;
   var cn = coreNow(), refill = cn !== null && cn < min;   // core under its minimum: this period's money goes to the core first
-  if (refill) scale = 0;
+  var a3 = count3a() ? threeAMonth() : 0, base = inv;
+  if (!base) { try { base = Math.max(0, behaviourModel().pot.etf || 0); } catch (e) { base = 0; } }
+  var with3a = a3 > 0 && base > 0 && asked > 0;
+  if (with3a) {   // ideas get up to (100 − min)% of 3a + here, but never more than what's here; each keeps its weight
+    var ideasMoney = Math.min(base, (a3 + base) * room / 100);
+    scale = ideasMoney / base * 100 / asked; refill = false;
+  } else if (refill) scale = 0;
   rows.forEach(function (x) { x.p = Math.round(x.l.pct * scale * 10) / 10; });
   var tot = rows.reduce(function (a, x) { return a + x.p; }, 0);
-  return { inv:inv, min:min, rows:rows, asked:asked, room:room, scale:scale, cn:cn, refill:refill, coreP:100 - tot };
+  return { inv:inv, min:min, rows:rows, asked:asked, room:room, scale:scale, cn:cn, refill:refill, coreP:Math.max(0, 100 - tot), a3:with3a ? a3 : 0, base:base };
 }
 // ─── this period's buy list (approved 8.12.2026, mockup "FlowFin Three More" #1) ───
 // The split above turned into what to buy at your broker this period, with the fee, and a tick when it's bought.
@@ -592,7 +609,7 @@ function workHTML(list) {
   var h = '<section class="card id-work"><h3>Put your built-up money to work<span class="r">' + chf0(X.avail) + ' available · from the Available card</span></h3>' +
     '<div class="id-work-set"><label class="bh-inp"><span>Amount, CHF</span><input id="wkA" type="number" inputmode="decimal" min="0" step="10" value="' + Math.round(amt) + '"></label>' +
     '<button class="btn" data-act="wkamt">Use</button>' + (X.W.amt !== undefined && X.W.amt !== null ? '<button class="btn" data-act="wkreset">All available (' + chf0(X.avail) + ')</button>' : '') + '</div>' +
-    '<div class="id-work-set"><span class="lbl">World fund</span><span class="seg2" role="radiogroup" aria-label="World fund share">' + [0, 50, 70, 80, 100].map(function (v) { return seg('wkcore', v, X.core, v + '%'); }).join('') + '</span>' +
+    '<div class="id-work-set"><span class="lbl">World fund</span><span class="seg2" role="radiogroup" aria-label="World fund share">' + [0, 50, 70, 80, 100].concat([0, 50, 70, 80, 100].indexOf(X.core) < 0 ? [X.core] : []).sort(function (p, q) { return p - q; }).map(function (v) { return seg('wkcore', v, X.core, v + '%'); }).join('') + '</span>' +
     '<span class="seg2" role="radiogroup" aria-label="Timing">' + seg('wkper', 1, per, 'All at once') + seg('wkper', 3, per, 'Over 3 months') + '</span></div>';
   h += '<div class="wo-hero"><div><b class="num big">' + chf0(amt) + '</b><span>to invest' + (per > 1 ? ', a third a month' : '') + '</span></div>' +
     '<div><b class="num">' + chf0(coreA) + '</b><span>world fund (' + X.core + '%)</span></div><div><b class="num">' + chf0(ideasA) + '</b><span>your ideas (' + (100 - X.core) + '%)</span></div></div>';
@@ -630,6 +647,11 @@ function allocHTML(list) {
   var h = '<div class="id-alloc"><div class="lbl">Of what you save this period' + (inv ? ' (' + chf0(inv) + ' to invest)' : '') + '</div>' +
     '<div class="core"><span><b>Core · ' + esc(CORE.sym.replace('.L', '')) + '</b> ' + esc(CORE.name) + '<small class="id-how">' + coreHow + '</small></span><span class="num">' + (Math.round(coreP * 10) / 10) + '%</span><span class="num">' + (inv ? chf0(coreV) : '—') + '</span></div>' +
     rows.map(function (x) { var v = inv * x.p / 100; return '<div><span>' + esc(x.i.name) + (x.p ? howHTML(x.i, v) : '<small class="id-how"><i class="wait">paused</i> core first this period</small>') + '</span><span class="num">' + x.p + '%' + (x.p !== x.l.pct && !refill ? '<small>of ' + x.l.pct + '%</small>' : '') + '</span><span class="num">' + (inv ? chf0(v) : '—') + '</span></div>'; }).join('');
+  h += '<div class="id-core-set"><span class="lbl">Count my 3a as core</span><span class="seg2" role="radiogroup" aria-label="Count my 3a as core">' + [['1', 'Yes'], ['0', 'No']].map(function (o) {
+      var on = (count3a() ? '1' : '0') === o[0]; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="core3a" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span></div>';
+  if (S.a3) { var idM = S.base * (100 - coreP) / 100;
+    h += '<p class="id-note">Your 3a puts about <b class="num">' + chf0(S.a3) + '</b> into world funds this period, so the ' + min + '% core is met there. Of the <b class="num">' + chf0(S.base) + '</b> here, <b class="num">' + chf0(idM) + '</b> can go to your ideas and <b class="num">' + chf0(S.base - idM) + '</b> to the world fund. Over everything going in: world funds ' + Math.round((S.a3 + S.base - idM) / (S.a3 + S.base) * 100) + '%, ideas ' + Math.round(idM / (S.a3 + S.base) * 100) + '%. Counts only if your 3a is in shares; the 5% per stock counts your 3a too.</p>'; }
+  else if (count3a()) h += '<p class="soon">No 3a payment found lately, so the normal split applies.</p>';
   h += '<div class="id-core-set"><span class="lbl">Core at least</span><span class="seg2" role="radiogroup" aria-label="Core minimum">' + [60, 70, 80].map(function (v) {
     return '<button role="radio" aria-checked="' + (v === min) + '" class="' + (v === min ? 'on' : '') + '" data-act="coremin" data-v="' + v + '">' + v + '%</button>'; }).join('') + '</span>' +
     (cn !== null ? '<span class="soon">core is ' + cn.toFixed(0) + '% of your holdings now</span>' : '') + '</div>';

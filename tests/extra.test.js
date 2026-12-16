@@ -713,7 +713,8 @@ module.exports = async function () {
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Ideas inbox: Claude’s file in Drive adds ideas and Friday checks; the app exports its ideas back', async function () {
-    var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
+    var d0 = JSON.parse(JSON.stringify(demo.data)); d0.Settings.push({ id: 'c3', key: 'core_incl_3a', value: '0' });   // these checks are about the split without 3a
+    var app = await h.openApp({ data: d0 }), pg = app.page; await h.settled(app, 10000);
     app.gas.drive.push({ id: 'f1', name: 'FlowFin ideas inbox 2026-11-24.json', created: new Date('2026-11-24T16:00:00Z'), text: JSON.stringify({ ideas: [
       { n: 'Invesco QQQ', t: 'QQQ', d: '2026-11-24', s: 'chat', v: { d: '2026-11-24', r: 'small', p: 10, x: '**What it is.** Nasdaq-100.' } },
       { n: 'Meta Platforms', t: 'META', d: '2026-11-24', v: { d: '2026-11-24', r: 'watch', p: 0, x: 'Watch.' } }] }) });
@@ -768,6 +769,7 @@ module.exports = async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = require('./demo-data').ymd(new Date());
     var cut = require('./demo-data').ymd(new Date(Date.now() - 31 * 864e5));   // a quiet month, so something is left to invest whatever day of the period the tests run
     data.Transaction = data.Transaction.filter(function (t) { return t.type === 'income' || t.date < cut; });
+    data.Settings.push({ id: 'c3', key: 'core_incl_3a', value: '0' });
     var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
     app.gas.drive.push({ id: 'b1', name: 'FlowFin ideas inbox b1.json', created: new Date(Date.now() - 9e4), text: JSON.stringify({ ideas: [
       { n: 'Example Swiss', t: 'EXCH.SW', d: d, s: 'chat', v: { d: d, r: 'small', p: 3, x: 'A Swiss share.' } },
@@ -1406,7 +1408,7 @@ module.exports = async function () {
   await h.test('Core and ideas: the core takes at least 70%, ideas are scaled down past it, and a short core gets new money first', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), td = new Date().toISOString().slice(0, 10);
     var v = function (p) { return JSON.stringify({ id:'x' + p, name:'Idea ' + p, ticker:'T' + p, date:td, views:[{ date:td, verdict:'small', pct:p, text:'x' }], checks:[] }); };
-    data.Settings = (data.Settings || []).concat([{ id:'i1', key:'idea_a', value:v(20) }, { id:'i2', key:'idea_b', value:v(20) }]);
+    data.Settings = (data.Settings || []).concat([{ id:'i1', key:'idea_a', value:v(20) }, { id:'i2', key:'idea_b', value:v(20) }, { id: 'c3', key: 'core_incl_3a', value: '0' }]);
     var app = await h.openApp({ data: data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(400);
     var t = await pg.innerText('.id-alloc');
     h.assert(/Core · VWRA/.test(t) && /70%/.test(t) && /of 20%/.test(t) && /scaled down/.test(t), 'core 70%, ideas 40% scaled to 30%: ' + t.slice(0, 300));
@@ -1603,6 +1605,26 @@ module.exports = async function () {
     await pg.click('[data-act=wkreset]'); await pg.waitForTimeout(200);
     h.assert(!(await pg.locator('[data-act=wkreset]').count()), 'back to all available');
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll: ' + ov);
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('split: 3a counted as core lets the ideas take the rest of their 30% from the money here; switch off goes back', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t = new Date(), d = new Date(t.getFullYear(), t.getMonth() - (t.getDate() >= 10 ? 0 : 1), 12);
+    var ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (d > t) ds = t.toISOString().slice(0, 10);
+    data.Transaction.push({ id: '3a1', date: ds, description: 'finpension 3a', category: 'Retirement 3a', subcategory: '', amount: 615, type: 'expense', account: 'debit_card' });
+    [['a1', 'Aco', 3], ['a2', 'Bco', 3], ['a3', 'Cco', 2], ['a4', 'Dco', 2], ['a5', 'Eco', 2]].forEach(function (x) {
+      data.Settings.push({ id: x[0], key: 'idea_' + x[0], value: JSON.stringify({ id: x[0], name: x[1], ticker: x[1].toUpperCase(), date: '2026-11-24', views: [{ date: '2026-11-24', verdict: 'small', pct: x[2], text: 'x' }], checks: [] }) });
+    });
+    var app = await h.openApp({ data: data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var txt = await pg.innerText('#view');
+    h.assert(/Count my 3a as core/i.test(txt), 'switch shown');
+    h.assert(/Your 3a puts about/.test(txt) && /core is met there/.test(txt), '3a note: ' + (txt.match(/Your 3a[^\n]*/) || [''])[0]);
+    var mm = txt.match(/about ([\d’']+) into world funds[\s\S]*?Of the ([\d’']+) here, ([\d’']+) can go/), nn = function (v) { return +String(v).replace(/\D/g, ''); };
+    h.assert(mm, 'amounts shown');
+    var a3 = nn(mm[1]), base = nn(mm[2]), ide = nn(mm[3]), want = Math.min(base, (a3 + base) * 0.3);
+    h.assert(a3 === 615 && Math.abs(ide - want) <= 2, 'ideas get min(here, 30% of 3a + here): ' + [a3, base, ide, want]);
+    await pg.click('[data-act=core3a][data-v="0"]'); await pg.waitForTimeout(800);
+    h.assert(!/Your 3a puts about/.test(await pg.innerText('#view')), 'off: normal split');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {

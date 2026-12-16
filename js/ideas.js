@@ -14,9 +14,11 @@ import { brokersHTML, sliceAdvice, mainBroker, stockCost, perBuyCost } from './b
 import { holdingsHTML, taxHTML, holdingSymbols, buysOf, positions, closeOn, fxOn } from './holdings.js';
 import { ownedFor, sectorFor } from './exposure.js';
 import { applySnapshots } from './snapimport.js';
+import { trackHTML } from './trackrec.js';
 import { importRows } from './jointacct.js';
 
-var BENCH_DEFAULT = 'VWRL.SW';   // Vanguard FTSE All-World, traded in CHF on SIX
+var BENCH_DEFAULT = 'VWRL.SW';
+var FXSYM = { USD:'USDCHF=X', EUR:'EURCHF=X', GBP:'GBPCHF=X', HKD:'HKDCHF=X', JPY:'JPYCHF=X', AUD:'AUDCHF=X' };   // Vanguard FTSE All-World, traded in CHF on SIX
 // the yardsticks every idea is drawn and compared against (Yahoo symbols)
 var BENCHES = [{ sym:null, label:'World', short:'world', dash:'' }, { sym:'^GSPC', label:'S&P 500', short:'S&P', dash:'6 4' }, { sym:'^SSMI', label:'SMI', short:'SMI', dash:'2 3' }];
 var CORR_DAYS = 250;   // about one year of trading days for "moves with" 
@@ -143,6 +145,9 @@ function loadPrices(force) {
   var gaugeOn = (UI.api || 1) >= 7;   // the capitulation gauge needs the VIX and the S&P 500 with volume, back to 2019 for the backtest
   if (!Object.keys(syms).length && !gaugeOn && !holdingSymbols().syms.length) return Promise.resolve(false);
   benches().forEach(function (b) { syms[b.sym] = 1; });
+  // exchange rates for the track record, which counts every idea in CHF (16.12.2026)
+  var cc = pxCache(); Object.keys(syms).forEach(function (s) { var cur = (cc[s] || {}).currency; cur = cur === 'GBp' ? 'GBP' : cur; if (cur && cur !== 'CHF' && FXSYM[cur]) syms[FXSYM[cur]] = 1; });
+  if (list.length) syms[FXSYM.USD] = 1;
   var HS = holdingSymbols(); HS.syms.forEach(function (x) { syms[x] = 1; }); if (HS.from && (!from || HS.from < from)) from = HS.from;
   if (!from) from = ymd(today());
   // a year before the oldest idea too, so "moves with" (correlation) has enough days
@@ -557,6 +562,7 @@ function ideasHTML() {
   if (view === 'tax') return h + taxHTML();
   if (UI.idea) { var one = list.filter(function (i) { return i.id === UI.idea; })[0]; if (one) return h + ideaHTML(one); UI.idea = ''; }
   h += availHTML();
+  h += trackHTML(list, bench(), 'world fund (' + bench() + ')', latest);
   h += propsHTML();
   h += '<section class="card id-list"><h3>Your ideas<span class="r">since mentioned · vs world (' + esc(bench()) + ')</span></h3>';
   h += list.length ? listHTML(list) : '<p class="soon">No ideas yet. Tell me about one in the chat, or add it here.</p>';

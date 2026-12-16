@@ -11,6 +11,7 @@ import { dashboardCharts, dashboardHTML, savingsChart } from './dashboard.js';
 import { calendarHTML } from './calendar.js';
 import { behaviourHTML } from './behaviour.js';
 import { ideasHTML, propTotal } from './ideas.js';
+import { wireTrack } from './trackrec.js';
 import { jointAcctHTML, wireBal, reviewHTML } from './jointacct.js';
 import { pendingHTML } from './snapimport.js';
 import { goalsHTML } from './goals.js';
@@ -72,7 +73,7 @@ function draw() {
   else if (UI.page === 'owed') v.innerHTML = owedHTML();
   else if (UI.page === 'behaviour') v.innerHTML = behaviourHTML();
   else if (UI.page === 'review') v.innerHTML = reviewHTML();
-  else if (UI.page === 'ideas') { v.innerHTML = ideasHTML(); propTotal(); }
+  else if (UI.page === 'ideas') { v.innerHTML = ideasHTML(); propTotal(); wireTrack(); }
   else if (UI.page === 'joint') { v.innerHTML = jointAcctHTML(); wireBal(); }
   else v.innerHTML = soonHTML();
   typed.forEach(function (t) { var el = $(t[0]); if (el && el.value === el.defaultValue && el.value !== t[1]) el.value = t[1]; });

@@ -1695,6 +1695,24 @@ module.exports = async function () {
     h.assert(ks[0] === null && ks[1] !== null, 'Wealth gap not worked out for a month known only from old statements: ' + ks);
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('period charts: 1y · 2y · All switch is shared by Saved per period, Trends and Per period', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
+    function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    for (var k = 0; k < 30; k++) data.Transaction.push({ id: 'old' + k, date: dstr(30 * k + 15), description: 'Kiosk', category: 'Personal Cash', subcategory: 'Snacks', amount: 20 + k, type: 'expense', account: 'credit_card', tags: 'backfill' },
+      { id: 'sal' + k, date: dstr(30 * k + 20), description: 'SALARY', category: 'Personal Cash', subcategory: 'Cash', amount: 8000, type: 'income', account: 'debit_card', tags: 'backfill' });
+    var app = await h.openApp({ data: data, hash: 'monthly' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(600);
+    h.assert(await pg.locator('[data-act=histr]').count() >= 6, 'switch on Trends and Per period');
+    h.assert(/last 2[4-9]|last 3\d/.test(await pg.innerText('section.trends')), 'All covers the old history: ' + (await pg.innerText('section.trends')).slice(0, 200));
+    var n = await pg.evaluate(function () { return CHARTS.months ? CHARTS.months.data.labels.length : 0; }); h.assert(n > 13, 'Per period shows more than a year: ' + n);
+    await pg.click('[data-act=histr][data-v="1y"]'); await pg.waitForTimeout(600);
+    h.assert(/last 12 finished/.test(await pg.innerText('section.trends')), '1y = 12 periods');
+    n = await pg.evaluate(function () { return CHARTS.months ? CHARTS.months.data.labels.length : 0; }); h.assert(n <= 12 && n > 0, 'Per period 1y: ' + n);
+    h.assert(await pg.evaluate(function () { return localStorage.getItem('ff_hist_range'); }) === '1y', 'remembered');
+    await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(500);
+    h.assert(/of 1[0-2] periods positive/.test(await pg.innerText('#view')), 'Saved per period follows: 1y');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

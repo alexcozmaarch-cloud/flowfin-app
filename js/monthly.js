@@ -1,6 +1,6 @@
 // FlowFin · Monthly summary and compare.
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
-import { chartColors } from './charts.js';
+import { chartColors, histCount, histSegHTML, histTicks } from './charts.js';
 import { $, daysBetween, esc, inPeriod, pd, periodAt, periodLabel, periodModel, today, txs } from './core.js';
 import { categoryHTML, drill, periodDay, sumBy, sw, sw0 } from './dashboard.js';
 import { topbar } from './nav.js';
@@ -64,8 +64,8 @@ function monthlyHTML() {
       return '<div class="rowline drill"' + drill({ category:sub[1], sub:sub[0] }) + '><span>' + esc(sub[0]) + ' <span class="sub">· ' + sw0(x.b) + ' → ' + sw0(x.a) + '</span></span><span class="num ' + (x.d > 0 ? 'neg' : '') + '">' + (x.d >= 0 ? '+' : '−') + sw0(Math.abs(x.d)) + '</span></div>';
     }).join('') + '</section>';
   }
-  h += '<section class="card"><h3>Last 7 periods<span class="r legend">' + MONTH_BUCKETS.map(function (b, i) { return '<span><i style="border-top:8px solid ' + MONTH_SHADES[i] + ';opacity:.65"></i>' + b[1] + '</span>'; }).join('') +
-    '<span><i style="border-top:2px solid var(--signal)"></i>Left over</span></span></h3><div class="chartbox"><canvas id="chMonths" role="img" aria-label="Income split into household, personal, collectibles, invested and left over for the last 7 periods"></canvas></div></section>';
+  h += '<section class="card"><h3>Per period<span class="r legend">' + MONTH_BUCKETS.map(function (b, i) { return '<span><i style="border-top:8px solid ' + MONTH_SHADES[i] + ';opacity:.65"></i>' + b[1] + '</span>'; }).join('') +
+    '<span><i style="border-top:2px solid var(--signal)"></i>Left over</span></span></h3>' + histSegHTML() + '<div class="chartbox"><canvas id="chMonths" role="img" aria-label="Income split into household, personal, collectibles, invested and left over, period by period"></canvas></div></section>';
   return h;
 }
 // ─── What changed: plain sentences from the numbers ─────────────────────────
@@ -123,7 +123,7 @@ var TREND_CATS = ['Personal Cash', 'Collectibles'];
 function med(a) { var b = a.slice().sort(function (x, y) { return x - y; }), k = Math.floor(b.length / 2); return b.length ? (b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2) : 0; }
 function trendsModel() {
   var last = Math.min(UI.periodOffset, -1), offs = [], first = txs().reduce(function (m, t) { return !m || t.date < m ? t.date : m; }, '');
-  for (var o = last - 11; o <= last; o++) { var p = periodAt(o); if (first && p.end >= pd(first)) offs.push(o); }
+  for (var o = last - histCount(last) + 1; o <= last; o++) { var p = periodAt(o); if (first && p.end >= pd(first)) offs.push(o); }
   var ps = offs.map(periodAt), by = {};
   txs().forEach(function (tx) {
     if (TREND_CATS.indexOf(tx.category) < 0 || tx.anomaly_status === 'excluded' || (tx.type !== 'expense' && tx.type !== 'refund')) return;
@@ -150,16 +150,17 @@ function trendsHTML() {
   var T = trendsModel(); if (!T.items.length || T.ps.length < 3) return '';
   var sort = UI.trendSort === 'big' ? 'big' : 'rise', rank = { up:0, new:1, flat:2, down:3 };
   var items = T.items.slice().sort(sort === 'big' ? function (a, b) { return b.total - a.total; } : function (a, b) { return rank[a.kind] - rank[b.kind] || b.d - a.d; });
-  var lastP = T.ps[T.ps.length - 1], span = T.ps[0].start.toLocaleDateString('en-GB', { month:'short' }) + '–' + lastP.start.toLocaleDateString('en-GB', { month:'short' });
+  var lastP = T.ps[T.ps.length - 1], yr = T.ps.length > 12 || T.ps[0].start.getFullYear() !== lastP.start.getFullYear(), mo = function (d) { return d.toLocaleDateString('en-GB', { month:'short' }) + (yr && T.ps.length > 12 ? ' ' + d.getFullYear() : ''); };
+  var span = mo(T.ps[0].start) + '–' + mo(lastP.start);
   var word = { up:'rising', down:'falling', flat:'steady', new:'new' };
   return '<section class="card trends"><h3>Trends<span class="r"><span class="seg3 tsort" role="radiogroup" aria-label="Sort">' +
     '<button role="radio" aria-checked="' + (sort === 'rise') + '" class="' + (sort === 'rise' ? 'on' : '') + '" data-act="trendsort" data-v="rise">Rising first</button>' +
     '<button role="radio" aria-checked="' + (sort === 'big') + '" class="' + (sort === 'big' ? 'on' : '') + '" data-act="trendsort" data-v="big">Biggest</button></span></span></h3>' +
-    '<p class="chartnote" style="margin:0 0 10px">Each subcategory over the last ' + T.ps.length + ' finished periods (' + span + '). Dashed: your usual (middle value). Red dot: the latest period. Tap one to see its transactions.</p>' +
+    histSegHTML() + '<p class="chartnote" style="margin:0 0 10px">Each subcategory over the last ' + T.ps.length + ' finished periods (' + span + '). Dashed: your usual (middle value). Red dot: the latest period. Tap one to see its transactions.</p>' +
     '<div class="tgrid">' + items.map(function (x) {
       return '<div class="tc"' + drill({ category:x.cat, sub:x.sub === '—' ? '' : x.sub, scope:'all' }) + '><div class="tt"><b>' + esc(x.sub) + '</b><span class="tg tg-' + x.kind + '">' + word[x.kind] + '</span></div>' +
         '<small>' + esc(x.cat) + ' · usual ' + sw0(x.before) + ' → ' + sw0(x.lately) + '</small>' + spark(x.v, med(x.v.slice(0, -1).length ? x.v.slice(0, -1) : x.v)) +
-        '<div class="tn"><span>' + lastP.start.toLocaleDateString('en-GB', { month:'short' }) + ' <b>' + sw0(x.v[x.v.length - 1]) + '</b></span><span>' + span + '</span></div></div>';
+        '<div class="tn"><span>' + lastP.start.toLocaleDateString('en-GB', { month:'short' }) + ' <b>' + sw0(x.v[x.v.length - 1]) + '</b></span><span>' + (T.ps.length > 12 ? T.ps.length + ' periods' : span) + '</span></div></div>';
     }).join('') + '</div></section>';
 }
 var MONTH_SHADES = ['var(--ink)', 'var(--s2)', 'var(--s3)', 'var(--s5)'];
@@ -169,15 +170,15 @@ function monthShades() { var css = getComputedStyle(document.documentElement); r
 function fade(hex, a) { var m = String(hex).replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i); return m ? 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + a + ')' : hex; }
 function monthlyChart() {
   var el = $('chMonths'); if (!el || !window.Chart || CHARTS.months) return;
-  var ms = []; for (var i = 6; i >= 0; i--) { var x = monthModel(UI.periodOffset - i); if (x.n) ms.push(x); }
-  var C = chartColors();
+  var ms = []; for (var i = histCount(UI.periodOffset) - 1; i >= 0; i--) { var x = monthModel(UI.periodOffset - i); if (x.n) ms.push(x); }
+  var C = chartColors(), many = ms.length > 13, tk = histTicks(ms.map(function (x) { return x.p.start; }), ms.map(function (x) { return periodDay(x.p.start).slice(3) + String(x.p.start.getFullYear()).slice(2) + (x.partial ? '*' : ''); }));
   CHARTS.months = new Chart(el, {
     data:{ labels:ms.map(function (x) { return periodDay(x.p.start).slice(3) + String(x.p.start.getFullYear()).slice(2) + (x.partial ? '*' : ''); }),
       datasets:MONTH_BUCKETS.map(function (b, i) { var col = monthShades()[i]; return { type:'bar', label:b[1], data:ms.map(function (x) { return Math.round(x[b[0]]); }), backgroundColor:fade(col, 0.55), borderColor:fade(col, 0.8), borderWidth:1, stack:'s', maxBarThickness:48 }; })
-        .concat([{ type:'line', label:'Left over', data:ms.map(function (x) { return Math.round(x.left); }), borderColor:C.signal, backgroundColor:C.signal, borderWidth:2, pointRadius:3, tension:0, stack:'line' }]) },
+        .concat([{ type:'line', label:'Left over', data:ms.map(function (x) { return Math.round(x.left); }), borderColor:C.signal, backgroundColor:C.signal, borderWidth:2, pointRadius:many ? 0 : 3, tension:0, stack:'line' }]) },
     options:{ responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
-      plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:C.ink, cornerRadius:0, titleFont:{ family:'IBM Plex Mono' }, bodyFont:{ family:'IBM Plex Mono' }, callbacks:{ label:function (c) { return c.dataset.label + ': ' + sw0(c.raw); } } } },
-      scales:{ x:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 } }, grid:{ display:false }, border:{ color:C.ink } },
+      plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:C.ink, cornerRadius:0, titleFont:{ family:'IBM Plex Mono' }, bodyFont:{ family:'IBM Plex Mono' }, callbacks:{ title:function (it) { return periodLabel(ms[it[0].dataIndex].p); }, label:function (c) { return c.dataset.label + ': ' + sw0(c.raw); } } } },
+      scales:{ x:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, autoSkip:false, maxRotation:many ? 0 : 50, callback:function (v, i) { return tk[i]; } }, grid:{ display:false }, border:{ color:C.ink } },
         y:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, callback:function (v) { return sw0(v); } }, grid:{ color:function (c) { return c.tick.value === 0 ? C.ink : C.rule; } }, border:{ display:false } } } }
   });
 }

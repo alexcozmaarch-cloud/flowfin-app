@@ -7,7 +7,7 @@ import { emptyBin, forget, removeWithUndo, restore } from './bin.js';
 import { setAnomaly } from './anomalies.js';
 import { MODE_KEY, applyData, bootBank, deleteRow, loadAll, post, saveRow } from './api.js';
 import { LOCK_KEY, PLAN_CATS, planChange, planFit, planPaint, planSave, saveBudget } from './budgets.js';
-import { netSavingsChart } from './charts.js';
+import { netSavingsChart, setHistRange } from './charts.js';
 import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel, toast, today, txs, ymd } from './core.js';
 import { COLL_KEY, DCHART_KEY, FOLD_KEY, PROJ_KEY, foldState, periodDay, savingsChart } from './dashboard.js';
 import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoal, readGoal, recordContribs, saveGoal } from './goals.js';
@@ -153,6 +153,7 @@ document.addEventListener('click', function (e) {
   if (act === 'theme') { try { localStorage.setItem(THEME_KEY, a.getAttribute('data-v')); } catch (e) {} applyTheme(); return draw(); }
   if (act === 'fxcalc' && FORM) { FORM._chfManual = false; recalcFx(); var mi = $('mamt'); if (mi && FORM._calc != null) mi.value = FORM._calc.toFixed(2); return; }
   if (act === 'qdel') { UI.tx.q = searchWithout(UI.tx.q, +a.getAttribute('data-i')); draw(); var qi = $('fq'); if (qi) qi.focus(); return; }
+  if (act === 'histr') { setHistRange(a.getAttribute('data-v')); return draw(); }   // 1y · 2y · All for the period charts (16.12.2026)
   if (act === 'trendsort') { UI.trendSort = a.getAttribute('data-v'); return draw(); }
   if (act === 'owemode' && FORM) { readForm(); FORM._owe = FORM._owe || { on:true, mode:'half', amount:'', who:'', note:'' }; FORM._owe.mode = a.getAttribute('data-v'); drawModal(); var oa = $(FORM._owe.mode === 'other' ? 'moweamt' : 'mowho'); if (oa) oa.focus(); return; }
   if (act === 'pbmode' && FORM) { readForm(); FORM._pb = FORM._pb || { mode:'all', amount:'', date:ymd(today()), account:'debit_card' }; FORM._pb.mode = a.getAttribute('data-v'); drawModal(); var pa = $('mpbamt'); if (pa) pa.focus(); return; }

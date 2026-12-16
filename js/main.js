@@ -232,6 +232,14 @@ document.addEventListener('click', function (e) {
     return chain.then(function () { draw(); });
   }
   if (act === 'coremin') return saveSetting('core_min', a.getAttribute('data-v')).then(function () { draw(); });
+  if (/^wk(core|per|amt|reset)$/.test(act)) {
+    UI.wk = UI.wk || {};
+    if (act === 'wkcore') UI.wk.core = +a.getAttribute('data-v');
+    if (act === 'wkper') UI.wk.per = +a.getAttribute('data-v');
+    if (act === 'wkamt') { var wv = parseFloat(String((document.getElementById('wkA') || {}).value || '').replace(',', '.')); UI.wk.amt = wv >= 0 ? wv : null; }
+    if (act === 'wkreset') UI.wk.amt = null;
+    return draw();
+  }
   if (/^wi(kind|pace|on|x|add)$/.test(act)) { wiAct(act, a); return draw(); }
   if (act === 'trkamt') { UI.trkAmt = +a.getAttribute('data-v'); return draw(); }
   if (act === 'woyears') { UI.woYears = +a.getAttribute('data-v'); return draw(); }

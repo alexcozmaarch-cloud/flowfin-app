@@ -568,6 +568,60 @@ function blRecord(sym) {
   UI.idView = 'holdings'; UI.hdErr = '';
   UI.hdForm = { d:ymd(today()), k:'buy', t:sym, ccy:c ? c.ccy : /\.SW$/.test(sym) ? 'CHF' : 'USD', broker:mainBroker().n, px:c ? Math.round(c.v * 100) / 100 : null, sh:r && r.px && r.buy ? Math.round(r.buy / r.px * 10000) / 10000 : null };
 }
+// Holdings · Put your built-up money to work + what each buy costs (approved 16.12.2026, mockup "How to buy", with
+// your own amount and world-fund share down to 0%). Nothing is saved but the three choices, for this session.
+function wkState(list) {
+  var W = UI.wk = UI.wk || {}, S = split(list);
+  var m; try { m = behaviourModel(); } catch (e) { m = null; }
+  var H = m && m.availHist || [], avail = H.length ? H[H.length - 1].carried : 0;
+  return { W:W, S:S, avail:avail, amt:W.amt !== undefined && W.amt !== null ? W.amt : Math.floor(avail), core:W.core !== undefined ? W.core : Math.round(S.coreP), per:W.per || 1 };
+}
+function feeOf(b, a, ccy, plan) {
+  var t = b.st || {}, stamp = b.stamp ? a * (ccy === 'CHF' ? 0.00075 : 0.0015) : 0;
+  if (plan) return perBuyCost(b, a) + stamp;
+  var c = t.none ? NaN : (t.free ? 0 : Math.max(t.min || 0, a * (t.pct || 0)));
+  if (t.cap) c = Math.min(c, a * t.cap);
+  return c + (ccy === 'CHF' ? 0 : a * (t.fx || 0)) + stamp;
+}
+function minOrder(b) { var t = b.st || {}; return t.free || !t.min ? 50 : Math.max(50, Math.ceil(t.min / 0.005 / 10) * 10); }
+function workHTML(list) {
+  var X = wkState(list), b = mainBroker(), amt = Math.max(0, X.amt), per = X.per, T = minOrder(b);
+  var coreA = amt * X.core / 100, ideasA = amt - coreA;
+  var rows = X.S.rows.filter(function (x) { return x.l && x.l.pct > 0 && x.l.verdict !== 'hold'; }), sumP = rows.reduce(function (t, x) { return t + x.l.pct; }, 0);
+  var seg = function (act, v, cur, label) { return '<button role="radio" aria-checked="' + (v === cur) + '" class="' + (v === cur ? 'on' : '') + '" data-act="' + act + '" data-v="' + v + '">' + label + '</button>'; };
+  var h = '<section class="card id-work"><h3>Put your built-up money to work<span class="r">' + chf0(X.avail) + ' available · from the Available card</span></h3>' +
+    '<div class="id-work-set"><label class="bh-inp"><span>Amount, CHF</span><input id="wkA" type="number" inputmode="decimal" min="0" step="10" value="' + Math.round(amt) + '"></label>' +
+    '<button class="btn" data-act="wkamt">Use</button>' + (X.W.amt !== undefined && X.W.amt !== null ? '<button class="btn" data-act="wkreset">All available (' + chf0(X.avail) + ')</button>' : '') + '</div>' +
+    '<div class="id-work-set"><span class="lbl">World fund</span><span class="seg2" role="radiogroup" aria-label="World fund share">' + [0, 50, 70, 80, 100].map(function (v) { return seg('wkcore', v, X.core, v + '%'); }).join('') + '</span>' +
+    '<span class="seg2" role="radiogroup" aria-label="Timing">' + seg('wkper', 1, per, 'All at once') + seg('wkper', 3, per, 'Over 3 months') + '</span></div>';
+  h += '<div class="wo-hero"><div><b class="num big">' + chf0(amt) + '</b><span>to invest' + (per > 1 ? ', a third a month' : '') + '</span></div>' +
+    '<div><b class="num">' + chf0(coreA) + '</b><span>world fund (' + X.core + '%)</span></div><div><b class="num">' + chf0(ideasA) + '</b><span>your ideas (' + (100 - X.core) + '%)</span></div></div>';
+  if (X.core < X.S.min) h += '<p class="id-note">Below your own core minimum of ' + X.S.min + '%' + (X.core === 0 ? ': stocks only' : '') + '. Fine for this money if you choose it; keep any one stock under 5% of all you’ve invested.</p>';
+  var plan = /yuh|saxo|neon/i.test(b.n), buyNow = 0, wait = 0, body = '';
+  if (coreA > 0) body += '<tr><td><b>World fund (' + esc(plan && /yuh/i.test(b.n) ? 'VWRL, CHF line' : CORE.sym.replace('.L', '')) + ')</b></td><td class="r num">' + X.core + '%</td><td class="r num">' + chf0(coreA / per) + (per > 1 ? ' × 3' : '') + '</td><td>' +
+    (plan ? '<span class="id-tag">plan</span> raise your savings plan by this ' + (per > 1 ? 'for 3 runs' : 'for one run') + ', then set it back' : '<span class="id-tag">buy</span> one order' + (per > 1 ? ' a month' : '')) + '</td><td class="r num pos">' + (feeOf(b, coreA / per, 'CHF', plan) / (coreA / per) * 100).toFixed(2) + '%</td></tr>';
+  rows.forEach(function (x) {
+    var a = ideasA * x.l.pct / (sumP || 1) / per, c = closeOn(x.i.ticker), ccy = c ? c.ccy : 'USD', ok = a >= T;
+    if (ok) buyNow++; else if (a > 0) wait++;
+    body += '<tr><td>' + esc(x.i.name) + '</td><td class="r num">' + x.l.pct + '%</td><td class="r num">' + chf0(a) + (per > 1 ? ' × 3' : '') + '</td><td>' + (a <= 0 ? '–' : ok ? '<span class="id-tag">buy</span> one order' + (per > 1 ? ' a month' : '') : '<span class="id-tag wait">save up</span> keep it as cash until ' + chf0(T) + '; next months add to it') + '</td><td class="r num' + (a > 0 && feeOf(b, a, ccy) / a > 0.03 ? ' neg' : '') + '">' + (a > 0 ? (feeOf(b, a, ccy) / a * 100).toFixed(1) + '%' : '–') + '</td></tr>';
+  });
+  h += '<ol class="id-steps">' + (coreA > 0 ? '<li><b>World fund:</b> ' + (plan ? 'raise your savings plan by <b class="num">' + chf0(coreA / per) + '</b> for the next ' + (per > 1 ? '3 runs' : 'run') + ', then set it back. Free, where a one-off order costs ' + (feeOf(b, coreA / per, 'CHF') / (coreA / per) * 100).toFixed(2) + '%.' : 'one order of ' + chf0(coreA / per) + (per > 1 ? ' a month for 3 months' : '') + '.') + '</li>' : '') +
+    (rows.length && ideasA > 0 ? '<li><b>Ideas:</b> ' + (buyNow ? buyNow + ' order' + (buyNow > 1 ? 's' : '') + ' big enough to buy now' : 'none big enough yet') + (wait ? '; ' + wait + ' to save up until CHF ' + chf0(T) : '') + '. One order per stock, never split into small buys.</li>' : '') +
+    '<li><b>Record each buy</b> with “Record a buy” below (or paste the broker’s e-mail line), so the Available card stops counting it.</li></ol>';
+  if (body) h += '<div class="tablewrap"><table class="tx-t"><thead><tr><th>Where</th><th class="r">Share</th><th class="r">CHF</th><th>What to do</th><th class="r">Cost</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  if (!rows.length && ideasA > 0) h += '<p class="soon">No idea has a % right now, so the ideas part has nowhere to go yet: keep it as cash or raise the world fund share.</p>';
+  h += '<p class="soon">' + (per > 1 ? 'Over 3 months: a third each month. It costs the same; on average it has trailed investing at once, but it softens the regret if prices fall soon after.' : 'All at once puts the money to work today: over long periods a lump sum invested straight away has come out ahead about two times in three. Over 3 months spreads the timing at the same cost.') + ' Stock shares follow your ideas’ %; orders under CHF ' + chf0(T) + ' wait, so the minimum fee doesn’t eat them.</p></section>';
+  return h;
+}
+function costHTML() {
+  var b = mainBroker(), sizes = [10, 50, 200, 1000], plan = /yuh|saxo|neon/i.test(b.n), T = minOrder(b), t = b.st || {};
+  var row = function (label, ccy, isPlan) { return '<tr><td>' + label + '</td>' + sizes.map(function (a) { var p = feeOf(b, a, ccy, isPlan) / a * 100; return '<td class="r num ' + (p > 3 ? 'neg' : p <= 1 ? 'pos' : '') + '">' + (isFinite(p) ? p.toFixed(p < 1 ? 2 : 1) + '%' : '–') + '</td>'; }).join('') + '</tr>'; };
+  return '<section class="card id-cost"><h3>Buying at ' + esc(b.n) + '<span class="r">what each buy costs · change it under Ideas › Brokers</span></h3>' +
+    '<div class="tablewrap"><table class="tx-t"><thead><tr><th>Buy</th>' + sizes.map(function (a) { return '<th class="r">CHF ' + chf0(a) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    (plan ? row('World fund in a savings plan', 'CHF', true) : '') + row('World fund, one-off order', 'CHF') + row('Swiss stock', 'CHF') + row('US stock', 'USD') + '</tbody></table></div>' +
+    '<p class="soon">' + esc(t.note || b.sub || '') + (b.stamp ? '; stamp duty 0.075% (Swiss) or 0.15% (foreign)' : '') + '. Selling costs about the same again. <b>Rule of thumb: stock orders from CHF ' + chf0(T) + '</b>; below that, save up.' + (plan ? ' The world fund is cheapest in the monthly savings plan.' : '') + '</p></section>';
+}
+
 function allocHTML(list) {
   var S = split(list), inv = S.inv, min = S.min, rows = S.rows, asked = S.asked, room = S.room, scale = S.scale, cn = S.cn, refill = S.refill, coreP = S.coreP, coreV = inv * coreP / 100;
   // at Yuh the core goes in a free monthly savings plan in the CHF line (VWRL on SIX): no commission, no exchange fee (16.12.2026)
@@ -593,7 +647,7 @@ function ideasHTML() {
   var view = UI.idView || 'ideas';
   h += '<span class="seg2 id-views" role="radiogroup" aria-label="View">' + [['ideas', 'Ideas'], ['holdings', 'Holdings'], ['tax', 'Tax year']].map(function (o) {
     return '<button role="radio" aria-checked="' + (view === o[0]) + '" class="' + (view === o[0] ? 'on' : '') + '" data-act="idview" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>';
-  if (view === 'holdings') return h + holdingsHTML(list);
+  if (view === 'holdings') return h + workHTML(list) + costHTML() + holdingsHTML(list);
   if (view === 'tax') return h + taxHTML();
   if (UI.idea) { var one = list.filter(function (i) { return i.id === UI.idea; })[0]; if (one) return h + ideaHTML(one); UI.idea = ''; }
   h += '<section class="card id-list"><h3>Your ideas<span class="r">since mentioned · vs world (' + esc(bench()) + ')</span></h3>';

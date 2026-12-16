@@ -1240,3 +1240,6 @@ details.fold>summary:hover h3{color:var(--muted)}
 .wi-chip.off>button:first-child{opacity:.45;text-decoration:line-through}.wi-chip .iconbtn{border-left:1px solid var(--rule)}
 .wi-verdict{margin:0;border-left:3px solid var(--signal);padding:8px 12px;background:var(--paper);font-size:14px}.wi-verdict.ok{border-left-color:var(--good, var(--ink))}
 .id-avail2 tr.now td{font-weight:600}.id-avail2 .wo-keys i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+.id-work,.id-cost{display:grid;gap:12px}.id-work-set{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.id-work-set input{width:130px}
+.id-tag{font-family:var(--f-mono, monospace);font-size:11px;border:1px solid var(--ink);padding:1px 6px;white-space:nowrap}.id-tag.wait{border-color:var(--rule);color:var(--muted)}
+.id-steps{margin:0;padding-left:1.3em;display:grid;gap:6px}

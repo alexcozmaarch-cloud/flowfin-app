@@ -1578,6 +1578,33 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll on a phone: ' + ov);
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('holdings: put built-up money to work (own amount, world fund 0–100%, at once or over 3 months) and what each buy costs at Yuh', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    data.Settings.push({ id: 'bm', key: 'broker_main', value: 'Yuh' });
+    data.Settings.push({ id: 'w1', key: 'idea_w1', value: JSON.stringify({ id: 'w1', name: 'Bigco', ticker: 'BIG', date: '2026-11-24', views: [{ date: '2026-11-24', verdict: 'small', pct: 3, text: 'x' }], checks: [] }) });
+    data.Settings.push({ id: 'w2', key: 'idea_w2', value: JSON.stringify({ id: 'w2', name: 'Smallco', ticker: 'SML', date: '2026-11-24', views: [{ date: '2026-11-24', verdict: 'small', pct: 1, text: 'x' }], checks: [] }) });
+    var app = await h.openApp({ data: data, hash: 'ideas', phone: true }), pg = app.page; await h.settled(app, 10000);
+    await pg.click('[data-act=idview][data-v=holdings]'); await pg.waitForTimeout(300);
+    h.assert(await pg.locator('.id-work').count() && await pg.locator('.id-cost').count(), 'both cards on Holdings');
+    var cost = await pg.innerText('.id-cost');
+    h.assert(/Buying at Yuh/.test(cost) && /savings plan/.test(cost) && /from CHF 200/.test(cost), 'Yuh costs with the CHF 200 rule: ' + cost.slice(0, 300));
+    await pg.fill('#wkA', '1000'); await pg.click('[data-act=wkamt]'); await pg.waitForTimeout(200);
+    await pg.click('[data-act=wkcore][data-v="70"]'); await pg.waitForTimeout(200);
+    var w = await pg.innerText('.id-work');
+    h.assert(/1.000/.test(w) && /700/.test(w) && /300/.test(w), 'split 700 / 300: ' + w.slice(0, 300));
+    h.assert(/Bigco[\s\S]*225[\s\S]*buy/i.test(w), 'Bigco gets 225 (3 of 4%) and is big enough to buy');
+    h.assert(/Smallco[\s\S]*75[\s\S]*save up/i.test(w), 'Smallco gets 75 and waits');
+    h.assert(/raise your savings plan by/.test(w), 'world fund through the plan at Yuh');
+    await pg.click('[data-act=wkcore][data-v="0"]'); await pg.waitForTimeout(200);
+    w = await pg.innerText('.id-work');
+    h.assert(/stocks only/.test(w) && !/raise your savings plan/.test(w), 'stocks only: no world fund step');
+    await pg.click('[data-act=wkper][data-v="3"]'); await pg.waitForTimeout(200);
+    h.assert(/× 3/.test(await pg.innerText('.id-work')), 'over 3 months shows a third a month');
+    await pg.click('[data-act=wkreset]'); await pg.waitForTimeout(200);
+    h.assert(!(await pg.locator('[data-act=wkreset]').count()), 'back to all available');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll: ' + ov);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = new Date(Date.now() - 20 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });

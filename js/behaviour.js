@@ -817,7 +817,7 @@ function moneyHTML(m) {
     row('… of which fees, import, top-ups', chf0(x.fees)) + (x.back ? row('Sold or refunded', '− ' + chf0(x.back)) : '') +
     (x.value ? row('Cost on Wealth (whole collection)', chf0(x.cost)) + row('Value on Wealth', chf0(x.value)) : '') + '</dl>' +
     (x.value ? '<p class="soon">On paper <b class="' + (gain >= 0 ? 'pos' : 'neg') + '">' + (gain >= 0 ? '+' : '−') + chf0(Math.abs(gain)) + '</b>. Selling means platform fees and real sale prices, so expect less.' +
-      (x.spent - x.back > x.cost * 0.8 ? ' What FlowFin saw you spend is ' + Math.round((x.spent - x.back) / Math.max(1, x.cost) * 100) + '% of the whole collection’s cost: check that the cost on Wealth includes fees and top-ups.' : '') + '</p>' : '') + '</section>';
+      ' Cost and value on Wealth are the cards themselves, as you enter them; spending above includes shipping, fees and top-ups, so the two aren’t compared.</p>' : '') + '</section>';   // no spend-vs-cost check (16.12.2026: Wealth stays the card values Alex gives)
 }
 
 // ─── quick update: cash and collection value, straight into Wealth ───────────

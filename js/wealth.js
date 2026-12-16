@@ -33,7 +33,8 @@ function activeAccounts() { return accounts().filter(function (e) { return !isAr
 // collectibles, investing or 3a stays yours, so it isn't spending here)
 function txSavedInMonth(k) {
   var t = today(), list = txs().filter(function (tx) { return tx.date && mkey(tx.date) === k && pd(tx.date) <= t; });
-  if (!list.length) return null;
+  // months known only from old statements (#backfill) aren't compared: Wealth keeps the values you entered (16.12.2026)
+  if (!list.some(function (tx) { return !/(^|,)\s*backfill\s*(,|$)/i.test(String(tx.tags || '')); })) return null;
   return calcTotals(list, t).netCashFlow;
 }
 var FX_RAN = false;

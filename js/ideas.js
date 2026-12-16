@@ -442,11 +442,38 @@ function latest(i) {
   return v ? { verdict:v.verdict, pct:v.pct === undefined ? null : v.pct, date:v.date } : null;
 }
 function investable() { try { var p = behaviourModel().pot; return Math.max(0, p.avail || 0); } catch (e) { return 0; } }   // available to invest now (advised or your share of what you've saved this period)
+// Available to invest, every period (approved 16.12.2026, mockup "Ideas page order"): this period so far, what earlier
+// periods made available and wasn't invested yet, and a bar and a row per period
 function availHTML() {
-  var p; try { p = behaviourModel().pot; } catch (e) { return ''; }
-  if (!p) return '';
-  return '<section class="id-avail"><b class="num">' + chf0((p.avail || 0)) + '</b><div><b>CHF available to invest now</b><p>' + p.share + '% ' + (p.own ? 'your share' : 'advised') + ' of the ' + chf0((Math.max(0, p.pot))) +
-    ' you’ve saved this period · about ' + chf0((Math.max(0, p.etf))) + ' by the period’s end · split below</p></div><a href="#behaviour">Why ' + p.share + '%?</a></section>';
+  var m; try { m = behaviourModel(); } catch (e) { return ''; }
+  var p = m.pot, H = m.availHist || []; if (!p || !H.length) return '';
+  var cur = H[H.length - 1], dm2 = function (d) { return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
+  var h = '<section class="card id-avail2"><h3>Available to invest<span class="r">every period, 10th to 9th · <a href="#behaviour">why ' + p.share + '%?</a></span></h3>' +
+    '<div class="wo-hero"><div><b class="num big">' + chf0(cur.avail) + '</b><span>this period so far · your ' + p.share + '% of the ' + chf0(Math.max(0, p.pot)) + ' saved' + (p.etf > cur.avail + 1 ? ' · about ' + chf0(p.etf) + ' by the 9th' : '') + '</span></div>' +
+    '<div><b class="num">' + chf0(cur.before) + '</b><span>not invested from earlier periods</span></div>' +
+    '<div><b class="num pos">' + chf0(cur.carried) + '</b><span>available in total now</span></div></div>';
+  var W = 760, R = 52, PW = W - R, T = 14, B = 170, n = H.length, bw = PW / n;
+  var mx = Math.max.apply(null, H.map(function (x) { return Math.max(x.avail, x.inv); }).concat([100])) * 1.15;
+  var st = [50, 100, 200, 250, 500, 1000, 2000, 5000].filter(function (v) { return mx / v <= 4; })[0] || 10000, y = function (v) { return B - v / mx * (B - T); }, g = '';
+  for (var v = 0; v <= mx; v += st) g += '<line x1="0" x2="' + PW + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (PW + 6) + '" y="' + (y(v) + 3.5).toFixed(1) + '" class="t">' + chf0(v) + '</text>';
+  H.forEach(function (x, i) {
+    var x0 = i * bw + bw * 0.2, w = bw * 0.6, inv = Math.min(x.inv, Math.max(x.avail, x.inv)), rest = Math.max(0, x.avail - x.inv);
+    var lab = x.p.start.toLocaleDateString('en-GB', { month:'short' });
+    if (x.now) g += '<rect x="' + x0.toFixed(1) + '" y="' + y(x.avail).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (B - y(x.avail)).toFixed(1) + '" fill="none" stroke="var(--ink)" stroke-dasharray="3 2"/>';
+    else {
+      if (inv > 0) g += '<rect x="' + x0.toFixed(1) + '" y="' + y(inv).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (B - y(inv)).toFixed(1) + '" fill="var(--ink)" fill-opacity=".5" stroke="var(--ink)" stroke-opacity=".7" stroke-width=".75"/>';
+      if (rest > 0) g += '<rect x="' + x0.toFixed(1) + '" y="' + y(inv + rest).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y(inv) - y(inv + rest)).toFixed(1) + '" fill="var(--s4)" fill-opacity=".5" stroke="var(--s4)" stroke-opacity=".7" stroke-width=".75"/>';
+    }
+    var top = Math.max(x.avail, x.inv);
+    g += '<text x="' + (x0 + w / 2).toFixed(1) + '" y="' + (y(top) - 5).toFixed(1) + '" text-anchor="middle" class="t">' + chf0(top) + '</text><text x="' + (x0 + w / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle" class="t">' + lab + '</text>';
+  });
+  g += '<line x1="0" x2="' + PW + '" y1="' + B + '" y2="' + B + '" stroke="var(--ink)"/>';
+  h += '<div class="wo-keys"><span><i style="background:var(--ink);opacity:.65"></i>invested</span><span><i style="background:var(--s4);opacity:.65"></i>available, not invested yet</span><span><i style="border:1px dashed var(--ink);background:none"></i>this period, still filling</span></div>' +
+    '<div class="wo-chart"><svg viewBox="0 0 ' + W + ' ' + (B + 22) + '" role="img" aria-label="Available to invest each period and the part invested">' + g + '</svg></div>';
+  h += '<div class="tablewrap"><table class="tx-t"><thead><tr><th>Period</th><th class="r">Saved</th><th class="r">Share</th><th class="r">Available</th><th class="r">Invested</th><th class="r">Carried</th></tr></thead><tbody>' +
+    H.slice().reverse().map(function (x) { return '<tr' + (x.now ? ' class="now"' : '') + '><td class="num">' + dm2(x.p.start) + '–' + dm2(x.p.end) + (x.now ? ' <small class="soon">so far</small>' : '') + '</td><td class="r num' + (x.saved < 0 ? ' neg' : '') + '">' + chf0(x.saved) + '</td><td class="r num">' + x.share + '%</td><td class="r num">' + chf0(x.avail) + '</td><td class="r num">' + chf0(x.inv) + '</td><td class="r num">' + chf0(x.carried) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+    '<p class="soon">Saved = take-home minus household, personal and collectibles. Available = saved × the share you invest (the rest stays as cash). Invested = ETF and share buys logged in that period. Carried = available and not invested yet, added up; a period in the red gives nothing and takes nothing back.</p></section>';
+  return h;
 }
 // ETFs go in a savings plan; single shares are bought when the fee is small enough at your broker
 function isEtf(i) { return /\b(ETF|UCITS|QQQ|Nasdaq-100|S&P 500|MSCI|FTSE|index)\b/i.test((i.name || '') + ' ' + (i.ticker || '')) || /^(QQQ|VWRL|VWRA|VT|VOO|SPY|CSPX|EQQQ|CHSPI|SPICHA)$/i.test(i.ticker || ''); }
@@ -543,7 +570,9 @@ function blRecord(sym) {
 }
 function allocHTML(list) {
   var S = split(list), inv = S.inv, min = S.min, rows = S.rows, asked = S.asked, room = S.room, scale = S.scale, cn = S.cn, refill = S.refill, coreP = S.coreP, coreV = inv * coreP / 100;
-  var coreHow = coreV >= 200 || !inv ? '<i class="go">monthly</i> at IBKR, or a Yuh savings plan' : '<i class="wait">every 2nd month</i> at IBKR (London fee about USD 1–2 a buy), or monthly in a Yuh savings plan';
+  // at Yuh the core goes in a free monthly savings plan in the CHF line (VWRL on SIX): no commission, no exchange fee (16.12.2026)
+  var coreHow = /yuh/i.test(mainBroker().n) ? '<i class="go">monthly</i> Yuh savings plan in VWRL, the CHF line: no fee, no exchange (stamp duty 0.15%)'
+    : coreV >= 200 || !inv ? '<i class="go">monthly</i> at IBKR, or a Yuh savings plan' : '<i class="wait">every 2nd month</i> at IBKR (London fee about USD 1–2 a buy), or monthly in a Yuh savings plan';
   var h = '<div class="id-alloc"><div class="lbl">Of what you save this period' + (inv ? ' (' + chf0(inv) + ' to invest)' : '') + '</div>' +
     '<div class="core"><span><b>Core · ' + esc(CORE.sym.replace('.L', '')) + '</b> ' + esc(CORE.name) + '<small class="id-how">' + coreHow + '</small></span><span class="num">' + (Math.round(coreP * 10) / 10) + '%</span><span class="num">' + (inv ? chf0(coreV) : '—') + '</span></div>' +
     rows.map(function (x) { var v = inv * x.p / 100; return '<div><span>' + esc(x.i.name) + (x.p ? howHTML(x.i, v) : '<small class="id-how"><i class="wait">paused</i> core first this period</small>') + '</span><span class="num">' + x.p + '%' + (x.p !== x.l.pct && !refill ? '<small>of ' + x.l.pct + '%</small>' : '') + '</span><span class="num">' + (inv ? chf0(v) : '—') + '</span></div>'; }).join('');
@@ -567,15 +596,16 @@ function ideasHTML() {
   if (view === 'holdings') return h + holdingsHTML(list);
   if (view === 'tax') return h + taxHTML();
   if (UI.idea) { var one = list.filter(function (i) { return i.id === UI.idea; })[0]; if (one) return h + ideaHTML(one); UI.idea = ''; }
-  h += availHTML();
-  h += trackHTML(list, bench(), 'world fund (' + bench() + ')', latest);
-  h += propsHTML();
   h += '<section class="card id-list"><h3>Your ideas<span class="r">since mentioned · vs world (' + esc(bench()) + ')</span></h3>';
   h += list.length ? listHTML(list) : '<p class="soon">No ideas yet. Tell me about one in the chat, or add it here.</p>';
   h += '<div class="bh-btns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="idadd">+ Add an idea</button>' +
     ((UI.api || 1) >= 6 ? '<button class="btn" data-act="idsync">Check for Claude’s updates</button>' : '') + '</div>' + (UI.idAdd ? addHTML() : '') + '</section>';
+  // order agreed 16.12.2026: ideas, tick list, available, buy list, split, track record, concentration, brokers
+  h += propsHTML();
+  h += availHTML();
   h += buyListHTML(list);
   h += '<section class="card"><h3>Your split: core and ideas<span class="r">checked every Friday</span></h3>' + allocHTML(list) + '</section>';
+  h += trackHTML(list, bench(), 'world fund (' + bench() + ')', latest);
   h += capHTML(list, latest);
   h += brokersHTML(investable(), stockSlice(list));
   if (UI.ideasErr) h += '<p class="neg">Prices: ' + esc(UI.ideasErr) + '</p>';

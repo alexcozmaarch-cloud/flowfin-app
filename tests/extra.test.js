@@ -669,7 +669,11 @@ module.exports = async function () {
       h.assert(/Moved .* to investing ✓/.test(await pg.innerText('#view')), 'marked as done');
     }
     await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(800);
-    h.assert(/available to invest now/i.test(await pg.innerText('.id-avail')), 'same figure at the top of Ideas');
+    var av = await pg.innerText('.id-avail2');
+    h.assert(/Available to invest/i.test(av) && /available in total now/i.test(av) && /so far/.test(av), 'available card with this period and the history: ' + av.slice(0, 200));
+    h.assert(await pg.locator('.id-avail2 tbody tr').count() >= 2, 'a row per period');
+    var order = await pg.evaluate(function () { var q = function (s) { var e = document.querySelector(s); return e ? Array.prototype.indexOf.call(document.querySelectorAll('#view section, #view .card'), e) : -1; }; return [q('.id-list'), q('.id-avail2'), q('.tr-card')]; });
+    h.assert(order[0] >= 0 && order[0] < order[1] && (order[2] < 0 || order[1] < order[2]), 'ideas first, then available, track record lower: ' + order);
     h.noErrors(app); await app.ctx.close();
   });
   console.log('\nIdeas');

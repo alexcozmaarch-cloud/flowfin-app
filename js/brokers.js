@@ -10,7 +10,7 @@ var STAMP = 0.0015;   // Swiss stamp duty on foreign-domiciled securities, charg
 // custody  = balance × cPct + (balance ≤ 50k ? cFlat : cFlatHi) a year
 var DEFAULT = { d:'2026-11-24', note:'', list:[
   { n:'Interactive Brokers', sub:'SIX, tiered 0.05%, min CHF 1.50 · no custody · FX 0.002% · no Swiss stamp duty', fit:'main', bPct:0.0005, bMin:1.5, stamp:false, st:{ min:0.3, cap:0.01, fx:0.0003, note:'US shares: USD 0.35 a trade but never more than 1% of it; fractions from USD 0.50; auto-FX 0.03%' } },
-  { n:'Yuh', have:1, sub:'CHF 0 in a monthly plan (31 ETFs) · no custody · 0.95% FX unless CHF-traded', fit:'auto', stamp:true, st:{ pct:0.005, min:1, fx:0.0095, note:'0.5%, min CHF 1, plus 0.95% FX' } },
+  { n:'Yuh', have:1, sub:'CHF 0 in a savings plan (about 30 ETFs, VWRL in CHF) · no custody · fractions · 0.95% FX unless CHF-traded', fit:'auto', stamp:true, st:{ pct:0.005, min:1, fx:0.0095, note:'0.5%, min CHF 1, plus 0.95% FX' } },
   { n:'Saxo AutoInvest', sub:'CHF 0 on 100+ iShares/Amundi ETFs · no custody · whole shares only', fit:'alt', stamp:true, st:{ pct:0.0008, min:0.9, fx:0.0025, whole:1, note:'about 0.08%, min ~USD 1, 0.25% FX, whole shares only' } },
   { n:'neon invest', sub:'0% on 8 partner ETFs (incl. FTSE All-World) · no custody · all in CHF', fit:'alt', stamp:true, st:{ pct:0.01, whole:1, note:'about 1% on foreign shares, whole shares only' } },
   { n:'Revolut', have:1, sub:'commission-free plan buys on weekdays · EUR-traded ETFs: FX free up to CHF 1,250 a month, then 1% (+1% at weekends)', fit:'side', fxFree:1250, fxPct:0.01, stamp:false, st:{ pct:0.0025, min:0.95, free:1, note:'1 free trade a month (Standard), then 0.25%, min EUR 1; fractions' },

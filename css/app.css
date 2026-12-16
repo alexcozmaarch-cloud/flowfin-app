@@ -1239,3 +1239,4 @@ details.fold>summary:hover h3{color:var(--muted)}
 .wi-chip{display:inline-flex;align-items:center;border:1px solid var(--ink)}.wi-chip>button:first-child{border:0;background:none;color:var(--ink);padding:4px 8px;font-size:13px;cursor:pointer}
 .wi-chip.off>button:first-child{opacity:.45;text-decoration:line-through}.wi-chip .iconbtn{border-left:1px solid var(--rule)}
 .wi-verdict{margin:0;border-left:3px solid var(--signal);padding:8px 12px;background:var(--paper);font-size:14px}.wi-verdict.ok{border-left-color:var(--good, var(--ink))}
+.id-avail2 tr.now td{font-weight:600}.id-avail2 .wo-keys i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}

@@ -1627,6 +1627,17 @@ module.exports = async function () {
     h.assert(!/Your 3a puts about/.test(await pg.innerText('#view')), 'off: normal split');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('inbox: past transactions from statements are added once, even if the file is read twice', async function () {
+    var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
+    var rows = [{ id: 'bf-test1', date: '2025-03-04', description: 'PAYPAL *EBAY CH', category: 'Collectibles', subcategory: 'TCG Investing', amount: 42.5, type: 'expense', account: 'credit_card', tags: 'backfill' },
+      { id: 'bf-test2', date: '2025-03-05', description: 'JOINT Account', category: 'Family Infrastructure', subcategory: 'General Household', amount: 6250, type: 'expense', account: 'debit_card', tags: 'backfill' }];
+    app.gas.drive.push({ id: 'tx1', name: 'FlowFin ideas inbox tx1.json', created: new Date(Date.now() - 6e4), text: JSON.stringify({ v: 1, tx_rows: rows }) });
+    app.gas.drive.push({ id: 'tx2', name: 'FlowFin ideas inbox tx2.json', created: new Date(Date.now() - 3e4), text: JSON.stringify({ v: 1, tx_rows: rows }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000); await pg.waitForTimeout(800);
+    var got = Object.values(app.store.Transaction).filter(function (t) { return /^bf-test/.test(t.id); });
+    h.assert(got.length === 2, 'two lines added once: ' + got.length);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = new Date(Date.now() - 20 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });

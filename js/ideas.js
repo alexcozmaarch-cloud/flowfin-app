@@ -7,7 +7,7 @@ import { post } from './api.js';
 import { $, addDays, chf0, daysBetween, esc, fmtCHF, lsGet, lsSet, pd, periodFor, toast, today, ymd } from './core.js';
 import { draw, topbar } from './nav.js';
 import { saveSetting } from './settings.js';
-import { setting } from './transactions.js';
+import { setting, saveMany } from './transactions.js';
 import { behaviourModel } from './behaviour.js';
 import { capHTML, VIX, SPX, GAUGE_FROM } from './capitulation.js';
 import { brokersHTML, sliceAdvice, mainBroker, stockCost, perBuyCost } from './brokers.js';
@@ -283,6 +283,8 @@ function applyInbox(obj, list, changed) {
   if (obj.joint_cfg && changed) changed._jointcfg = obj.joint_cfg;
   if (obj.joint_plan && changed) changed._jplan = obj.joint_plan;   // the saving plan's steps and dates (4.12.2026)
   if (obj.joint_rows && changed && (UI.api || 0) >= 8) changed._jrows = (changed._jrows || []).concat(obj.joint_rows);
+  // past transactions from your statements (16.12.2026): saved with their own ids, so a file read twice adds nothing twice
+  if (obj.tx_rows && changed) changed._txrows = (changed._txrows || []).concat(obj.tx_rows);
   if (obj.personal_rows && changed && (UI.api || 0) >= 9) changed._prows = (changed._prows || []).concat(obj.personal_rows);   // personal account history (4.12.2026)
   if (obj.personal_cfg && changed) changed._pcfg = obj.personal_cfg;   // joint account lines read from your UBS files
   if (obj.snapshots && obj.snapshots.values && changed) changed._snaps = (changed._snaps || []).concat([obj.snapshots]);   // month-end values for one account (3.12.2026)   // joint account: whose card, holders' names, personal rules (3.12.2026)
@@ -308,7 +310,7 @@ var SYNCED = false, INBOX_BUSY = null;
 function hashStr(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
-var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots'];
+var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots', 'tx_rows'];
 function syncInbox(force) {
   if ((UI.api || 1) < 6 || (SYNCED && !force)) return Promise.resolve(0);
   if (!force) SYNCED = true;   // the Ideas page checks once per visit; the automatic check after each load is separate
@@ -327,7 +329,7 @@ function syncInbox(force) {
     if (!files.length) return 0;
     // what arrived, in words, for the note at the bottom of the screen (4.12.2026)
     var what = []; if (changed._jointcfg) what.push('joint account rules'); if (changed._jplan) what.push('saving plan'); if (changed._jrows) what.push('joint account lines');
-    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
+    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._txrows) what.push('past transactions'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
     UI.inboxWhat = what;
     var market = changed._market; delete changed._market;
     var props = changed._props; delete changed._props;
@@ -338,6 +340,7 @@ function syncInbox(force) {
     var snaps = changed._snaps || []; delete changed._snaps;
     var jrows = changed._jrows || []; delete changed._jrows;
     var prows = changed._prows || []; delete changed._prows;
+    var txrows = changed._txrows || []; delete changed._txrows;
     var pcfg = changed._pcfg; delete changed._pcfg;
     var ids = Object.keys(changed), chain = Promise.resolve();
     if (jcfg) chain = chain.then(function () { return saveSetting('joint_cfg', JSON.stringify(jcfg)); });
@@ -345,6 +348,11 @@ function syncInbox(force) {
     if (pcfg) chain = chain.then(function () { return saveSetting('personal_cfg', JSON.stringify(pcfg)); });
     if (jrows.length) chain = chain.then(function () { return importRows(jrows, 'joint'); });
     if (prows.length) chain = chain.then(function () { return importRows(prows, 'personal'); });
+    if (txrows.length) {
+      var have = {}; (DATA.Transaction || []).forEach(function (t) { have[t.id] = 1; });
+      var fresh = txrows.filter(function (t) { if (!t || !t.id || have[t.id]) return false; have[t.id] = 1; return true; });   // once each, also within this batch
+      for (var ci = 0; ci < fresh.length; ci += 200) (function (part) { chain = chain.then(function () { return saveMany('Transaction', part); }); })(fresh.slice(ci, ci + 200));
+    }
     snaps.forEach(function (sp) { chain = chain.then(function () { return applySnapshots(sp); }); });
     if (expo) chain = chain.then(function () {   // Claude's look-through of pensions and funds: a newer one replaces the old
       var cur = null; try { cur = JSON.parse(setting('exposure_v', '') || 'null'); } catch (e) {}

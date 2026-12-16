@@ -1243,3 +1243,4 @@ details.fold>summary:hover h3{color:var(--muted)}
 .id-work,.id-cost{display:grid;gap:12px}.id-work-set{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.id-work-set input{width:130px}
 .id-tag{font-family:var(--f-mono, monospace);font-size:11px;border:1px solid var(--ink);padding:1px 6px;white-space:nowrap}.id-tag.wait{border-color:var(--rule);color:var(--muted)}
 .id-steps{margin:0;padding-left:1.3em;display:grid;gap:6px}
+.bh-yseg,.bh-cust{margin-top:6px}.bh-cust{display:inline-flex;gap:8px;align-items:end;flex-wrap:wrap}.bh-cust input{width:150px}.bh-wintxt{display:block;margin-top:6px}

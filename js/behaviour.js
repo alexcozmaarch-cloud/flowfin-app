@@ -537,11 +537,19 @@ function investHTML(m) {
 // ─── day by day: the last 30 days, and the next 7 days of scheduled payments ─────
 var DAY_KEYS = ['personal', 'spec', 'invest', 'household'];
 function dayBucket(lab) { return lab === 'growth' || lab === 'stable' ? 'invest' : lab; }
-var BH_RANGES = [[30, '30d'], [90, '90d'], [182, '6m'], [365, '1y']];   // the window of the day-by-day chart; 30 days by default
+var BH_RANGES = [[30, '30d'], [90, '90d'], [182, '6m'], [365, '1y'], [730, '2y'], ['all', 'All'], ['custom', 'Custom…']];   // the window of the day-by-day chart; 30 days by default
+// 16.12.2026 (mockup "Custom periods"): 2y, All, a calendar year ('y2025') or your own from–to; past windows end on their last day
+function bhWindow(first) {
+  var t = today(), R = UI.bhRange || 30, from, to;
+  if (typeof R === 'number') { from = addDays(t, -(R - 1)); to = t; if (R > 30 && from < first) from = first < addDays(t, -29) ? first : addDays(t, -29); }
+  else if (R === 'all') { from = first; to = t; }
+  else if (/^y\d{4}$/.test(R)) { var y = +R.slice(1); from = new Date(y, 0, 1); to = new Date(y, 11, 31); }
+  else { from = UI.bhFrom ? pd(UI.bhFrom) : addDays(t, -89); to = UI.bhTo ? pd(UI.bhTo) : t; }
+  if (to > t) to = t; if (from > to) from = addDays(to, -29);
+  return { from:from, to:to, live:ymd(to) === ymd(t) };
+}
 function dailyModel(ov, r, room, n) {
-  n = n || 30;
-  var t = today(), from = addDays(t, -(n - 1)), to = addDays(t, 7), days = [], idx = {}, first = firstTxDay();
-  if (n > 30 && from < first) from = first < addDays(t, -29) ? first : addDays(t, -29);   // longer windows start where your history starts
+  var first = firstTxDay(), win = bhWindow(first), t = win.live ? today() : win.to, from = win.from, to = win.live ? addDays(t, 7) : t, days = [], idx = {};
   for (var d = from; d <= to; d = addDays(d, 1)) { var k = ymd(d); idx[k] = days.length; days.push({ d:d, key:k, future:d > t, personal:0, spec:0, invest:0, household:0, back:{ personal:0, spec:0, invest:0, household:0 }, items:[] }); }
   txs().forEach(function (tx) {
     var i = idx[String(tx.date).slice(0, 10)]; if (i === undefined || tx.type === 'income') return;
@@ -570,7 +578,21 @@ function dailyModel(ov, r, room, n) {
   // the days ahead (8.12.2026): where the averages go if you spend nothing beyond what's scheduled or expected
   days.forEach(function (x) { if (!x.future) return; var c = mp[x.key] = { personal:0, spec:0 }; ['personal', 'spec'].forEach(function (k) { c[k] = Math.max(0, x[k] - x.back[k]); }); });
   days.forEach(function (x) { if (!x.future) return; var age = daysBetween(first, x.d) + 1; ['personal', 'spec'].forEach(function (k) { x[k + '30'] = age >= 14 ? movingAvg(mp, k, x.d, 30, first) : null; x[k + '90'] = age >= 30 ? movingAvg(mp, k, x.d, 90, first) : null; }); });
-  return { days:days, past:past, sum:sum, room:room, first:first, full90:daysBetween(first, t) >= 89, spendDays:past.filter(function (x) { return x.free > 0.5; }).length };
+  var out = { days:days, past:past, sum:sum, room:room, first:first, full90:daysBetween(first, t) >= 89, spendDays:past.filter(function (x) { return x.free > 0.5; }).length, nDays:past.length, win:win };
+  return days.length > 400 ? weekly(out) : out;
+}
+// long windows: a bar per week (sums), the averages as they stood on the week's last day
+function weekly(M) {
+  var W = [];
+  M.days.forEach(function (x, i) {
+    var w = W[W.length - 1];
+    if (!w || i % 7 === 0 || x.future !== w.future) { w = { d:x.d, key:x.key, future:x.future, back:{}, items:[] }; DAY_KEYS.forEach(function (k) { w[k] = 0; w.back[k] = 0; }); W.push(w); }
+    DAY_KEYS.forEach(function (k) { w[k] += x[k]; w.back[k] += x.back[k]; });
+    w.items = w.items.concat(x.items); ['personal30', 'personal90', 'spec30', 'spec90'].forEach(function (k) { if (x[k] !== undefined) w[k] = x[k]; });
+  });
+  W.forEach(function (w) { w.total = DAY_KEYS.reduce(function (a, k) { return a + w[k]; }, 0); w.free = w.personal + w.spec + w.invest; w.backTotal = DAY_KEYS.reduce(function (a, k) { return a + w.back[k]; }, 0); });
+  M.days = W; M.past = W.filter(function (w) { return !w.future; }); M.weekly = true; M.room = M.room * 7;
+  return M;
 }
 // Two panes, like a price chart: top = what went out each day (stacked), bottom = 30- and 90-day averages per day
 // for personal (all cards and cash) and collectibles, with the collectibles cap spread per day. Approved 24.11.2026 (mockup "FlowFin Trend Lines").
@@ -587,7 +609,7 @@ function capPeriod(m) {
 }
 function niceStep(v, steps) { for (var i = 0; i < steps.length; i++) if (steps[i] * 4 >= v) return steps[i]; return Math.ceil(v / 4 / 100) * 100; }
 function daysHTML(M, m) {
-  var nd = M.days.filter(function (x) { return !x.future; }).length, rangeN = UI.bhRange || 30;
+  var nd = M.nDays || M.days.filter(function (x) { return !x.future; }).length, rangeN = UI.bhRange || 30, wk = !!M.weekly;
   var W = 760, R = 170, PW = W - R, n = M.days.length, bw = PW / n;
   var T1 = 26, B1 = 190, T2 = 226, B2 = 352, H = B2 + 24;
   var X = function (i) { return i * bw + bw / 2; };
@@ -608,7 +630,7 @@ function daysHTML(M, m) {
   // grid and right-hand scale
   for (v = 0; v <= max1; v += st1) g += '<line x1="0" x2="' + PW + '" y1="' + y1(v).toFixed(1) + '" y2="' + y1(v).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (PW + 6) + '" y="' + (y1(v) + 3.5).toFixed(1) + '" class="t">' + chf0(v) + '</text>';
   for (v = 0; v <= max2; v += st2) g += '<line x1="0" x2="' + PW + '" y1="' + y2(v).toFixed(1) + '" y2="' + y2(v).toFixed(1) + '" stroke="var(--rule)"/>';
-  g += '<text x="0" y="' + (T1 - 8) + '" class="t">CHF a day</text><text x="0" y="' + (T2 - 8) + '" class="t">average a day · 30 d solid · 90 d dashed</text>' + (M.days.length > M.past.length ? '<text x="' + ((todayI + 1) * bw + 4).toFixed(1) + '" y="' + (T2 - 8) + '" class="t">if nothing else is spent</text>' : '');
+  g += '<text x="0" y="' + (T1 - 8) + '" class="t">CHF a ' + (wk ? 'week' : 'day') + '</text><text x="0" y="' + (T2 - 8) + '" class="t">average a day · 30 d solid · 90 d dashed</text>' + (M.days.length > M.past.length ? '<text x="' + ((todayI + 1) * bw + 4).toFixed(1) + '" y="' + (T2 - 8) + '" class="t">if nothing else is spent</text>' : '');
   // bars
   var LAB = null;
   M.days.forEach(function (x, i) {
@@ -628,14 +650,15 @@ function daysHTML(M, m) {
     if (UI.bhDay === x.key) selI = i;
     g += '<g class="bh-dayhit" data-act="bhday" data-d="' + x.key + '" role="button" tabindex="0" aria-label="' + x.d.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' }) + ': ' + chf0(tot) + (x.future ? ' scheduled' : '') + '">' +
       '<rect x="' + (i * bw).toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + H + '" fill="transparent"/>' + bars + '</g>';
-    var tick = nd <= 31 ? x.d.getDay() === 1 : nd <= 91 ? x.d.getDay() === 1 && (Math.floor((x.d - M.days[0].d) / 864e5 / 7) % 2 === 0) : x.d.getDate() === 1;
+    var newM = i > 0 && x.d.getMonth() !== M.days[i - 1].d.getMonth();
+    var tick = wk ? newM && (nd <= 800 ? x.d.getMonth() % 2 === 0 : x.d.getMonth() % 3 === 0) : nd <= 31 ? x.d.getDay() === 1 : nd <= 91 ? x.d.getDay() === 1 && (Math.floor((x.d - M.days[0].d) / 864e5 / 7) % 2 === 0) : x.d.getDate() === 1;
     var firstOk = i === 0 && nd <= 31 && (8 - x.d.getDay()) % 7 >= 4;
     if (firstOk || tick) g += '<line x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + B2 + '" y2="' + (B2 + 4) + '" stroke="var(--ink)"/><text x="' + (i === 0 ? 0 : X(i)).toFixed(1) + '" y="' + (B2 + 17) + '" text-anchor="' + (i === 0 ? 'start' : 'middle') + '" class="t">' + (nd > 91 ? x.d.toLocaleDateString('en-GB', { month:'short' }) + (x.d.getMonth() === 0 ? ' ' + String(x.d.getFullYear()).slice(2) : '') : x.d.getDate() + '.' + (x.d.getMonth() + 1) + '.') + '</text>';
   });
   // room, today, baselines
   var ry = y1(M.room);
   g += '<line x1="0" x2="' + tx.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '" stroke="var(--ink)" stroke-dasharray="4 3" stroke-width="1.2"/>' +
-    '<text x="' + (tx - 6).toFixed(1) + '" y="' + (ry - 5).toFixed(1) + '" text-anchor="end" class="t bh-halo">room ' + chf0(M.room) + ' a day</text>' +
+    '<text x="' + (tx - 6).toFixed(1) + '" y="' + (ry - 5).toFixed(1) + '" text-anchor="end" class="t bh-halo">room ' + chf0(M.room) + ' a ' + (wk ? 'week' : 'day') + '</text>' +
     '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (T1 - 18) + '" y2="' + B2 + '" stroke="var(--ink)" stroke-width="1.5"/><text x="' + (tx + 4).toFixed(1) + '" y="' + (T1 - 8) + '" class="t">today</text>' +
     '<line x1="0" x2="' + PW + '" y1="' + B1 + '" y2="' + B1 + '" stroke="var(--ink)"/><line x1="0" x2="' + PW + '" y1="' + B2 + '" y2="' + B2 + '" stroke="var(--ink)"/>';
   // collectibles: shade where the 30-day pace runs above the 90-day one; cap per day
@@ -667,6 +690,10 @@ function daysHTML(M, m) {
   var svg = '<div class="bh-chart"><svg viewBox="0 -4 ' + W + ' ' + H + '" role="img" aria-label="Spending per day for the last ' + nd + ' days and the next 7 scheduled, with 30- and 90-day averages">' +
     '<defs><pattern id="bhHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--paper)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--s3)" stroke-width="3"/></pattern></defs>' + g + '</svg></div>';
   var rseg = '<span class="seg2 bh-rseg" role="radiogroup" aria-label="How far back">' + BH_RANGES.map(function (o) { return '<button role="radio" aria-checked="' + (rangeN === o[0]) + '" class="' + (rangeN === o[0] ? 'on' : '') + '" data-act="bhrange" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>';
+  var y0 = M.first ? M.first.getFullYear() : today().getFullYear(), yl = []; for (var yy = y0; yy <= today().getFullYear(); yy++) yl.push(yy);
+  rseg += '<span class="seg2 bh-yseg" role="radiogroup" aria-label="Year">' + yl.map(function (y) { var on = rangeN === 'y' + y; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="bhrange" data-v="y' + y + '">' + y + '</button>'; }).join('') + '</span>';
+  if (rangeN === 'custom') rseg += '<span class="bh-cust"><label class="bh-inp"><span>From</span><input id="bhF" type="date" value="' + ymd(M.win ? M.win.from : addDays(today(), -89)) + '"></label><label class="bh-inp"><span>To</span><input id="bhT" type="date" value="' + ymd(M.win ? M.win.to : today()) + '"></label><button class="btn" data-act="bhcust">Show</button></span>';
+  if (M.win && !(typeof rangeN === 'number')) rseg += '<span class="soon bh-wintxt">' + M.win.from.toLocaleDateString('de-CH') + ' – ' + M.win.to.toLocaleDateString('de-CH') + (wk ? ' · a bar per week' : '') + '</span>';
   var seg = '<span class="seg2 bh-maseg" role="radiogroup" aria-label="Average lines">' + [['both', 'Both'], ['personal', 'Personal'], ['spec', 'Collectibles']].map(function (o) {
     return '<button role="radio" aria-checked="' + (mode === o[0]) + '" class="' + (mode === o[0] ? 'on' : '') + '" data-act="bhma" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>';
   var keys = '<div class="bh-keys"><span><i class="sw personal"></i>Personal</span><span><i class="sw spec"></i>Collectibles</span><span><i class="sw invest"></i>Invested · 3a</span><span><i class="sw household"></i>Household</span><span><i class="sw sched"></i>Scheduled</span><span><i class="sw back"></i>Money back</span>' +

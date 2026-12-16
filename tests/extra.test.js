@@ -1638,6 +1638,25 @@ module.exports = async function () {
     h.assert(got.length === 2, 'two lines added once: ' + got.length);
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('where it went: 2y, All, a calendar year and a custom range; long windows show a bar per week', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), y = new Date().getFullYear() - 2;
+    for (var m = 0; m < 12; m++) data.Transaction.push({ id: 'old' + m, date: y + '-' + String(m + 1).padStart(2, '0') + '-15', description: 'Old buy ' + m, category: 'Collectibles', subcategory: 'TCG Investing', amount: 50 + m, type: 'expense', account: 'credit_card' });
+    var app = await h.openApp({ data: data, hash: 'behaviour', phone: true }), pg = app.page; await h.settled(app, 10000);
+    await pg.click('[data-act=bhrange][data-v="all"]'); await pg.waitForTimeout(400);
+    var txt = await pg.innerText('#view');
+    h.assert(/CHF a week/.test(await pg.innerHTML('.bh-chart')) && /a bar per week/.test(txt), 'All: weekly bars');
+    await pg.click('[data-act=bhrange][data-v="y' + y + '"]'); await pg.waitForTimeout(400);
+    txt = await pg.innerText('#view');
+    h.assert(new RegExp('1\\.1\\.' + y + ' – 31\\.12\\.' + y).test(txt), 'calendar year window: ' + (txt.match(/\d+\.\d+\.\d{4} – [\d.]+/) || [''])[0]);
+    h.assert(/CHF a day/.test(await pg.innerHTML('.bh-chart')), 'a year is daily');
+    await pg.click('[data-act=bhrange][data-v="custom"]'); await pg.waitForTimeout(300);
+    await pg.fill('#bhF', y + '-03-10'); await pg.fill('#bhT', y + '-05-09'); await pg.click('[data-act=bhcust]'); await pg.waitForTimeout(400);
+    h.assert(new RegExp('10\\.3\\.' + y + ' – 9\\.5\\.' + y).test(await pg.innerText('#view')), 'custom window shown');
+    await pg.click('[data-act=bhrange][data-v="730"]'); await pg.waitForTimeout(400);
+    h.assert(await pg.locator('.bh-chart svg').count(), '2y drawn');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll: ' + ov);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = new Date(Date.now() - 20 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });

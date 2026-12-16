@@ -231,6 +231,7 @@ document.addEventListener('click', function (e) {
     }
     return chain.then(function () { draw(); });
   }
+  if (act === 'core3a') return saveSetting('core_incl_3a', a.getAttribute('data-v')).then(function () { draw(); });
   if (act === 'coremin') return saveSetting('core_min', a.getAttribute('data-v')).then(function () { draw(); });
   if (/^wk(core|per|amt|reset)$/.test(act)) {
     UI.wk = UI.wk || {};

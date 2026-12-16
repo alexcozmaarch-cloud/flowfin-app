@@ -7,7 +7,7 @@
 import { chf0, esc, fmtCHF, lsGet, today, ymd } from './core.js';
 
 var PX_KEY = 'ff_prices_v1';
-var FX = { USD:'USDCHF=X', EUR:'EURCHF=X', GBP:'GBPCHF=X' };
+var FX = { USD:'USDCHF=X', EUR:'EURCHF=X', GBP:'GBPCHF=X', HKD:'HKDCHF=X', JPY:'JPYCHF=X', AUD:'AUDCHF=X' };
 // ISIN and name for symbols you're likely to buy; anything else you can type in
 var KNOWN = {
   NVDA:['US67066G1040', 'NVIDIA Corp.', 'USD'], META:['US30303M1027', 'Meta Platforms Inc.', 'USD'], QQQ:['US46090E1038', 'Invesco QQQ Trust', 'USD'],

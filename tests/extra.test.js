@@ -1493,6 +1493,38 @@ module.exports = async function () {
     h.assert(!/Galaxus desk lamp/.test(await pg.innerText('#view')), 'no longer open');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('ideas track record: 1,000 CHF following the calls vs the world fund, in CHF, stacked, on a phone', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), days = [], d = new Date(); d.setDate(d.getDate() - 1);
+    while (days.length < 20) { if (d.getDay() % 6) days.unshift(d.toISOString().slice(0, 10)); d.setDate(d.getDate() - 1); }
+    var d0 = days[0];
+    data.Settings.push({ id: 'tq', key: 'idea_tq', value: JSON.stringify({ id: 'tq', name: 'Nasdaq fund', ticker: 'QQQ', date: d0, views: [{ date: d0, verdict: 'small', pct: 10, text: 'x' }], checks: [] }) });
+    data.Settings.push({ id: 'tw', key: 'idea_tw', value: JSON.stringify({ id: 'tw', name: 'Watchco', ticker: 'WCO', date: d0, views: [{ date: d0, verdict: 'watch', pct: 0, text: 'x' }], checks: [] }) });
+    var app = await h.openApp({ data: data, hash: 'ideas', phone: true }), pg = app.page; await h.settled(app, 10000);
+    var P = {}, now = Date.now();
+    P['VWRL.SW'] = { currency: 'CHF', dates: days, closes: days.map(function () { return 100; }) };
+    P['QQQ'] = { currency: 'USD', dates: days, closes: days.map(function (_, i) { return 100 + i * 10 / 19; }) };
+    P['WCO'] = { currency: 'USD', dates: days, closes: days.map(function (_, i) { return 50 - i * 5 / 19; }) };
+    P['USDCHF=X'] = { currency: 'CHF', dates: days, closes: days.map(function () { return 0.8; }) };
+    ['^GSPC', '^SSMI', 'EURCHF=X', '^VIX'].forEach(function (s) { P[s] = { currency: 'USD', dates: days, closes: days.map(function () { return 1; }), vols: days.map(function () { return 1; }) }; });
+    Object.keys(P).forEach(function (k) { P[k].at = now; P[k].from = '2000-01-01'; P[k].vols = P[k].vols || days.map(function () { return 1; }); });
+    await pg.evaluate(function (p) { localStorage.setItem('ff_prices_v1', JSON.stringify(p)); location.hash = 'dashboard'; }, P); await pg.waitForTimeout(200);
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(600);
+    var card = pg.locator('.tr-card'); h.assert(await card.count(), 'track record shown');
+    if (process.env.SHOT) await card.screenshot({ path: process.env.SHOT });
+    var txt = await card.innerText();
+    h.assert(/Track record/.test(txt) && /world fund alone/.test(txt), 'headline');
+    var big = (await card.locator('.wo-hero b.big').innerText()).replace(/\D/g, '');
+    h.assert(+big >= 1005 && +big <= 1012, 'mix ≈ 1,009 (10% in a fund up 10% after the first day): ' + big);
+    h.assert(/1.000\b/.test(await card.locator('.wo-hero > div').nth(1).innerText()), 'world fund alone flat at 1,000');
+    h.assert(/Nasdaq fund/.test(txt) && /Inside the ideas/i.test(txt), 'stacked ideas with keys');
+    h.assert(await card.locator('polygon[fill-opacity=".5"][stroke-opacity=".7"]').count() >= 1, 'agreed stacked look');
+    h.assert(/Calls not taken[\s\S]*Watchco[\s\S]*−10\.0%/.test(txt), 'watch idea listed as not taken: ' + txt.slice(-400));
+    await pg.click('.tr-card [data-act=trkamt][data-v="10000"]'); await pg.waitForTimeout(200);
+    var big2 = (await pg.locator('.tr-card .wo-hero b.big').innerText()).replace(/\D/g, '');
+    h.assert(+big2 >= 10050 && +big2 <= 10120, '10,000 view: ' + big2);
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll on a phone: ' + ov);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = new Date(Date.now() - 20 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });

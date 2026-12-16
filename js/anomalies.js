@@ -30,6 +30,7 @@ function anomalyList() {
   detectRecurring().forEach(function (r) { recurring[normDesc(r.name)] = 1; });   // a regular bill isn't an anomaly
   all.forEach(function (tx) {
     if (!tx.date || pd(tx.date) > t) return;
+    if (/(^|,)\s*backfill\s*(,|$)/i.test(String(tx.tags || ''))) return;   // old statement lines still shape the usual amounts, but aren't listed to review (16.12.2026)
     var a = +tx.amount || 0;
     if (tx.type === 'expense' && a >= AN_MIN && !recurring[normDesc(tx.description)]) {
       var k = tx.subcategory || tx.category || 'Other', s = stats[k];

@@ -19,9 +19,11 @@ function isInfraCat(c) { var r = roles(); return r.infra.length ? r.infra.indexO
 function firstWord(s) { return normDesc(String(s || '').replace(/\b(refund|rückerstattung|direct debit|lastschrift)\b/ig, '')).split(' ')[0] || ''; }
 function hasJointTag(tx) { return tagsOf(tx).some(function (t) { return t.toLowerCase() === 'joint'; }); }
 function hasNotJoint(tx) { return tagsOf(tx).some(function (t) { return t.toLowerCase() === 'notjoint'; }); }
+// lines imported from old statements (#backfill, 16.12.2026) are history that was settled long ago: never listed here
+function isBackfill(tx) { return tagsOf(tx).some(function (t) { return t.toLowerCase() === 'backfill'; }); }
 
 function isJointPurchase(tx, always) {
-  if (tx.type !== 'expense') return false;
+  if (tx.type !== 'expense' || isBackfill(tx)) return false;
   if (hasNotJoint(tx)) return false;   // you unticked it: paid by you, nothing to pay back
   if (hasJointTag(tx)) return true;
   if (!isInfraCat(tx.category)) return false;
@@ -29,7 +31,7 @@ function isJointPurchase(tx, always) {
   var w = firstWord(tx.description);
   return !!w && always.indexOf(w) > -1;
 }
-function isJointRefund(tx) { return tx.type === 'refund' && (hasJointTag(tx) || isInfraCat(tx.category)); }
+function isJointRefund(tx) { return tx.type === 'refund' && !isBackfill(tx) && (hasJointTag(tx) || isInfraCat(tx.category)); }
 
 // the whole picture: each purchase with how much came back, and refunds that matched nothing
 function jointModel() {

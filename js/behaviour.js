@@ -309,7 +309,18 @@ function behaviourModel() {
   txs().forEach(function (tx) { if ((tx.type === 'refund' || tx.type === 'income') && flowLabel(tx, ov, r) === 'spec' && String(tx.date).slice(0, 4) === yr) { sold.n++; sold.sum += +tx.amount || 0; } });
   var room = Math.max(0, (mean.takeHome - mean.household) / 30);
   var pot = potModel(now, room, past, ov, r);
-  return { pot:pot, daily:dailyModel(ov, r, room, UI.bhRange || 30), sold:sold, pattern:patternModel(ov, r), want:wantList(), money:moneyModel(ov, r, risk), lastUpdate:lastUpdateDays(),
+  // what each period made available to invest and what went in, for the Ideas page (16.12.2026): saved = take-home − household
+  // − personal − collectibles; available = saved × your investing share; carried = available not invested yet, added up
+  var ah = [], fst = firstTxDay();
+  for (var j = 12; j >= 1; j--) {
+    var pj = periodAt(-j); if (pj.end < fst) continue;
+    var fj = j <= past.length ? past[j - 1] : flowsFor(pj, pj.end, ov, r, avg.avgIncome);
+    var sv = fj.takeHome - fj.household - fj.personal - fj.specNet;
+    ah.push({ p:pj, saved:sv, share:pot.share, avail:Math.max(0, sv) * pot.share / 100, inv:fj.growth || 0 });
+  }
+  ah.push({ p:now.p, saved:pot.pot, share:pot.share, avail:pot.avail, inv:pot.etfPeriod || 0, now:true });
+  var carry = 0; ah.forEach(function (x) { x.before = carry; carry = Math.max(0, carry + x.avail - x.inv); x.carried = carry; });
+  return { availHist:ah, pot:pot, daily:dailyModel(ov, r, room, UI.bhRange || 30), sold:sold, pattern:patternModel(ov, r), want:wantList(), money:moneyModel(ov, r, risk), lastUpdate:lastUpdateDays(),
     ov:ov, hist:hist, now:now, past:past, mean:mean, n:withIncome.length, risk:risk, outflow:outflow, months:months,
     threeA:ta, threeANext:threeA(year + 1), nextPct:nextPct, usual:usual, redirect:Math.max(0, Math.round(usual - now.cap)), redirectTo:redirectTo };
 }

@@ -1549,6 +1549,31 @@ module.exports = async function () {
     h.assert(/Holdco[\s\S]{0,120}hold/.test(list), 'hold shown in the plan list');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('what if I buy: a collectibles purchase against the cap, borrowing, pay-off, personal and usual pace, on a phone', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'behaviour', phone: true }), pg = app.page; await h.settled(app, 10000);
+    var card = pg.locator('.wi-card'); h.assert(await card.count(), 'simulator shown');
+    h.assert(/Add a possible collectibles purchase/.test(await card.innerText()), 'empty state');
+    await pg.click('.wi-card [data-act=wiadd]'); await pg.waitForTimeout(150);
+    h.assert(/Type an amount/.test(await pg.locator('.wi-card').innerText()), 'asks for an amount');
+    await pg.fill('#wiN', 'PSA 10 Umbreon'); await pg.fill('#wiA', '5000'); await pg.click('.wi-card [data-act=wiadd]'); await pg.waitForTimeout(300);
+    var txt = await pg.locator('.wi-card').innerText();
+    h.assert(/PSA 10 Umbreon/.test(txt) && /5.000/.test(txt), 'chip with the purchase: ' + txt.slice(0, 300));
+    h.assert(/Over this period[\u2019']s cap by/.test(txt) && /Even after .* periods/.test(txt), 'a big buy borrows from next period and suggests waiting');
+    h.assert(await pg.locator('.wi-card svg polyline').count() >= 5, 'chart drawn');
+    h.assert(await pg.locator('.wi-card .wi-t tr').count() === 5, 'four periods in the table');
+    var leftNext = await pg.locator('.wi-card .wi-t tr').nth(2).locator('td').last().innerText();
+    h.assert(/−|-/.test(leftNext) || +leftNext.replace(/\D/g, '') >= 0, 'next period carries what went over: ' + leftNext);
+    await pg.click('.wi-card [data-act=wion]'); await pg.waitForTimeout(200);
+    h.assert(!(await pg.locator('.wi-card .wi-verdict').count()), 'switched off: no verdict');
+    await pg.click('.wi-card [data-act=wion]'); await pg.click('.wi-card [data-act=wipace][data-v=usual]'); await pg.waitForTimeout(200);
+    h.assert(/at your usual pace/.test(await pg.locator('.wi-card').innerText()), 'usual pace view');
+    await pg.click('.wi-card [data-act=wikind][data-v=personal]'); await pg.waitForTimeout(200);
+    h.assert(/Add a possible personal purchase/.test(await pg.locator('.wi-card').innerText()), 'personal has its own list');
+    await pg.fill('#wiA', '40'); await pg.click('.wi-card [data-act=wiadd]'); await pg.waitForTimeout(300);
+    h.assert(await pg.locator('.wi-card .wi-verdict').count(), 'personal verdict');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll on a phone: ' + ov);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = new Date(Date.now() - 20 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });

@@ -8,6 +8,7 @@ import { saveMany, setting, tagsOf } from './transactions.js';
 import { normDesc, recurringItems } from './recurring.js';
 import { accounts, acctType, isLiab, mkey, monthDate, monthSnaps, snapsByEntry, wealthOn } from './wealth.js';
 import { holdingsValue } from './holdings.js';
+import { whatIfHTML } from './whatif.js';
 
 // ─── the rules (from the 20.11.2026 conversation) ─────────────────────────
 var CAP = { start:'2026-11-10', pct:9, min:5, max:12, step:0.5, maxBuys:8 };   // % of take-home; at most 8 purchases a period
@@ -350,6 +351,7 @@ function behaviourHTML() {
     (take - src.household > 0 ? '; collectibles take ' + pct0((avgView ? src.specNet : f.specNet) / (take - src.household) * 100) + ' of it.' : '.') +
     (avgView ? ' Average of the last ' + m.n + ' periods with a salary.' : '') + '</p></section>';
 
+  h += whatIfHTML(m, { spendByDay:spendByDay, movingAvg:movingAvg, first:firstTxDay(), ov:m.ov, r:roles() });   // what if I buy… (16.12.2026)
   // 2 · collectibles cap
   var used = f.specNet, dayN = daysBetween(now.p.start, today()) + 1, len = daysBetween(now.p.start, now.p.end) + 1, pace = cap * dayN / len;
   var shops = {}, tags = {}; f.buys.forEach(function (tx) { var s = shop(tx.description); shops[s] = (shops[s] || 0) + 1; tagsOf(tx).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; }); });

@@ -14,6 +14,7 @@ import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoa
 import { importFiles } from './import.js';
 import { draw, drawNav, go } from './nav.js';
 import { saveSetting } from './settings.js';
+import { wiAct } from './whatif.js';
 import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel, propsApply, propTotal, blToggle, blRecord } from './ideas.js';
 import { lastSalary } from './payday.js';
 import { KNOWN, parsePaste, readForm as hdReadForm, taxTSV, trades } from './holdings.js';
@@ -231,6 +232,7 @@ document.addEventListener('click', function (e) {
     return chain.then(function () { draw(); });
   }
   if (act === 'coremin') return saveSetting('core_min', a.getAttribute('data-v')).then(function () { draw(); });
+  if (/^wi(kind|pace|on|x|add)$/.test(act)) { wiAct(act, a); return draw(); }
   if (act === 'trkamt') { UI.trkAmt = +a.getAttribute('data-v'); return draw(); }
   if (act === 'woyears') { UI.woYears = +a.getAttribute('data-v'); return draw(); }
   if (act === 'idview') { UI.idView = a.getAttribute('data-v'); UI.idea = ''; return draw(); }

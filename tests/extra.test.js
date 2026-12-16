@@ -1525,6 +1525,30 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll on a phone: ' + ov);
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('ideas: hold keeps the shares on paper, sell takes them out; hold shows in the plan without new money', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), days = [], d = new Date(); d.setDate(d.getDate() - 1);
+    while (days.length < 20) { if (d.getDay() % 6) days.unshift(d.toISOString().slice(0, 10)); d.setDate(d.getDate() - 1); }
+    var d0 = days[0], d9 = days[9];
+    data.Settings.push({ id: 'th', key: 'idea_th', value: JSON.stringify({ id: 'th', name: 'Holdco', ticker: 'HCO', date: d0, views: [{ date: d0, verdict: 'small', pct: 5, text: 'x' }], checks: [{ date: d9, verdict: 'hold', pct: 0, note: 'keep' }] }) });
+    data.Settings.push({ id: 'ts', key: 'idea_ts', value: JSON.stringify({ id: 'ts', name: 'Sellco', ticker: 'SCO', date: d0, views: [{ date: d0, verdict: 'small', pct: 5, text: 'x' }], checks: [{ date: d9, verdict: 'sell', pct: 0, note: 'out' }] }) });
+    var app = await h.openApp({ data: data, hash: 'ideas' }), pg = app.page; await h.settled(app, 10000);
+    var P = {}, now = Date.now(), up = days.map(function (_, i) { return i < 11 ? 100 : 200; });
+    P['VWRL.SW'] = { currency: 'CHF', dates: days, closes: days.map(function () { return 100; }) };
+    P['HCO'] = { currency: 'CHF', dates: days, closes: up }; P['SCO'] = { currency: 'CHF', dates: days, closes: up };
+    ['^GSPC', '^SSMI', 'USDCHF=X', '^VIX'].forEach(function (s) { P[s] = { currency: 'USD', dates: days, closes: days.map(function () { return 1; }) }; });
+    Object.keys(P).forEach(function (k) { P[k].at = now; P[k].from = '2000-01-01'; P[k].vols = days.map(function () { return 1; }); });
+    await pg.evaluate(function (p) { localStorage.setItem('ff_prices_v1', JSON.stringify(p)); location.hash = 'dashboard'; }, P); await pg.waitForTimeout(200);
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(600);
+    var rows = await pg.locator('.tr-card .tr-t tbody tr').allInnerTexts();
+    var hold = rows.filter(function (r) { return /Holdco/.test(r); })[0] || '', sell = rows.filter(function (r) { return /Sellco/.test(r); })[0] || '';
+    h.assert(/\bhold\b/.test(hold), 'Holdco shows hold: ' + hold);
+    var num = function (r) { var m = r.trim().split(/\s+/).pop().replace('−', '-'); return +m; };
+    h.assert(num(hold) > 45 && num(hold) < 52, 'hold kept its 5% through the doubling (≈ +50 on 1,000): ' + hold);
+    h.assert(Math.abs(num(sell)) < 1, 'sell left before the doubling (≈ 0): ' + sell);
+    var list = await pg.locator('.id-list').innerText();
+    h.assert(/Holdco[\s\S]{0,120}hold/.test(list), 'hold shown in the plan list');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = new Date(Date.now() - 20 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });

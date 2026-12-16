@@ -1691,6 +1691,8 @@ module.exports = async function () {
     h.assert(!/4.?321/.test(o) && !/From the joint account/.test(o), 'old joint lines not listed: ' + o.slice(0, 400));
     var an = await pg.evaluate(function () { return import('/js/anomalies.js').then(function (m) { return m.anomalyList().map(function (x) { return x.tx.id; }); }); });
     h.assert(an.indexOf('bf3') < 0 && an.indexOf('nw1') > -1, 'review list skips old lines, keeps new: ' + an.join(','));
+    var ks = await pg.evaluate(function (a) { return import('/js/wealth.js').then(function (m) { return [m.txSavedInMonth(m.mkey(a[0])), m.txSavedInMonth(m.mkey(a[1]))]; }); }, [dstr(380), dstr(5)]);
+    h.assert(ks[0] === null && ks[1] !== null, 'Wealth gap not worked out for a month known only from old statements: ' + ks);
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {

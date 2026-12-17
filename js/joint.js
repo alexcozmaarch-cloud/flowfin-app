@@ -3,12 +3,13 @@
 // marked as "always for the household" (Nespresso…). Household refunds coming back are matched to those purchases:
 // same amount within 21 days first, then oldest first. Unmatched refunds are listed to check (paid back twice?).
 import { saveSetting } from './settings.js';
-import { addDays, daysBetween, esc, fmtCHF, pd, roles, today, txs, ymd } from './core.js';
+import { addDays, daysBetween, esc, fmtCHF, pd, periodAt, periodFor, roles, today, txs, ymd } from './core.js';
 import { normDesc, recurringItems } from './recurring.js';
 import { setting, tagsOf } from './transactions.js';
 
 var MATCH_DAYS = 21;
 function chf0(n) { return fmtCHF.format(Math.round((+n || 0) * 100) / 100); }   // cents matter here
+function w0(n) { return fmtCHF.format(Math.round(+n || 0)).replace(/\.00$/, ''); }
 function dm(d, y) { return d.getDate() + '.' + (d.getMonth() + 1) + '.' + (y ? d.getFullYear() : ''); }
 
 function jsonSetting(k, d) { try { var v = setting(k, ''); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
@@ -111,6 +112,48 @@ function jointHTML() {
   }
   return h;
 }
+// ─── what you paid into the joint account, period by period (approved 17.12.2026) ─
+function contribModel() {
+  var by = {}, t = today();
+  txs().forEach(function (tx) {
+    if (tx.type !== 'expense' || !isContribution(tx) || !tx.date || pd(tx.date) > t) return;
+    var p = periodFor(pd(tx.date)), k = ymd(p.start); by[k] = by[k] || { p:p, sum:0, n:0 }; by[k].sum += +tx.amount || 0; by[k].n++;
+  });
+  var ks = Object.keys(by).sort(); if (!ks.length) return null;
+  var rows = [], p = periodFor(pd(ks[0]));
+  while (p.start <= t) { var k = ymd(p.start); rows.push(by[k] || { p:p, sum:0, n:0 }); p = periodFor(addDays(p.end, 1)); }
+  function med(a) { var x = a.slice().sort(function (m, n) { return m - n; }), h = Math.floor(x.length / 2); return x.length % 2 ? x[h] : (x[h - 1] + x[h]) / 2; }
+  rows.forEach(function (r, i) {   // the usual at the time: the middle of this period and its neighbours
+    var lo = i === rows.length - 1 ? Math.max(0, i - 2) : Math.max(0, i - 1), hi = Math.min(rows.length, lo + 3);
+    r.usual = med(rows.slice(lo, hi).map(function (x) { return x.sum; }));
+  });
+  var years = {};
+  rows.forEach(function (r) { var y = r.p.start.getFullYear(); years[y] = years[y] || { sum:0, n:0 }; years[y].sum += r.sum; years[y].n++; });
+  return { rows:rows, years:years, usual:rows[rows.length - 1].usual };
+}
+function contribHTML() {
+  var m = contribModel(); if (!m) return '';
+  var R = m.rows, W = 340, B = 120, L = 40, mx = Math.max.apply(null, R.map(function (r) { return Math.max(r.sum, r.usual); })) * 1.08 || 1;
+  var bw = (W - L) / R.length, y = function (v) { return B - v / mx * (B - 10); }, s = '', step = mx > 6000 ? 4000 : 2000;
+  for (var g = 0; g <= mx; g += step) s += '<line x1="' + L + '" x2="' + W + '" y1="' + y(g).toFixed(1) + '" y2="' + y(g).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (L - 4) + '" y="' + (y(g) + 3).toFixed(1) + '" text-anchor="end">' + w0(g) + '</text>';
+  var lastY = '';
+  R.forEach(function (r, i) {
+    var x = L + i * bw + bw * 0.15, w = bw * 0.7, col = r.sum < r.usual - 0.5 ? 'var(--signal)' : r.sum > r.usual + 0.5 ? 'var(--pos, #2f9e6f)' : 'var(--ink)';
+    s += '<rect x="' + x.toFixed(1) + '" width="' + w.toFixed(1) + '" y="' + y(r.sum).toFixed(1) + '" height="' + (B - y(r.sum)).toFixed(1) + '" fill="' + col + '" fill-opacity=".5" stroke="' + col + '" stroke-opacity=".7" stroke-width=".75"><title>' + dm(r.p.start) + ': ' + w0(r.sum) + ' (usual ' + w0(r.usual) + ')</title></rect>' +
+      '<line x1="' + (x - 1).toFixed(1) + '" x2="' + (x + w + 1).toFixed(1) + '" y1="' + y(r.usual).toFixed(1) + '" y2="' + y(r.usual).toFixed(1) + '" stroke="var(--ink)" stroke-dasharray="2 2"/>';
+    if (R.length <= 13 || i % 3 === 0 || i === R.length - 1) {
+      var yr = String(r.p.start.getFullYear());
+      s += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (B + 13) + '" text-anchor="middle">' + r.p.start.toLocaleDateString('en-GB', { month:'short' }) + '</text>' + (yr !== lastY ? '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (B + 25) + '" text-anchor="middle" style="fill:var(--ink)">' + yr + '</text>' : '');
+      lastY = yr;
+    }
+  });
+  var ys = Object.keys(m.years).sort(), thisY = String(today().getFullYear());
+  return '<section class="card jc"><h3>Paid into the joint account<span class="r">usual ' + w0(m.usual) + ' a period</span></h3>' +
+    '<div class="jc-chart"><svg viewBox="0 0 ' + W + ' ' + (B + 30) + '" role="img" aria-label="Your transfers into the joint account, period by period">' + s + '</svg></div>' +
+    '<div class="tablewrap"><table class="id-tab"><thead><tr><th>Year</th><th class="r">Paid in</th><th class="r">Periods</th><th class="r">Per period</th></tr></thead><tbody>' +
+    ys.map(function (y, i) { var v = m.years[y]; return '<tr><td>' + y + (i === 0 && v.n < 12 ? ' (from ' + R[0].p.start.toLocaleDateString('en-GB', { month:'short' }) + ')' : y === thisY ? ' (to date)' : '') + '</td><td class="r num">' + w0(v.sum) + '</td><td class="r num">' + v.n + '</td><td class="r num">' + w0(v.sum / v.n) + '</td></tr>'; }).join('') +
+    '</tbody></table></div><p class="chartnote" style="margin:8px 0 0">Your transfers into the joint account, by pay period (10th to 9th). Dashed: what you usually paid at the time. Under it in red, over it in green.</p></section>';
+}
 function jointRefundRow(amount) {
   return { date:ymd(today()), description:'Joint account transfer', category:infraCat(), subcategory:'General Household', amount:Math.round(amount * 100) / 100, type:'refund', account:'debit_card', tags:'joint' };
 }
@@ -142,4 +185,4 @@ function toggleJoint(F, on) {
   F.tags = tags.join(', ');
 }
 
-export { isJointPurchase, isJointRefund, jointModel, jointLineHTML, jointHTML, jointRefundRow, setResolved, addAlways, jointButtonHTML, jointNoteHTML, toggleJoint, firstWord };
+export { contribHTML, contribModel, isContribution, isJointPurchase, isJointRefund, jointModel, jointLineHTML, jointHTML, jointRefundRow, setResolved, addAlways, jointButtonHTML, jointNoteHTML, toggleJoint, firstWord };

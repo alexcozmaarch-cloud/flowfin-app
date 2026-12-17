@@ -8,7 +8,7 @@ import { periodDay, sw } from './dashboard.js';
 import { topbar } from './nav.js';
 import { saveSetting } from './settings.js';
 import { ico, setting, tagsOf } from './transactions.js';
-import { jointHTML } from './joint.js';
+import { contribHTML, jointHTML } from './joint.js';
 
 var OWED_OLD_DAYS = 30, PENDING_KEY = 'ff_owed_pending_v1';
 function r2(n) { return Math.round((+n || 0) * 100) / 100; }
@@ -159,7 +159,7 @@ function owedHTML() {
   });
   else rows = open.map(line).join('');
   var n = Object.keys(people).length;
-  return topbar('Owed to you', false) + jointHTML() +
+  return topbar('Owed to you', false) + jointHTML() + contribHTML() +
     '<section class="card"><h3>Still owed<span class="r">' + sw(total) + (n ? ' · ' + n + ' ' + (n === 1 ? 'person' : 'people') : '') + '</span></h3>' + (open.length ?
       '<div class="tblwrap"><table class="tbl owedtbl"><thead><tr>' + th('who', 'Person') + th('', 'What') + th('date', 'Date') + th('days', 'Days', 'r') + th('', 'Owed', 'r') + th('', 'Back', 'r') + th('left', 'Left', 'r') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' :
       '<p class="soon" style="margin:0">Nobody owes you anything. When you pay for someone, tick “Someone owes me part of this” in the add form.</p>') +

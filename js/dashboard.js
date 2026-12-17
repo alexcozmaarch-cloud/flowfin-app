@@ -4,7 +4,7 @@ import { paydayHTML } from './payday.js';
 import { owedLineHTML } from './owed.js';
 import { jointLineHTML } from './joint.js';
 import { budgetMapFor, budgetRows, catSpend, holidaysBudgeted } from './budgets.js';
-import { chartColors, histSegHTML, netSavingsData } from './charts.js';
+import { chartColors, histCount, histSegHTML, netSavingsData } from './charts.js';
 import { $, addDays, calcTotals, daysBetween, esc, fmt0, fmtCHF, inPeriod, isInfra, isSalary, lsGet, pd, periodAt, periodLabel, periodModel, roles, today, txs, ymd } from './core.js';
 import { calendarLine } from './calendar.js';
 import { behaviourLine } from './behaviour.js';
@@ -506,7 +506,7 @@ function collAsSavings() { return lsGet(COLL_KEY) === 'savings'; }
 function savingsProjection() {
   var asSav = collAsSavings();
   var hist = [], r = roles(), totalPct = sumBy(DATA.FundAllocation || [], function (f) { return +f.pct; }) || 20;
-  for (var i = 6; i >= 1; i--) {
+  for (var i = histCount(UI.periodOffset - 1); i >= 1; i--) {   // finished periods in the 1y · 2y · All range (was the last 6; 17.12.2026)
     var off = UI.periodOffset - i, p = periodAt(off), list = txs().filter(function (tx) { return inPeriod(tx, p); });
     var T = calcTotals(list, p.end, 0, 0);
     var sal = sumBy(list, function (tx) { return isSalary(tx, r) ? +tx.amount : 0; });
@@ -541,13 +541,13 @@ function savingsProjection() {
 }
 function monthYear(d) { return d.toLocaleDateString('en-GB', { month:'short', year:'numeric' }); }
 function savingsProjectionBody(sp) {
-  var h = '<div class="collmode"><span class="soon">Collectibles bought count as</span><div class="seg2">' +
+  var h = histSegHTML() + '<div class="collmode"><span class="soon">Collectibles bought count as</span><div class="seg2">' +
     '<button class="' + (sp.asSav ? '' : 'on') + '" data-act="collmode" data-v="spending">Spending</button>' +
     '<button class="' + (sp.asSav ? 'on' : '') + '" data-act="collmode" data-v="savings">Savings, at cost</button></div>' +
     '<span class="soon">' + sw0(sp.coll) + ' on collectibles in these ' + sp.hist.length + ' periods</span></div>' +
     '<div class="trio">' +
     '<div><label>Saved, last ' + sp.hist.length + ' periods</label><span class="num ' + (sp.total < 0 ? 'neg' : '') + '">' + sw(sp.total) + '</span><small>' + sw(sp.pace) + ' a period on average</small></div>' +
-    '<div><label>In 12 periods at your pace</label><span class="num ' + (sp.in12Pace < 0 ? 'neg' : '') + '">' + sw(sp.in12Pace) + '</span><small>if the last ' + sp.hist.length + ' periods repeat</small></div>' +
+    '<div><label>In 12 periods at your pace</label><span class="num ' + (sp.in12Pace < 0 ? 'neg' : '') + '">' + sw(sp.in12Pace) + '</span><small>if the average of these ' + sp.hist.length + ' periods repeats</small></div>' +
     '<div><label>In 12 periods at target</label><span class="num">' + sw(sp.in12Target) + '</span><small>' + sw0(sp.target) + ' a period, your full free-cash split</small></div></div>' +
     '<div class="legend" style="justify-content:flex-end;margin-bottom:6px"><span><i style="border-top:2px solid var(--ink)"></i>Saved</span><span><i style="border-top:2px dotted var(--ink)"></i>At your pace</span><span><i style="border-top:2px dashed var(--faint)"></i>At target</span></div>' +
     '<div class="chartbox" style="height:240px"><canvas id="chSave" role="img" aria-label="Cumulative net saved over the last ' + sp.hist.length + ' periods and projected 12 periods ahead"></canvas></div>';
@@ -569,7 +569,7 @@ function savingsChart() {
   CHARTS.save = new Chart(el, {
     type:'line',
     data:{ labels:sp.labels, datasets:[
-      { label:'Saved', data:sp.actual, borderColor:C.ink, borderWidth:2.5, pointRadius:3, pointBackgroundColor:C.ink, tension:0, spanGaps:false,
+      { label:'Saved', data:sp.actual, borderColor:C.ink, borderWidth:2.5, pointRadius:sp.hist.length > 13 ? 0 : 3, pointBackgroundColor:C.ink, tension:0, spanGaps:false,
         segment:{ borderColor:function (c) { return (c.p0.parsed.y < 0 || c.p1.parsed.y < 0) ? C.signal : C.ink; } } },
       { label:'At your pace', data:sp.atPace, borderColor:C.ink, borderDash:[2,4], borderWidth:2, pointRadius:0, tension:0 },
       { label:'At target', data:sp.atTarget, borderColor:C.faint, borderDash:[6,4], borderWidth:1.5, pointRadius:0, tension:0 }

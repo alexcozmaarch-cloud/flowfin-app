@@ -15,7 +15,7 @@ import { importFiles } from './import.js';
 import { draw, drawNav, go } from './nav.js';
 import { saveSetting } from './settings.js';
 import { wiAct } from './whatif.js';
-import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel, propsApply, propTotal, blToggle, blRecord } from './ideas.js';
+import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel, propsApply, propTotal, dedupeIdeas, blToggle, blRecord } from './ideas.js';
 import { lastSalary } from './payday.js';
 import { KNOWN, parsePaste, readForm as hdReadForm, taxTSV, trades } from './holdings.js';
 import { addAlways, jointRefundRow, setResolved, toggleJoint } from './joint.js';
@@ -187,6 +187,7 @@ document.addEventListener('click', function (e) {
   if (act === 'blrec') { blRecord(a.getAttribute('data-s')); window.scrollTo(0, 0); return draw(); }
   if (act === 'propadd' || act === 'propskip') {   // the Friday check's tick list (7.12.2026)
     var pids = act === 'propadd' ? [].map.call(document.querySelectorAll('#idprops input[data-pid]:checked'), function (b) { return b.getAttribute('data-pid'); }) : [];
+    a.disabled = true;
     return propsApply(pids, act === 'propskip').then(function (added) { toast(added.length ? 'Added: ' + added.join(', ') : 'Dismissed'); draw(); });
   }
   if (act === 'idtrigup') return trigUp(a.getAttribute('data-id')).then(function () { toast('Moved up: it’s in your split from today'); draw(); });
@@ -479,7 +480,8 @@ loadAll();
 var INBOX_AT = 0;
 document.addEventListener('ff:loaded', function () {
   if (Date.now() - INBOX_AT < 60000) return; INBOX_AT = Date.now();
-  syncInbox(true).then(function (n) { if (!n) return; toast('Claude’s updates arrived: ' + (UI.inboxWhat || []).join(', ')); draw(); });
+  syncInbox(true).then(function (n) { if (!n) return; toast('Claude’s updates arrived: ' + (UI.inboxWhat || []).join(', ')); draw(); })
+    .then(function () { return dedupeIdeas(); }).then(function (k) { if (k) draw(); });   // copies of the same idea are merged (17.12.2026)
 });
 // a newer build on GitHub than the one running: offer a reload (checked after each load, at most every 2 minutes)
 var VER_AT = 0;

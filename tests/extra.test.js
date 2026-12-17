@@ -1713,6 +1713,26 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('tick list: tapping Add three times adds once; copies already saved are merged; a private company without a ticker', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), d = require('./demo-data').ymd(new Date());
+    ['x1', 'x2', 'x3'].forEach(function (id, k) { data.Settings.push({ id: 's' + id, key: 'idea_' + id, value: JSON.stringify({ id: id, name: 'Dup Co', ticker: 'DUP', date: d, source: '', views: [{ date: d, verdict: 'watch', text: 'Same text.', pct: 0 }].concat(k === 2 ? [{ date: d, verdict: 'small', text: 'Later view.', pct: 2 }] : []), checks: [] }) }); });
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    function stored() { return Object.values(app.store.Settings).filter(function (r) { return /^idea_[a-z0-9]+$/.test(r.key) && !/benchmark|proposals/.test(r.key); }).map(function (r) { return JSON.parse(r.value); }); }
+    var dup = stored().filter(function (i) { return i.ticker === 'DUP'; });
+    h.eq(dup.length, 1, 'copies merged into one'); h.eq(dup[0].views.length, 2, 'views kept once each');
+    app.gas.drive.push({ id: 'q1', name: 'FlowFin ideas inbox q.json', created: new Date(), text: JSON.stringify({ proposals: { d: d, items: [
+      { id: 'pv', kind: 'new', t: '', n: 'Private Robots (private)', r: 'watch', p: 0, tick: true, why: 'No shares to buy.', x: 'No shares to buy.', trig: { k: 'note', why: 'An IPO.' } },
+      { id: 'w2', kind: 'new', t: 'WTWO', n: 'Watch Two', r: 'watch', p: 0, tick: true, why: 'Watch.' }] } }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    await pg.evaluate(function () { var b = document.querySelector('[data-act=propadd]'); b.click(); b.click(); b.click(); });
+    await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    var all = stored();
+    h.eq(all.filter(function (i) { return i.ticker === 'WTWO'; }).length, 1, 'added once');
+    var pv = all.filter(function (i) { return /Private Robots/.test(i.name); });
+    h.assert(pv.length === 1 && pv[0].ticker === '' && pv[0].trigger, 'private company kept without a ticker, with its condition');
+    h.assert(/Private Robots/.test(await pg.innerText('#view')), 'shown in the list');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

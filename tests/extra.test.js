@@ -1,6 +1,7 @@
 // Clicks through the main flows on each page with the fake backend.
 'use strict';
 var h = require('./harness'), { makeDemo } = require('./demo-data'), { openFullForm } = require('./app.test.js');
+async function openDays(app) { await app.page.evaluate(function () { return import('/js/nav.js').then(function (n) { UI.bhDaysOpen = true; n.draw(); }); }); await app.page.waitForTimeout(300); }
 
 module.exports = async function () {
   var demo = makeDemo(new Date());
@@ -546,7 +547,7 @@ module.exports = async function () {
     var data = JSON.parse(JSON.stringify(demo.data));
     var d = new Date(); d.setDate(d.getDate() - 1); var ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Transaction.push({ id: 'cx1', date: ds, description: 'Booster box - Cardmarket', category: 'Collectibles', subcategory: 'TCG Investing', amount: 120, type: 'investment', account: 'credit_card', tags: 'sealed' });
-    var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await pg.waitForTimeout(800); await h.settled(app, 10000);
+    var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await pg.waitForTimeout(800); await h.settled(app, 10000); await openDays(app);   // the daily chart sits under Day by day since 17.12.2026
     var t = await pg.innerText('#view');
     ['Where it went', 'Collectibles this period', 'Your wealth by risk', 'Emergency cash', 'Pillar 3a'].forEach(function (x) { h.assert(t.indexOf(x) > -1, x + ' missing'); });
     h.assert(/cap \d+% · /.test(t), 'the cap shows its share (it starts at 9% and steps each closed period)');
@@ -635,7 +636,7 @@ module.exports = async function () {
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     data.Transaction.push({ id: 'dd1', date: dstr(-2), description: 'TCG Cards - Cardshow', category: 'Collectibles', subcategory: 'TCG Investing', amount: 265, type: 'expense', account: 'credit_card' });
     data.Transaction.push({ id: 'dd2', date: dstr(3), description: 'Concert tickets', category: 'Personal Cash', subcategory: 'Entertainment', amount: 80, type: 'expense', account: 'credit_card' });
-    var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000);
+    var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000); await openDays(app);   // the daily chart sits under Day by day since 17.12.2026
     h.eq(await pg.locator('.bh-dayhit').count(), 37, '30 days and 7 ahead');
     h.assert(await pg.locator('.bh-chart svg rect[fill="url(#bhHatch)"]').count() >= 1, 'scheduled day hatched');
     h.assert(await pg.locator('.bh-chart .bh-proj').count() >= 2 && /if nothing else is spent/.test(await pg.innerText('.bh-chart')), 'averages projected over the days ahead');
@@ -1463,7 +1464,7 @@ module.exports = async function () {
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Day by day: 30 days by default, longer windows (90d, 6m, 1y) back to where the history starts', async function () {
-    var app = await h.openApp({ data: demo.data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000);
+    var app = await h.openApp({ data: demo.data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000); await openDays(app);   // the daily chart sits under Day by day since 17.12.2026
     h.assert(/30d/.test(await pg.innerText('.bh-rseg button.on')), '30 days by default');
     var n30 = await pg.locator('.bh-dayhit').count();
     await pg.click('[data-act="bhrange"][data-v="365"]'); await pg.waitForTimeout(300);
@@ -1476,7 +1477,7 @@ module.exports = async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), sp = data.Transaction.filter(function (x) { return x.type === 'expense' && /Personal/.test(x.category || ''); })[0] || data.Transaction.filter(function (x) { return x.type === 'expense'; })[0];
     var d = new Date(Date.now() - 3 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     data.Transaction.push(Object.assign({}, sp, { id:'refund-test', date:ds, amount:55, type:'refund', description:'Nespresso refund' }));
-    var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000);
+    var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000); await openDays(app);   // the daily chart sits under Day by day since 17.12.2026
     h.assert(await pg.locator('.bh-chart .bh-back').count() >= 1, 'refund drawn below the line');
     h.assert(/\d back/.test(await pg.innerText('.bh-tiles')), 'tiles name what came back: ' + (await pg.innerText('.bh-tiles')).replace(/\n/g, ' '));
     h.noErrors(app); await app.ctx.close();
@@ -1641,7 +1642,7 @@ module.exports = async function () {
   await h.test('where it went: 2y, All, a calendar year and a custom range; long windows show a bar per week', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), y = new Date().getFullYear() - 2;
     for (var m = 0; m < 12; m++) data.Transaction.push({ id: 'old' + m, date: y + '-' + String(m + 1).padStart(2, '0') + '-15', description: 'Old buy ' + m, category: 'Collectibles', subcategory: 'TCG Investing', amount: 50 + m, type: 'expense', account: 'credit_card' });
-    var app = await h.openApp({ data: data, hash: 'behaviour', phone: true }), pg = app.page; await h.settled(app, 10000);
+    var app = await h.openApp({ data: data, hash: 'behaviour', phone: true }), pg = app.page; await h.settled(app, 10000); await openDays(app);   // the daily chart sits under Day by day since 17.12.2026
     await pg.click('[data-act=bhrange][data-v="all"]'); await pg.waitForTimeout(400);
     var txt = await pg.innerText('#view');
     h.assert(/CHF a week/.test(await pg.innerHTML('.bh-chart')) && /a bar per week/.test(txt), 'All: weekly bars');

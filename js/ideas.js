@@ -3,7 +3,7 @@
 //   { id, name, ticker, date, source, views:[{ date, verdict, text }] }
 // Prices come from your Apps Script (API 5), which asks Yahoo Finance; they're kept on this phone for 12 hours.
 // Claude's views arrive as a paste code "FFIDEA:<base64 JSON>" written in the chat.
-import { post } from './api.js';
+import { deleteMany, post } from './api.js';
 import { $, addDays, chf0, daysBetween, esc, fmtCHF, lsGet, lsSet, pd, periodFor, toast, today, ymd } from './core.js';
 import { draw, topbar } from './nav.js';
 import { saveSetting } from './settings.js';
@@ -424,8 +424,33 @@ function propTotal() {
   el.innerHTML = 'Ideas after this: <b class="' + (t > room ? 'neg' : '') + '">' + t + '%</b> of ' + room + '% · core ' + (Math.round((100 - t) * 10) / 10) + '%' + (t > room ? ' · over: each idea would be scaled down' : '');
   var b = $('propadd'); if (b) { b.textContent = 'Add ticked (' + n + ')'; b.disabled = !n; }
 }
+// the same stock saved more than once (a tick list added twice in a row, 16.12.2026): keep the first record,
+// fold the others' views and checks into it, delete the copies
+function dedupeIdeas() {
+  var by = {}, keep = [], drop = [];
+  ideas().forEach(function (i) { var k = i.ticker ? 't:' + i.ticker : 'n:' + String(i.name || '').toLowerCase(); (by[k] = by[k] || []).push(i); });
+  Object.keys(by).forEach(function (k) {
+    var g = by[k]; if (g.length < 2) return;
+    g.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1; });
+    var first = g[0], seen = {};
+    function uniq(arr, f) { return (arr || []).filter(function (x) { var s = f(x); if (seen[s]) return false; seen[s] = 1; return true; }); }
+    g.slice(1).forEach(function (o) {
+      first.views = (first.views || []).concat(o.views || []); first.checks = (first.checks || []).concat(o.checks || []);
+      if (!first.trigger && o.trigger) first.trigger = o.trigger;
+      drop.push(o._sid);
+    });
+    first.views = uniq(first.views, function (v) { return 'v' + v.date + '|' + v.verdict + '|' + v.text; });
+    first.checks = uniq(first.checks, function (c) { return 'c' + c.date + '|' + c.verdict + '|' + (c.note || ''); });
+    keep.push(first);
+  });
+  if (!drop.length) return Promise.resolve(0);
+  return keep.reduce(function (ch, i) { return ch.then(function () { return saveIdea(i); }); }, Promise.resolve())
+    .then(function () { return deleteMany('Settings', drop.filter(Boolean)); }).then(function () { return drop.length; });
+}
+var PROP_BUSY = false;
 function propsApply(ids, dismissRest) {
-  var P = propsGet(); if (!P) return Promise.resolve(0);
+  var P = propsGet(); if (!P || PROP_BUSY) return Promise.resolve([]);   // a second tap while saving did it twice (16.12.2026)
+  PROP_BUSY = true;
   P.state = P.state || {}; var list = ideas(), chain = Promise.resolve(), added = [];
   (P.items || []).forEach(function (x) {
     if (P.state[x.id]) return;
@@ -441,7 +466,8 @@ function propsApply(ids, dismissRest) {
     P.state[x.id] = 'added'; added.push(x.n);
     chain = chain.then(function () { return saveIdea(have); });
   });
-  return chain.then(function () { return saveSetting('check_proposals', JSON.stringify(P)); }).then(function () { return added; });
+  return chain.then(function () { return saveSetting('check_proposals', JSON.stringify(P)); })
+    .then(function () { PROP_BUSY = false; return added; }, function (e) { PROP_BUSY = false; throw e; });
 }
 // the latest call on an idea: a Friday check or a full view, whichever is newer
 function latest(i) {
@@ -857,4 +883,4 @@ function trigSave(id) {
 }
 function trigDel(id) { var i = ideas().filter(function (x) { return x.id === id; })[0]; if (!i) return Promise.resolve(); delete i.trigger; return saveIdea(i); }
 
-export { blToggle, blRecord, propsApply, propTotal, propsPending, syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT, trigUp, trigSave, trigDel, trigState, backers, applyInbox };
+export { dedupeIdeas, blToggle, blRecord, propsApply, propTotal, propsPending, syncInbox, latest, ideas, ideasHTML, ideasLine, addFromCode, addManual, decodeCode, loadPrices, BENCH_DEFAULT, trigUp, trigSave, trigDel, trigState, backers, applyInbox };

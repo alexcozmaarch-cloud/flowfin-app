@@ -1818,6 +1818,25 @@ module.exports = async function () {
     h.assert(st.done['1'], 'week 1 ticked');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('90-day plan screen: this week on Home and Goals, tick Done, Sunday answer, raise', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date(), dm = require('./demo-data');
+    var st = new Date(t0); st.setDate(st.getDate() - 9);
+    data.Settings.push({ id: 'p9', key: 'plan90', value: JSON.stringify({ start: dm.ymd(st), days: 90, tasks: [1, 2, 3].map(function (w) { return { w: w, t: 'Task number ' + w, when: 'Done when ' + w }; }),
+      measures: { household_invested: { target: 999999 }, your_invested: { target: 99999 }, your_saving: { target: 500 }, raise: {} } }) });
+    var app = await h.openApp({ data: data, phone: true }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(500);
+    h.assert(/Week 2 · Task number 2/.test(await pg.locator('.p9-home').innerText()), 'Home line shows week 2');
+    await pg.click('.p9-home'); await pg.waitForTimeout(500);
+    var t = await pg.innerText('section.p9');
+    h.assert(/day 10 of 90/.test(t) && /Task number 2/.test(t) && /Sunday check/i.test(t) && /Your invested money/.test(t), 'goals card: ' + t.slice(0, 200));
+    await pg.click('section.p9 .p9-now [data-act=p90done]'); await h.settled(app, 10000); await pg.waitForTimeout(300);
+    var tt = await pg.innerText('section.p9'); h.assert(/1 done/i.test(tt), 'ticked: ' + tt.slice(0, 400) + JSON.stringify(Object.values(app.store.Settings).filter(function (r) { return /plan90_state/.test(r.key); })));
+    await pg.click('section.p9 [data-act=p90sun][data-v$=":task:1"]'); await h.settled(app, 10000); await pg.waitForTimeout(300);
+    await pg.click('section.p9 [data-act=p90raise]'); await h.settled(app, 10000); await pg.waitForTimeout(300);
+    var S = JSON.parse(Object.values(app.store.Settings).filter(function (r) { return r.key === 'plan90_state'; })[0].value);
+    h.assert(S.done['2'] && S.raise && Object.values(S.sun)[0].task === true, 'state saved: ' + JSON.stringify(S));
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

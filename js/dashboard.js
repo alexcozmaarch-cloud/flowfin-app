@@ -13,6 +13,7 @@ import { goalView } from './goals.js';
 import { topbar } from './nav.js';
 import { monthEnds } from './wealth.js';
 import { priceAlertHTML, priceAlerts, recurringItems, upcomingHTML } from './recurring.js';
+import { plan90Line } from './plan90.js';
 import { catIco, ico } from './transactions.js';
 
 // ─── Dashboard ────────────────────────────────────────────────────────────
@@ -84,7 +85,7 @@ function dashboardHTML() {
       (D.budget ? '<span class="pill ' + (diff >= 0 ? 'ok' : 'over') + '">' + sw0(Math.abs(diff)) + (diff >= 0 ? ' under pace' : ' over pace') + '</span>' : '') + '</div>' +
       '<div class="bignum"><span class="cur">CHF</span><span class="val ' + (D.left < 0 ? 'neg' : '') + '">' + sw0(D.left) + '</span></div>' +
       '<p class="why">' + (D.left >= 0 ? 'About <b class="num">' + sw0(perDay) + '</b> a day for ' + D.daysLeft + ' day' + (D.daysLeft === 1 ? '' : 's') + ' (today included)' : 'Over your day-to-day budgets by ' + sw0(-D.left)) +
-      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + salaryGapHTML(D, perDay) + '</div>';
+      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + salaryGapHTML(D, perDay) + plan90Line() + '</div>';
     h += '<div class="side pacebox"><div class="eyebrow hrow"><span>Pace · day ' + D.elapsed + ' of ' + D.days + '</span>' +
       (same !== null && same !== undefined ? '<span class="lastp">same day last period <b class="num">' + sw0(same) + '</b></span>' : '') + '</div>' +
       '<div class="pmeter" role="img" aria-label="Spent ' + sw0(D.spent) + ' of ' + sw0(D.budget) + '; even pace today ' + sw0(D.pace) + '">' +

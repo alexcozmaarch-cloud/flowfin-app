@@ -1245,3 +1245,16 @@ details.fold>summary:hover h3{color:var(--muted)}
 .id-tag{font-family:var(--f-mono, monospace);font-size:11px;border:1px solid var(--ink);padding:1px 6px;white-space:nowrap}.id-tag.wait{border-color:var(--rule);color:var(--muted)}
 .id-steps{margin:0;padding-left:1.3em;display:grid;gap:6px}
 .bh-yseg,.bh-cust{margin-top:6px}.bh-cust{display:inline-flex;gap:8px;align-items:end;flex-wrap:wrap}.bh-cust input{width:150px}.bh-wintxt{display:block;margin-top:6px}
+/* old lines to sort (17.12.2026) */
+.so-bar{height:6px;background:var(--rule);margin:4px 0 10px}.so-bar i{display:block;height:100%;background:var(--ink)}
+.so-row{border-bottom:1px solid var(--rule);padding:10px 0;display:flex;flex-direction:column;gap:6px}
+.so-top{display:flex;justify-content:space-between;gap:10px}.so-top span:first-child{min-width:0;overflow-wrap:anywhere}.so-top small{display:block;color:var(--muted);font-size:12px}
+.so-chips{display:flex;flex-wrap:wrap;gap:6px}.so-chips .chip{font-family:inherit;letter-spacing:0;text-transform:none;font-size:13px;border:1px solid var(--rule);background:none;color:var(--ink);padding:4px 10px;cursor:pointer;min-height:32px}
+.so-chips .chip.sug{border-color:var(--ink);font-weight:700}.so-more{font-size:13px;min-height:32px;max-width:100%}
+.so-offer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border-left:3px solid var(--ink);padding:8px 10px;margin:6px 0 4px;background:var(--wash,transparent)}
+.so-offer .btn{margin-left:6px}
+/* salary after the period ends (17.12.2026) */
+.salgap{border-left:3px solid var(--signal);padding:8px 10px;margin-top:10px;font-size:13.5px}.salgap .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.salgap .two div{border:1px solid var(--rule);padding:6px 8px}.salgap .two small{display:block;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+/* paid into the joint account (17.12.2026) */
+.jc-chart svg{display:block;width:100%;height:auto}.jc-chart text{font:10px "IBM Plex Mono",monospace;fill:var(--muted)}

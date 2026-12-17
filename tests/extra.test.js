@@ -1749,6 +1749,32 @@ module.exports = async function () {
     h.eq(r, 24, 'next salary on its usual day (24), not the early one (15)');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('three improvements: days to the salary, old lines to sort, paid into the joint account', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
+    function on(mBack, day) { var d = new Date(t0.getFullYear(), t0.getMonth() - mBack, day); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    data.Transaction.push(
+      { id: 'o1', date: on(14, 3), description: 'KIOSKO MADRID', category: 'Personal Cash', subcategory: 'Extras', amount: 50, type: 'expense', account: 'credit_card', tags: 'backfill, check' },
+      { id: 'o2', date: on(15, 3), description: 'KIOSKO MADRID', category: 'Personal Cash', subcategory: 'Extras', amount: 20, type: 'expense', account: 'credit_card', tags: 'backfill, check' },
+      { id: 'o3', date: on(13, 3), description: 'EDREAMS ES', category: 'Personal Cash', subcategory: 'Extras', amount: 400, type: 'expense', account: 'credit_card', tags: 'backfill, check' });
+    for (var k = 0; k < 4; k++) data.Transaction.push({ id: 'jc' + k, date: on(k, 12), description: 'JOINT Account', category: 'Family Infrastructure', subcategory: 'General Household', amount: k === 1 ? 5000 : 6000, type: 'expense', account: 'debit_card' });
+    var app = await h.openApp({ data: data, hash: 'transactions' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(500);
+    await pg.click('[data-act=txtab][data-v=review]'); await pg.waitForTimeout(500);
+    var t = await pg.innerText('section.so');
+    h.assert(/0 of 3 sorted/.test(t) && /EDREAMS/.test(t), 'list: ' + t.slice(0, 200));
+    h.eq(await pg.locator('.so-row').first().locator('.chip.sug').innerText(), 'Vacations', 'travel guessed as Vacations');
+    await pg.locator('.so-row', { hasText: 'KIOSKO' }).first().locator('[data-p="Personal Cash|Snacks"], .chip:not(.sug)').nth(1).click(); await h.settled(app, 10000); await pg.waitForTimeout(400);
+    h.assert(await pg.locator('.so-offer').count() === 1, 'offers the other KIOSKO line');
+    await pg.click('[data-act=soall]'); await h.settled(app, 10000); await pg.waitForTimeout(400);
+    var o = Object.values(app.store.Transaction).filter(function (x) { return /KIOSKO/.test(x.description); });
+    h.assert(o.length === 2 && o.every(function (x) { return !/check/.test(x.tags) && /backfill/.test(x.tags) && x.subcategory === o[0].subcategory; }), 'both sorted the same, #check removed, #backfill kept');
+    h.assert(/2 of 3 sorted/.test(await pg.innerText('section.so')), 'progress');
+    await pg.evaluate(function () { location.hash = 'owed'; }); await pg.waitForTimeout(600);
+    t = await pg.innerText('section.jc');
+    h.assert(/Paid into the joint account/.test(t) && /usual/.test(t) && /Year/i.test(t), 'contributions card: ' + t.slice(0, 200));
+    h.assert(await pg.locator('section.jc rect[fill="var(--signal)"]').count() >= 1, 'the 5,000 period is under the usual');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

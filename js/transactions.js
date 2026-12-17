@@ -11,6 +11,7 @@ import { goalFund } from './goals.js';
 import { draw, reviewCount, topbar } from './nav.js';
 import { saveSetting } from './settings.js';
 import { findDuplicate, warnHTML, dupCardHTML } from './dupes.js';
+import { checkLines, sortOldHTML } from './sortold.js';
 
 // ─── Transactions ─────────────────────────────────────────────────────────
 // ─── Tags, rules and foreign currency helpers ─────────────────────────────
@@ -245,11 +246,11 @@ function transactionsHTML() {
   var f = UI.tx, list = filteredTx(), t = today(), tagList = allTags();
   var inc = 0, out = 0, back = 0;
   list.forEach(function (tx) { var a = +tx.amount || 0; if (tx.type === 'income') inc += a; else if (tx.type === 'refund') back += a; else out += a; });
-  var nRev = reviewCount(), tab = UI.txTab === 'review' ? 'review' : 'all';
+  var nOld = checkLines().length, nRev = reviewCount() + nOld, tab = UI.txTab === 'review' ? 'review' : 'all';
   var tabs = '<div class="seg3 txtabs" role="tablist">' +
     '<button role="tab" aria-selected="' + (tab === 'all') + '" class="' + (tab === 'all' ? 'on' : '') + '" data-act="txtab" data-v="all">All</button>' +
     '<button role="tab" aria-selected="' + (tab === 'review') + '" class="' + (tab === 'review' ? 'on' : '') + '" data-act="txtab" data-v="review">To review' + (nRev ? ' <span class="nbadge">' + nRev + '</span>' : '') + '</button></div>';
-  if (tab === 'review') return topbar('Transactions', false, '<button class="btn primary" data-act="addtx">+ Add</button>') + tabs + '<div style="display:grid;gap:14px">' + priceAlerts().map(priceAlertHTML).join('') + anomalyBody() + '</div>';
+  if (tab === 'review') return topbar('Transactions', false, '<button class="btn primary" data-act="addtx">+ Add</button>') + tabs + '<div style="display:grid;gap:14px">' + priceAlerts().map(priceAlertHTML).join('') + anomalyBody() + sortOldHTML() + '</div>';
   var h = topbar('Transactions', f.scope === 'period', '<button class="btn primary" data-act="addtx">+ Add</button>') + tabs;
   var nf = (f.scope !== 'period' ? 1 : 0) + (f.type ? 1 : 0) + (f.category ? 1 : 0) + (f.account ? 1 : 0) + (f.tag ? 1 : 0);
   h += '<div style="display:grid;gap:14px">' + (f.q ? '' : dupCardHTML()) + '<div class="filters">' +

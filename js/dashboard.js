@@ -12,7 +12,7 @@ import { ideasLine } from './ideas.js';
 import { goalView } from './goals.js';
 import { topbar } from './nav.js';
 import { monthEnds } from './wealth.js';
-import { priceAlertHTML, priceAlerts, upcomingHTML } from './recurring.js';
+import { priceAlertHTML, priceAlerts, recurringItems, upcomingHTML } from './recurring.js';
 import { catIco, ico } from './transactions.js';
 
 // ─── Dashboard ────────────────────────────────────────────────────────────
@@ -84,7 +84,7 @@ function dashboardHTML() {
       (D.budget ? '<span class="pill ' + (diff >= 0 ? 'ok' : 'over') + '">' + sw0(Math.abs(diff)) + (diff >= 0 ? ' under pace' : ' over pace') + '</span>' : '') + '</div>' +
       '<div class="bignum"><span class="cur">CHF</span><span class="val ' + (D.left < 0 ? 'neg' : '') + '">' + sw0(D.left) + '</span></div>' +
       '<p class="why">' + (D.left >= 0 ? 'About <b class="num">' + sw0(perDay) + '</b> a day for ' + D.daysLeft + ' day' + (D.daysLeft === 1 ? '' : 's') + ' (today included)' : 'Over your day-to-day budgets by ' + sw0(-D.left)) +
-      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p></div>';
+      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + salaryGapHTML(D, perDay) + '</div>';
     h += '<div class="side pacebox"><div class="eyebrow hrow"><span>Pace · day ' + D.elapsed + ' of ' + D.days + '</span>' +
       (same !== null && same !== undefined ? '<span class="lastp">same day last period <b class="num">' + sw0(same) + '</b></span>' : '') + '</div>' +
       '<div class="pmeter" role="img" aria-label="Spent ' + sw0(D.spent) + ' of ' + sw0(D.budget) + '; even pace today ' + sw0(D.pace) + '">' +
@@ -503,6 +503,19 @@ function periodEndProjection(m) {
 // Savings: net saved in the last 6 finished periods, then 12 periods forward at your pace and at target
 var COLL_KEY = 'ff_coll_v1';
 function collAsSavings() { return lsGet(COLL_KEY) === 'savings'; }
+// the next salary lands after this period ends (every December): what the money left works out to until then (17.12.2026)
+function nextSalary() {
+  return recurringItems().filter(function (r) { return r.type === 'income' && (!r.status || r.status === 'active') && r.next && (r.subcategory === 'Cash' || /salary/i.test(r.name)); })
+    .sort(function (a, b) { return a.next - b.next; })[0] || null;
+}
+function salaryGapHTML(D, perDay) {
+  if (!(D.left > 0)) return '';
+  var sal = nextSalary(), p = periodAt(UI.periodOffset), t = today(); if (!sal || !(sal.next > p.end)) return '';
+  var days = daysBetween(t, sal.next), after = daysBetween(p.end, sal.next); if (days <= D.daysLeft || after < 3) return '';
+  var dd = sal.next.getDate() + '.' + String(sal.next.getMonth() + 1).padStart(2, '0') + '.';
+  return '<div class="salgap"><b>Salary comes about ' + dd + ', ' + after + ' days after this period ends.</b><br>If this has to last until then: <b class="num">about ' + sw0(D.left / days) + ' a day</b> for ' + days + ' days.' +
+    '<div class="two"><div><small>To ' + p.end.getDate() + '.' + String(p.end.getMonth() + 1).padStart(2, '0') + '.</small><b class="num">' + sw0(perDay) + ' a day</b></div><div><small>To the salary</small><b class="num">' + sw0(D.left / days) + ' a day</b></div></div></div>';
+}
 function savingsProjection() {
   var asSav = collAsSavings();
   var hist = [], r = roles(), totalPct = sumBy(DATA.FundAllocation || [], function (f) { return +f.pct; }) || 20;

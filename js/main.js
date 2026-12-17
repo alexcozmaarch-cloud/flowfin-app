@@ -8,6 +8,7 @@ import { setAnomaly } from './anomalies.js';
 import { MODE_KEY, applyData, bootBank, deleteRow, loadAll, post, saveRow } from './api.js';
 import { LOCK_KEY, PLAN_CATS, planChange, planFit, planPaint, planSave, saveBudget } from './budgets.js';
 import { netSavingsChart, setHistRange } from './charts.js';
+import { sortAll, sortPut } from './sortold.js';
 import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel, toast, today, txs, ymd } from './core.js';
 import { COLL_KEY, DCHART_KEY, FOLD_KEY, PROJ_KEY, foldState, periodDay, savingsChart } from './dashboard.js';
 import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoal, readGoal, recordContribs, saveGoal } from './goals.js';
@@ -121,6 +122,10 @@ document.addEventListener('click', function (e) {
   if (act === 'qmore' && FORM) { readForm(); FORM._quick = false; drawModal(); var c = $('mcat'); if (c) c.focus(); return; }
   if (act === 'newsubx') { readForm(); FORM._newsub = false; return drawModal(); }
   if (act === 'ftoggle') { UI.fOpen = !UI.fOpen; return draw(); }
+  if (act === 'soput') return sortPut(a.getAttribute('data-id'), a.getAttribute('data-p'));   // old lines to sort (17.12.2026)
+  if (act === 'soall') return sortAll();
+  if (act === 'sono') { UI.sortOffer = null; return draw(); }
+  if (act === 'somore') { UI.sortMore = true; return draw(); }
   if (act === 'txtab') { UI.txTab = a.getAttribute('data-v'); window.scrollTo(0, 0); return draw(); }
   if (act === 'anset') return setAnomaly(a.getAttribute('data-id'), a.getAttribute('data-v'));
   if (act === 'gedit') return openGoal(a.getAttribute('data-id'));
@@ -420,6 +425,7 @@ document.addEventListener('input', function (e) {
   if (id === 'fq') { UI.tx.q = e.target.value; var pos = e.target.selectionStart; draw(); var q = $('fq'); q.focus(); q.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', function (e) {
+  if (e.target && e.target.classList && e.target.classList.contains('so-more') && e.target.value) { sortPut(e.target.getAttribute('data-id'), e.target.value); return; }
   var id = e.target.id;
   if (id === 'jtfile') return importFile(e.target.files && e.target.files[0]);
   if (id === 'jtcfile') return importFile(e.target.files && e.target.files[0]);   // a credit card statement (4.12.2026)

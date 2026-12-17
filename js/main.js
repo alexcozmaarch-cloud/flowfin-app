@@ -380,6 +380,7 @@ document.addEventListener('toggle', function (e) {
   if (d.matches && d.matches('details[data-act=bhlabels]')) { UI.bhLabels = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhpattern]')) { UI.bhPattern = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhquick]')) { UI.bhQuick = d.open; return; }
+  if (d.matches && d.matches('details[data-act=bhdays]')) { UI.bhDaysOpen = d.open; return; }   // Where it went › Day by day (17.12.2026)
   if (!d.matches || !d.matches('details[data-fold]')) return;
   var st = foldState(); st[d.getAttribute('data-fold')] = d.open; lsSet(FOLD_KEY, JSON.stringify(st));
   if (d.open) { savingsChart(); netSavingsChart(); }

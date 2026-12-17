@@ -1775,6 +1775,22 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('where it went, simpler: answer first, a burn-up per category, the old chart folded under Day by day', async function () {
+    var app = await h.openApp({ data: demo.data, hash: 'behaviour', phone: true }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(800);
+    var c = pg.locator('section.bh-card').first(), t = await c.innerText();
+    h.assert(/Where it went/.test(t) && /day \d+ of \d+/.test(t), 'title with day');
+    h.eq(await c.locator('.bu-cat').count(), 2, 'collectibles and personal');
+    h.assert(/(Ahead of pace by|On track,|Over the cap by)/.test(t) && /(Ahead of pace by|On track,|Over the limit by)/.test(t.split(/PERSONAL/i)[1] || ''), 'answer in words: ' + t.slice(0, 300));
+    h.assert(/spent/.test(t) && /(left|nothing left|ends today)/.test(t), 'spent and left');
+    var parts = await pg.evaluate(function () { return import('/js/behaviour.js').then(function (b) { var m = b.behaviourModel(); return [m.now.f.specNet, m.now.f.personal]; }); });
+    var shown = (t.match(/([\d']+) spent/g) || []).map(function (x) { return +x.replace(/[^\d]/g, ''); });
+    h.eq(shown[0], Math.round(parts[0]), 'collectibles spent matches the period'); h.eq(shown[2], Math.round(parts[1]), 'personal spent matches');   // [card, chart label] per category
+    h.assert(!(await c.locator('details.bu-more').evaluate(function (d) { return d.open; })), 'Day by day folded');
+    await c.locator('details.bu-more > summary').click(); await pg.waitForTimeout(300);
+    h.assert(await c.locator('[data-act=bhchart]').count() === 2 && await c.locator('.bh-legend').count() === 1, 'old chart and totals inside');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

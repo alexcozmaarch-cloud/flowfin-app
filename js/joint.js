@@ -138,7 +138,7 @@ function contribHTML() {
   for (var g = 0; g <= mx; g += step) s += '<line x1="' + L + '" x2="' + W + '" y1="' + y(g).toFixed(1) + '" y2="' + y(g).toFixed(1) + '" stroke="var(--rule)"/><text x="' + (L - 4) + '" y="' + (y(g) + 3).toFixed(1) + '" text-anchor="end">' + w0(g) + '</text>';
   var lastY = '';
   R.forEach(function (r, i) {
-    var x = L + i * bw + bw * 0.15, w = bw * 0.7, col = r.sum < r.usual - 0.5 ? 'var(--signal)' : r.sum > r.usual + 0.5 ? 'var(--pos, #2f9e6f)' : 'var(--ink)';
+    var x = L + i * bw + bw * 0.15, w = bw * 0.7, col = r.sum < r.usual - 0.5 ? 'var(--signal)' : r.sum > r.usual + 0.5 ? 'var(--good)' : 'var(--ink)';
     s += '<rect x="' + x.toFixed(1) + '" width="' + w.toFixed(1) + '" y="' + y(r.sum).toFixed(1) + '" height="' + (B - y(r.sum)).toFixed(1) + '" fill="' + col + '" fill-opacity=".5" stroke="' + col + '" stroke-opacity=".7" stroke-width=".75"><title>' + dm(r.p.start) + ': ' + w0(r.sum) + ' (usual ' + w0(r.usual) + ')</title></rect>' +
       '<line x1="' + (x - 1).toFixed(1) + '" x2="' + (x + w + 1).toFixed(1) + '" y1="' + y(r.usual).toFixed(1) + '" y2="' + y(r.usual).toFixed(1) + '" stroke="var(--ink)" stroke-dasharray="2 2"/>';
     if (R.length <= 13 || i % 3 === 0 || i === R.length - 1) {

@@ -1258,3 +1258,13 @@ details.fold>summary:hover h3{color:var(--muted)}
 .salgap .two div{border:1px solid var(--rule);padding:6px 8px}.salgap .two small{display:block;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 /* paid into the joint account (17.12.2026) */
 .jc-chart svg{display:block;width:100%;height:auto}.jc-chart text{font:10px "IBM Plex Mono",monospace;fill:var(--muted)}
+/* Where it went, simpler (17.12.2026) */
+.bu-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}@media (max-width:680px){.bu-two{grid-template-columns:1fr}}
+.bu-cat{border:1px solid var(--rule);padding:14px;display:grid;gap:8px;min-width:0}
+.bu-k{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.bu-head{font-size:19px;font-weight:600;line-height:1.25}.bu-head.over{color:var(--signal)}.bu-head.ok{color:var(--good)}
+.bu-sub{font-size:14px;color:var(--muted)}.bu-sub b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:500}
+.bu-cat svg{display:block;width:100%;height:auto}.bu-t{font:11px "IBM Plex Mono",monospace;fill:var(--muted)}.bu-tl{font:11.5px "IBM Plex Mono",monospace}
+.bu-trend{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);border-top:1px solid var(--rule);padding-top:8px}.bu-trend b{color:var(--ink)}.bu-trend svg{width:70px;flex:none}
+.bu-more{border-top:1px solid var(--rule);margin-top:14px;padding-top:10px}.bu-more>summary{cursor:pointer;font-weight:600;font-size:14px}
+.bu-moreh{display:flex;justify-content:flex-end;margin:10px 0 4px}

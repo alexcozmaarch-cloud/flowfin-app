@@ -284,6 +284,7 @@ function applyInbox(obj, list, changed) {
   if (obj.joint_plan && changed) changed._jplan = obj.joint_plan;   // the saving plan's steps and dates (4.12.2026)
   if (obj.joint_rows && changed && (UI.api || 0) >= 8) changed._jrows = (changed._jrows || []).concat(obj.joint_rows);
   // past transactions from your statements (16.12.2026): saved with their own ids, so a file read twice adds nothing twice
+  if (obj.plan90 && changed) changed._plan90 = obj.plan90;   // the 90-day plan: tasks, targets, accounts left out (17.12.2026)
   if (obj.tx_rows && changed) changed._txrows = (changed._txrows || []).concat(obj.tx_rows);
   if (obj.personal_rows && changed && (UI.api || 0) >= 9) changed._prows = (changed._prows || []).concat(obj.personal_rows);   // personal account history (4.12.2026)
   if (obj.personal_cfg && changed) changed._pcfg = obj.personal_cfg;   // joint account lines read from your UBS files
@@ -310,7 +311,7 @@ var SYNCED = false, INBOX_BUSY = null;
 function hashStr(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
-var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots', 'tx_rows'];
+var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots', 'tx_rows', 'plan90'];
 function syncInbox(force) {
   if ((UI.api || 1) < 6 || (SYNCED && !force)) return Promise.resolve(0);
   if (!force) SYNCED = true;   // the Ideas page checks once per visit; the automatic check after each load is separate
@@ -329,7 +330,7 @@ function syncInbox(force) {
     if (!files.length) return 0;
     // what arrived, in words, for the note at the bottom of the screen (4.12.2026)
     var what = []; if (changed._jointcfg) what.push('joint account rules'); if (changed._jplan) what.push('saving plan'); if (changed._jrows) what.push('joint account lines');
-    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._txrows) what.push('past transactions'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
+    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._txrows) what.push('past transactions'); if (changed._plan90) what.push('your 90-day plan'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
     UI.inboxWhat = what;
     var market = changed._market; delete changed._market;
     var props = changed._props; delete changed._props;
@@ -342,10 +343,12 @@ function syncInbox(force) {
     var prows = changed._prows || []; delete changed._prows;
     var txrows = changed._txrows || []; delete changed._txrows;
     var pcfg = changed._pcfg; delete changed._pcfg;
+    var plan90 = changed._plan90; delete changed._plan90;
     var ids = Object.keys(changed), chain = Promise.resolve();
     if (jcfg) chain = chain.then(function () { return saveSetting('joint_cfg', JSON.stringify(jcfg)); });
     if (jplan) chain = chain.then(function () { return saveSetting('joint_plan', JSON.stringify(jplan)); });
     if (pcfg) chain = chain.then(function () { return saveSetting('personal_cfg', JSON.stringify(pcfg)); });
+    if (plan90) chain = chain.then(function () { return saveSetting('plan90', JSON.stringify(plan90)); });
     if (jrows.length) chain = chain.then(function () { return importRows(jrows, 'joint'); });
     if (prows.length) chain = chain.then(function () { return importRows(prows, 'personal'); });
     if (txrows.length) {

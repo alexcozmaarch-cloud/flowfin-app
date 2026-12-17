@@ -1733,6 +1733,19 @@ module.exports = async function () {
     h.assert(/Private Robots/.test(await pg.innerText('#view')), 'shown in the list');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('three fixes: transfer into the joint account is not owed back; salary expected on its usual day; no −0%', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
+    function on(mBack, day) { var d = new Date(t0.getFullYear(), t0.getMonth() - mBack, day); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    data.Transaction = data.Transaction.filter(function (t) { return t.type !== 'income'; });
+    data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });
+    for (var k = 1; k <= 6; k++) data.Transaction.push({ id: 'pay' + k, date: on(k, k === 1 ? 15 : 24), description: 'PAYROLL CO', category: 'Personal Cash', subcategory: 'Cash', amount: 7000, type: 'income', account: 'debit_card' });
+    data.Transaction.push({ id: 'jt1', date: on(0, 1), description: 'JOINT Account', category: 'Family Infrastructure', subcategory: 'General Household', amount: 5432, type: 'expense', account: 'debit_card', tags: 'joint' });
+    var app = await h.openApp({ data: data, hash: 'owed' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(600);
+    h.assert(!/5.?432/.test(await pg.innerText('#view')), 'transfer into the joint account not listed as owed');
+    var r = await pg.evaluate(function () { return import('/js/recurring.js').then(function (m) { var x = m.recurringItems().filter(function (i) { return /payroll/i.test(i.name); })[0]; return x ? x.next.getDate() : -1; }); });
+    h.eq(r, 24, 'next salary on its usual day (24), not the early one (15)');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

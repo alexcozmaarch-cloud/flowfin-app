@@ -5,6 +5,7 @@ import { deleteRow, saveRow } from './api.js';
 import { $, calcTotals, esc, inPeriod, ownShare, pd, periodAt, periodLabel, toast, today, txs, ymd } from './core.js';
 import { fold, kpi, monthYear, periodDay, savingsProjection, savingsProjectionBody, sumBy, sw, sw0 } from './dashboard.js';
 import { done } from './jobs.js';
+import { plan90HTML } from './plan90.js';
 import { topbar } from './nav.js';
 import { saveSetting } from './settings.js';
 import { goalIco, opt, saveMany, setting } from './transactions.js';
@@ -86,7 +87,7 @@ function catGoal(g, f) {
 }
 function goalsHTML() {
   var goals = (DATA.FinancialGoal || []).slice().sort(function (a, b) { return String(a.deadline || '9') < String(b.deadline || '9') ? -1 : 1; });
-  var h = topbar('Goals', false, '<button class="btn primary" data-act="gnew">+ Goal</button>');
+  var h = topbar('Goals', false, '<button class="btn primary" data-act="gnew">+ Goal</button>') + plan90HTML();   // first 90 days (17.12.2026)
   if (!goals.length) return h + '<section class="card"><h3>No goals yet</h3><p class="soon" style="margin:0">Import FinancialGoal.csv and GoalContribution.csv in <button class="navlink" data-nav="settings">Settings → Import data</button>, or add your first goal.</p></section>';
   var views = goals.map(goalView);
   var tTarget = sumBy(views, function (v) { return v.target; }), tSaved = sumBy(views, function (v) { return Math.min(v.cur, v.target); });

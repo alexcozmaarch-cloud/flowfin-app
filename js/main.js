@@ -9,6 +9,7 @@ import { MODE_KEY, applyData, bootBank, deleteRow, loadAll, post, saveRow } from
 import { LOCK_KEY, PLAN_CATS, planChange, planFit, planPaint, planSave, saveBudget } from './budgets.js';
 import { netSavingsChart, setHistRange } from './charts.js';
 import { sortAll, sortPut } from './sortold.js';
+import { planAct } from './plan90.js';
 import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel, toast, today, txs, ymd } from './core.js';
 import { COLL_KEY, DCHART_KEY, FOLD_KEY, PROJ_KEY, foldState, periodDay, savingsChart } from './dashboard.js';
 import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoal, readGoal, recordContribs, saveGoal } from './goals.js';
@@ -122,6 +123,7 @@ document.addEventListener('click', function (e) {
   if (act === 'qmore' && FORM) { readForm(); FORM._quick = false; drawModal(); var c = $('mcat'); if (c) c.focus(); return; }
   if (act === 'newsubx') { readForm(); FORM._newsub = false; return drawModal(); }
   if (act === 'ftoggle') { UI.fOpen = !UI.fOpen; return draw(); }
+  if (act === 'p90done' || act === 'p90half' || act === 'p90raise' || act === 'p90sun') return planAct(act, a.getAttribute('data-v')).then(function () { draw(); });   // 90-day plan (17.12.2026)
   if (act === 'soput') return sortPut(a.getAttribute('data-id'), a.getAttribute('data-p'));   // old lines to sort (17.12.2026)
   if (act === 'soall') return sortAll();
   if (act === 'sono') { UI.sortOffer = null; return draw(); }
@@ -380,6 +382,7 @@ document.addEventListener('toggle', function (e) {
   if (d.matches && d.matches('details[data-act=bhlabels]')) { UI.bhLabels = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhpattern]')) { UI.bhPattern = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhquick]')) { UI.bhQuick = d.open; return; }
+  if (d.matches && d.matches('details[data-act=p90weeks]')) { UI.p9Weeks = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhdays]')) { UI.bhDaysOpen = d.open; return; }   // Where it went › Day by day (17.12.2026)
   if (!d.matches || !d.matches('details[data-fold]')) return;
   var st = foldState(); st[d.getAttribute('data-fold')] = d.open; lsSet(FOLD_KEY, JSON.stringify(st));

@@ -1690,7 +1690,7 @@ module.exports = async function () {
       { id: 'bf3', date: dstr(380), description: 'Odd bonus', category: 'Personal Cash', subcategory: 'Cash', amount: 987, type: 'income', account: 'debit_card', tags: 'backfill, check' },
       { id: 'nw1', date: dstr(5), description: 'Odd gift', category: 'Personal Cash', subcategory: 'Cash', amount: 654, type: 'income', account: 'debit_card' });
     var app = await h.openApp({ data: data, hash: 'owed' }), pg = app.page; await pg.waitForTimeout(800); await h.settled(app, 10000);
-    var o = await pg.innerText('#view');
+    var o = await pg.locator('#view section.card').first().innerText();   // the "Joint owes you" card (the paid-in card below lists transfers on purpose)
     h.assert(!/4.?321/.test(o) && !/From the joint account/.test(o), 'old joint lines not listed: ' + o.slice(0, 400));
     var an = await pg.evaluate(function () { return import('/js/anomalies.js').then(function (m) { return m.anomalyList().map(function (x) { return x.tx.id; }); }); });
     h.assert(an.indexOf('bf3') < 0 && an.indexOf('nw1') > -1, 'review list skips old lines, keeps new: ' + an.join(','));
@@ -1744,7 +1744,7 @@ module.exports = async function () {
     for (var k = 1; k <= 6; k++) data.Transaction.push({ id: 'pay' + k, date: on(k, k === 1 ? 15 : 24), description: 'PAYROLL CO', category: 'Personal Cash', subcategory: 'Cash', amount: 7000, type: 'income', account: 'debit_card' });
     data.Transaction.push({ id: 'jt1', date: on(0, 1), description: 'JOINT Account', category: 'Family Infrastructure', subcategory: 'General Household', amount: 5432, type: 'expense', account: 'debit_card', tags: 'joint' });
     var app = await h.openApp({ data: data, hash: 'owed' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(600);
-    h.assert(!/5.?432/.test(await pg.innerText('#view')), 'transfer into the joint account not listed as owed');
+    h.assert(!/5.?432/.test(await pg.locator('#view section.card').first().innerText()), 'transfer into the joint account not listed as owed');
     var r = await pg.evaluate(function () { return import('/js/recurring.js').then(function (m) { var x = m.recurringItems().filter(function (i) { return /payroll/i.test(i.name); })[0]; return x ? x.next.getDate() : -1; }); });
     h.eq(r, 24, 'next salary on its usual day (24), not the early one (15)');
     h.noErrors(app); await app.ctx.close();

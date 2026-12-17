@@ -1792,6 +1792,32 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('90-day plan model: arrives through the inbox, finds the week, measures invested money and the Sunday moves', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date(), dm = require('./demo-data');
+    function dstr(n) { return dm.ymd(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() - n)); }
+    data.NetWorthEntry = [{ id: 'a1', name: 'Cash A', account_type: 'current_account', currency: 'CHF' }, { id: 'a2', name: 'Joint S', account_type: 'savings_account', currency: 'CHF' },
+      { id: 'a3', name: 'Old pension', account_type: 'private_pension', currency: 'CHF' }, { id: 'a4', name: 'Kid fund', account_type: 'investment_account', currency: 'CHF' }, { id: 'a5', name: 'Flat', account_type: 'real_estate', currency: 'CHF' }];
+    data.AssetSnapshot = [];
+    [['a1', 1000, 2000], ['a2', 10000, 11000], ['a3', 5000, 5000], ['a4', 300, 400], ['a5', 900000, 900000]].forEach(function (x, i) {
+      data.AssetSnapshot.push({ id: 's' + i + 'a', entry_id: x[0], date: dstr(25), value: x[1] }, { id: 's' + i + 'b', entry_id: x[0], date: dstr(1), value: x[2] }); });
+    data.Settings.push({ id: 'sh', key: 'acct_share_a2', value: '50' });
+    data.Transaction.push({ id: 'inv1', date: dstr(0), description: 'Yuh plan', category: 'Financial Investing', subcategory: 'ETF', amount: 600, type: 'expense', account: 'debit_card' });
+    var plan = { start: dstr(19), days: 90, exclude: ['Kid fund'], tasks: [1, 2, 3, 4].map(function (w) { return { w: w, t: 'Task ' + w, when: 'Done when ' + w }; }),
+      measures: { household_invested: { target: 20000 }, your_invested: { target: 9000 }, household_saving: { target: 1000 }, your_saving: { target: 500 }, raise: {} } };
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
+    app.gas.drive.push({ id: 'p9', name: 'FlowFin ideas inbox p.json', created: new Date(), text: JSON.stringify({ plan90: plan }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'plan90'; }), 'plan saved from the inbox');
+    var m = await pg.evaluate(function () { return import('/js/plan90.js').then(function (p) { var x = p.planModel(); return { day: x.day, week: x.week, now: x.now.t, hh: [x.measures.hh.start, x.measures.hh.now], me: [x.measures.me.start, x.measures.me.now], moves: x.sun.moves.length, meSave: x.measures.meSave.now }; }); });
+    h.eq(m.day, 20, 'day 20'); h.eq(m.week, 3, 'week 3'); h.eq(m.now, 'Task 3', "this week's task");
+    h.eq(m.hh[0], 11000, 'household at the start: cash + savings, no pension, no home, kid fund left out'); h.eq(m.hh[1], 13000, 'household now');
+    h.eq(m.me[0], 6000, 'yours: your half of the joint savings'); h.eq(m.me[1], 7500, 'yours now');
+    h.assert(m.moves >= 1, 'Sunday check finds the investing move'); h.eq(m.meSave, null, 'March saving waits for its period to end');
+    await pg.evaluate(function () { return import('/js/plan90.js').then(function (p) { return p.planAct('p90done', 1); }); }); await h.settled(app, 10000);
+    var st = JSON.parse(Object.values(app.store.Settings).filter(function (r) { return r.key === 'plan90_state'; })[0].value);
+    h.assert(st.done['1'], 'week 1 ticked');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

@@ -1657,21 +1657,24 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll: ' + ov);
     h.noErrors(app); await app.ctx.close();
   });
-  await h.test('household untick sticks on a purchase that is household by name (payday lump sum)', async function () {
+  await h.test('household untick sticks on a purchase that is household by name (and a transfer into the joint account starts unticked)', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), d = new Date(Date.now() - 20 * 864e5), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint']) });
-    data.Transaction.push({ id: 'jl', date: ds, description: 'JOINT Account', category: 'Family Infrastructure', subcategory: 'General Household', amount: 300, type: 'expense', account: 'debit_card' });
+    data.Settings.push({ id: 'ja', key: 'joint_always', value: JSON.stringify(['joint', 'nespresso']) });
+    data.Transaction.push({ id: 'jl', date: ds, description: 'JOINT Account', category: 'Family Infrastructure', subcategory: 'General Household', amount: 300, type: 'expense', account: 'debit_card' },
+      { id: 'np', date: ds, description: 'NESPRESSO Capsules', category: 'Family Infrastructure', subcategory: 'General Household', amount: 30, type: 'expense', account: 'debit_card', tags: 'notjoint' });
     var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
     await pg.evaluate(function () { location.hash = 'add'; }); await pg.waitForTimeout(300);
     if (!(await pg.locator('#mdesc').count())) { await pg.click('[data-act=add], #bottomnav .plus, .fab'); await pg.waitForTimeout(200); }
     await pg.fill('#mdesc', 'JOINT Account'); await pg.press('#mdesc', 'Tab'); await pg.waitForTimeout(200);
+    h.assert(!(await pg.isChecked('#mjoint')), 'your transfer into the joint account starts unticked (17.12.2026)');
+    await pg.fill('#mdesc', 'NESPRESSO Capsules'); await pg.press('#mdesc', 'Tab'); await pg.waitForTimeout(200);
     await pg.fill('#mamt', '6500'); await pg.waitForTimeout(100);
     h.assert(await pg.isChecked('#mjoint'), 'ticked by default (always word)');
     await pg.uncheck('#mjoint'); await pg.waitForTimeout(200);
     h.assert(!(await pg.isChecked('#mjoint')), 'untick sticks');
     h.assert(!/#notjoint/.test(await pg.innerText('.modal')), 'marker not shown as a tag');
     await pg.click('[data-act=save]'); await h.settled(app);
-    var t = Object.values(app.store.Transaction).filter(function (x) { return x.description === 'JOINT Account' && +x.amount === 6500; })[0];
+    var t = Object.values(app.store.Transaction).filter(function (x) { return x.description === 'NESPRESSO Capsules' && +x.amount === 6500; })[0];
     h.assert(t && /notjoint/.test(t.tags), 'saved with the marker: ' + (t && t.tags));
     await pg.evaluate(function () { location.hash = 'owed'; }); await pg.waitForTimeout(400);
     h.assert(!/6,?500/.test(await pg.innerText('#view')), 'not owed by the joint account');

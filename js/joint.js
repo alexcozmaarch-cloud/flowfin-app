@@ -25,12 +25,14 @@ function isBackfill(tx) { return tagsOf(tx).some(function (t) { return t.toLower
 function isJointPurchase(tx, always) {
   if (tx.type !== 'expense' || isBackfill(tx)) return false;
   if (hasNotJoint(tx)) return false;   // you unticked it: paid by you, nothing to pay back
+  if (isContribution(tx)) return false;   // your monthly transfer into the joint account is your share, never paid back (17.12.2026)
   if (hasJointTag(tx)) return true;
   if (!isInfraCat(tx.category)) return false;
   always = always || alwaysList();
   var w = firstWord(tx.description);
   return !!w && always.indexOf(w) > -1;
 }
+function isContribution(tx) { return /^joint\s*(account|acct|konto)?\s*(transfer|ueberweisung|überweisung)?$/i.test(String(tx.description || '').trim()); }
 function isJointRefund(tx) { return tx.type === 'refund' && !isBackfill(tx) && (hasJointTag(tx) || isInfraCat(tx.category)); }
 
 // the whole picture: each purchase with how much came back, and refunds that matched nothing

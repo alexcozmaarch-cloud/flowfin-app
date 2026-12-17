@@ -52,6 +52,13 @@ function detectRecurring() {
       var iv = pat.iv, last = grp[grp.length - 1], lastD = pd(last.date);
       if (daysBetween(lastD, t) > iv.days + iv.tol * 2) return;            // stopped: not seen for over one cycle
       var next = nextAfter(lastD, iv);
+      // monthly: the usual day of the month (median of the last 6), not the last one's: one early payment
+      // (December's salary on the 15th) no longer moves every later date (17.12.2026)
+      if (iv.months === 1 && grp.length >= 4) {
+        var uday = Math.round(median(grp.slice(-6).map(function (x) { return pd(x.date).getDate(); })));
+        var lastOf = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+        next = new Date(next.getFullYear(), next.getMonth(), Math.min(uday, lastOf));
+      }
       while (next < addDays(t, -iv.tol)) next = nextAfter(next, iv);
       var recent = grp.slice(-3), avg = sumBy(recent, function (x) { return +x.amount; }) / recent.length;
       // price watch: the newest charge with this description against the usual (median of the ones before it)

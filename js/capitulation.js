@@ -197,13 +197,13 @@ function capHTML(list, latest) {
   h += '<div class="lbl">Score every Friday · last 12 weeks</div><div class="cp-weeks" role="img" aria-label="Weekly score">' +
     W.map(function (w) { return '<i class="' + (w.score >= 70 ? 'hot' : w.score >= 50 ? 'warm' : '') + '" style="height:' + Math.max(2, w.score) + '%" title="' + dm(w.d) + ': ' + w.score + (w.flows ? '' : ' (market only)') + '"></i>'; }).join('') +
     '<span class="cp-line"><span>70</span></span></div><div class="cp-wl">' + W.map(function (w, k) { return '<span>' + (k % 2 === 1 || k === 11 ? dm(w.d) : '') + '</span>'; }).join('') + '</div>';
-  var withT = list.filter(function (i) { return i.ticker; });
+  var seenT = {}, withT = list.filter(function (i) { if (!i.ticker || seenT[i.ticker]) return false; seenT[i.ticker] = 1; return true; });   // one row a ticker (17.12.2026)
   if (withT.length) {
     h += '<div class="lbl" style="margin-top:6px">Your ideas</div><div class="cp-tw"><table class="id-tab cp-tab cp-ideas"><thead><tr><th>Idea</th><th class="r">From high</th><th class="r">RSI 14</th><th class="r">Volume flush</th><th>Reading</th></tr></thead><tbody>' +
       withT.map(function (i) {
         var s = ideaSigns(i);
         if (s.too) return '<tr><td><b>' + esc(i.ticker) + '</b></td><td class="r num">—</td><td class="r num">—</td><td class="r num">—</td><td><span class="cp-pill off">too new</span></td></tr>';
-        return '<tr><td><b>' + esc(i.ticker) + '</b></td><td class="r num">' + (s.high >= -0.05 ? 'at high' : '−' + Math.abs(s.high).toFixed(0) + '%') + '</td><td class="r num">' + (s.rsi === null ? '—' : s.rsi.toFixed(0)) + '</td>' +
+        return '<tr><td><b>' + esc(i.ticker) + '</b></td><td class="r num">' + (s.high >= -0.05 ? 'at high' : '−' + Math.abs(s.high).toFixed(Math.abs(s.high) < 1 ? 1 : 0) + '%')   /* was −0% under 0.5 (17.12.2026) */ + '</td><td class="r num">' + (s.rsi === null ? '—' : s.rsi.toFixed(0)) + '</td>' +
           '<td class="r num">' + (s.flush && s.flush.x ? s.flush.x.toFixed(1) + '×' + (s.flush.x >= 2 ? ' · ' + dm(s.flush.d) : '') : '—') + '</td><td><span class="cp-pill ' + s.read[1] + '">' + s.read[0] + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
   }

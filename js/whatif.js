@@ -140,4 +140,4 @@ function wiAct(act, a) {
   return false;
 }
 
-export { whatIfHTML, wiAct };
+export { limits, whatIfHTML, wiAct };

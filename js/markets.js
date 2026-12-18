@@ -17,7 +17,11 @@ function slim(m) {
     'status', 'thesis', 'entry', 'risk', 'expires', 'filled', 'result', 'r_target1', 'r_target2', 'r', 'r_banked', 'closed', 'rules'];
   var last = {};
   (m.checks || []).forEach(function (c) { var o = last[c.signal_id]; if (!o || String(c.date) > String(o.date)) last[c.signal_id] = { date:c.date, price:c.price }; });
-  return { at:m.at || '', signals:(m.signals || []).map(function (s) { var o = {}; keep.forEach(function (k) { if (s[k] !== undefined && s[k] !== null && s[k] !== '') o[k] = s[k]; }); if (last[s.signal_id]) o.last = last[s.signal_id]; return o; }) };
+  var out = { at:m.at || '', signals:(m.signals || []).map(function (s) { var o = {}; keep.forEach(function (k) { if (s[k] !== undefined && s[k] !== null && s[k] !== '') o[k] = s[k]; }); if (last[s.signal_id]) o.last = last[s.signal_id]; return o; }) };
+  var I = m.inducements;
+  if (I && I.timeframes) out.ind = { rules:I.rules || '', frozen:I.frozen || '', run_at:I.run_at || m.at || '', timeframes:I.timeframes,
+    signals:(I.signals || []).slice(-60).map(function (x) { return { tf:x.tf, dir:x.dir, entry:x.entry, stop:x.stop, target:x.target, r:x.r, how:x.how, time:x.time, exit:x.exit }; }) };
+  return out;
 }
 function marketsSave(m) {
   var txt = JSON.stringify(slim(m)), parts = [];
@@ -73,8 +77,65 @@ function openCard(s) {
     '</div>' + (s.thesis ? '<details class="mk-why"><summary>Why, and the main risk</summary><p>' + esc(s.thesis) + '</p></details>' : '') + '</div>';
 }
 
+// ---- EUR/USD inducements (rules ind-v1, frozen 18.12.2026; scored by tools/inducements.py in the Saturday scan) ----
+var TF = { '5m':{ name:'5 minutes', bias:'bias 1h + 4h', mins:5, exitBars:36 }, '15m':{ name:'15 minutes', bias:'bias 1h + 4h', mins:15, exitBars:32 }, '1h':{ name:'1 hour', bias:'bias 4h + daily', mins:60, exitBars:48 } };
+function utc(s) { return new Date(String(s).replace(' ', 'T') + ':00Z'); }
+function zh(d) { return d.toLocaleString('de-CH', { timeZone:'Europe/Zurich', day:'2-digit', month:'2-digit' }) + ' ' + d.toLocaleString('de-CH', { timeZone:'Europe/Zurich', hour:'2-digit', minute:'2-digit' }); }
+function span(tf, v) { if (!v || !v.from) return ''; var days = Math.round((utc(v.to.length > 10 ? v.to : v.to + ' 00:00') - utc(v.from + ' 00:00')) / 864e5); return days > 400 ? Math.round(days / 365) + ' years' : days + ' days'; }
+function spark(list, frozen) {
+  var pts = [0], cut = -1, c = 0;
+  list.forEach(function (x, i) { c += +x.r; pts.push(c); if (cut < 0 && String(x.time).slice(0, 10) >= frozen) cut = i; });
+  if (pts.length < 3) return '';
+  var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), rg = hi - lo || 1, W = 300, Hh = 54;
+  var xy = pts.map(function (v, i) { return [i / (pts.length - 1) * W, 4 + (hi - v) / rg * (Hh - 8)]; });
+  var line = function (a) { return a.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '); };
+  var before = cut < 0 ? xy : xy.slice(0, cut + 1), after = cut < 0 ? [] : xy.slice(cut);
+  var zero = 4 + hi / rg * (Hh - 8);
+  return '<svg class="ind-sp" viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="' + zero.toFixed(1) + '" x2="300" y2="' + zero.toFixed(1) + '" stroke="var(--rule)" stroke-width=".75"/>' +
+    (before.length > 1 ? '<polyline fill="none" stroke="var(--s3)" stroke-width="1.5" stroke-dasharray="3 3" points="' + line(before) + '"/>' : '') +
+    (after.length > 1 ? '<polyline fill="none" stroke="var(--ink)" stroke-width="1.5" points="' + line(after) + '"/>' : '') + '</svg>' +
+    '<div class="ind-split"><span><i class="d"></i>before ' + dmy(frozen) + '</span><span><i></i>tracked since</span></div>';
+}
+function rCls(v) { return v > 0 ? 'pos' : v < 0 ? 'neg' : ''; }
+function indCard(tf, v, sigs, frozen) {
+  var t = TF[tf], a = v && v.all;
+  if (!a || !a.n) return '<div class="mk-card"><div class="mk-top"><span class="mk-asset">' + t.name + '</span><span class="mk-dir ind-tfs">' + t.bias + '</span></div><p class="mk-none">' + (v && v.note === 'no bars' ? 'No ' + tf + ' prices yet.' : 'No signals yet.') + '</p></div>';
+  var bo = v.bias_only || {}, cf = v.coin_flip || {}, best = Math.max(bo.avg_r === undefined ? -9 : bo.avg_r, cf.avg_r === undefined ? -9 : cf.avg_r);
+  var verdict = a.n < 100 ? 'Too few signals to tell (needs about 100).' : a.avg_r > best + 0.1 && a.avg_r > 0 ? 'Beating random entries so far.' : 'No edge yet: inducements do no better than random entries.';
+  var tr = v.tracked_since_freeze;
+  return '<div class="mk-card"><div class="mk-top"><span class="mk-asset">' + t.name + '</span><span class="mk-dir ind-tfs">' + t.bias + (span(tf, v) ? ' · ' + span(tf, v) : '') + '</span></div>' +
+    '<div class="ind-big"><div><span>Signals</span><b>' + a.n + '</b></div><div><span>Won</span><b>' + Math.round(a.win * 100) + '%</b></div><div><span>Avg</span><b class="' + rCls(a.avg_r) + '">' + rTxt(a.avg_r) + '</b></div><div><span>Total</span><b class="' + rCls(a.total_r) + '">' + ((a.total_r > 0 ? '+' : a.total_r < 0 ? '−' : '') + Math.abs(+a.total_r).toFixed(1) + ' R') + '</b></div></div>' +
+    spark(sigs.filter(function (x) { return x.r !== null && x.r !== undefined; }), frozen) +
+    (tr && tr.n ? '<div class="mk-row"><span>Since ' + dmy(frozen) + ' only</span><b class="num ' + rCls(tr.avg_r) + '">' + rTxt(tr.avg_r) + '</b><small>' + tr.n + ' signals</small></div>' : '') +
+    (bo.n ? '<div class="mk-row"><span>Bias only, random entries</span><b class="num ' + rCls(bo.avg_r) + '">' + rTxt(bo.avg_r) + '</b></div>' : '') +
+    (cf.n ? '<div class="mk-row"><span>Coin flip at the same times</span><b class="num ' + rCls(cf.avg_r) + '">' + rTxt(cf.avg_r) + '</b></div>' : '') +
+    '<p class="ind-verdict">' + verdict + '</p></div>';
+}
+function indHTML(I) {
+  if (!I || !I.timeframes) return '';
+  var frozen = I.frozen || '2026-12-18', S = I.signals || [];
+  var open = S.filter(function (x) { return x.r === null || x.r === undefined; });
+  var recent = S.filter(function (x) { return x.r !== null && x.r !== undefined; }).slice(-12).reverse();
+  var h = '<section class="card"><h3>EUR/USD inducements<span class="r">rules ' + esc(I.rules || 'ind-v1') + '</span></h3>' +
+    '<p class="mk-src">Sweeps of a recent high or low that close back inside, taken only with the bigger chart’s trend. Rules fixed on ' + dmy(frozen) + ', scored every Saturday' + (I.run_at ? ' (last ' + dmy(I.run_at) + ')' : '') + '. Results after costs (1 pip).</p>' +
+    '<div class="mk-cards">' + ['5m', '15m', '1h'].map(function (tf) { return indCard(tf, I.timeframes[tf], S.filter(function (x) { return x.tf === tf; }), frozen); }).join('') + '</div>';
+  h += '<h4 class="ind-h">Open now</h4>' + (open.length ? open.map(function (x) { var t0 = utc(x.time), long = x.dir === 'long', ex = new Date(t0.getTime() + TF[x.tf].exitBars * TF[x.tf].mins * 6e4);
+    return '<div class="ind-open"><span>' + x.tf + ' · <b class="' + (long ? 'mk-up' : 'mk-down') + '">' + x.dir + '</b></span><span>since <b class="num">' + zh(t0) + '</b></span><span>entry <b class="num">' + num(x.entry, 1) + '</b></span><span>stop <b class="num">' + num(x.stop, 1) + '</b></span><span>target <b class="num">' + num(x.target, 1) + '</b></span><span>time exit <b class="num">' + zh(ex) + '</b></span></div>'; }).join('') : '<p class="mk-none">No open trade.</p>');
+  if (recent.length) h += '<h4 class="ind-h">Recent signals</h4><div class="tablewrap"><table class="mk-tab ind-tab"><thead><tr><th>Time (Zurich)</th><th>Chart</th><th>Direction</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Target</th><th>Exit</th><th class="r">Result</th></tr></thead><tbody>' +
+    recent.map(function (x) { var long = x.dir === 'long';
+      return '<tr><td class="num">' + zh(utc(x.time)) + '</td><td>' + x.tf + '</td><td class="' + (long ? 'mk-up' : 'mk-down') + '">' + x.dir + '</td><td class="r num">' + num(x.entry, 1) + '</td><td class="r num">' + num(x.stop, 1) + '</td><td class="r num">' + num(x.target, 1) + '</td><td>' + esc(x.how) + '</td><td class="r num ' + rCls(x.r) + '">' + rTxt(x.r) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  h += '<details class="mk-why ind-rules"><summary>The rules (' + esc(I.rules || 'ind-v1') + ')</summary><ul>' +
+    '<li>Bigger-chart trend: 5m and 15m follow the 1h and 4h; 1h follows the 4h and daily. Both above their 50 average = longs only, both below = shorts only.</li>' +
+    '<li>Inducement: price trades through the newest unbroken swing low (or high), then closes back inside within 2 bars. Each level counts once.</li>' +
+    '<li>Entry on that close, stop just past the sweep, target 2R, time exit after 3h (5m), 8h (15m) or 2 days (1h).</li>' +
+    '<li>07:00–17:00 UTC only. Costs 1 pip per trade. No news filter.</li>' +
+    '<li>Compared with random entries in the same trend, and with a coin flip at the same times.</li></ul></details></section>';
+  return h;
+}
+
 function marketsHTML() {
   var M = marketsGet(), h = topbar('Markets', false);
+  if (M && !(M.signals || []).length && M.ind) return h + indHTML(M.ind) + '<p class="mk-foot">Technical levels, not financial advice.</p>';
   if (!M || !(M.signals || []).length) return h + '<section class="card"><h3>Signal track record</h3><p class="chartnote">Nothing here yet. After the next weekly scan (Saturday morning) a copy of the track record arrives here by itself.</p><p class="mk-foot">Technical levels, not financial advice.</p></section>';
   var S = M.signals, open = S.filter(function (s) { return !s.closed; }).sort(function (a, b) { return String(a.expires) < String(b.expires) ? -1 : 1; });
   var closed = S.filter(function (s) { return s.closed; }).sort(function (a, b) { return String(b.issued) < String(a.issued) ? -1 : String(b.issued) > String(a.issued) ? 1 : 0; });
@@ -89,6 +150,7 @@ function marketsHTML() {
       return '<tr><td class="num">' + dmy(s.issued) + '</td><td>' + esc(s.asset.replace(/\s*\(.*\)$/, '')) + ' <span class="mk-d ' + (long ? 'mk-up' : 'mk-down') + '">' + (long ? '▲' : '▼') + '</span>' + (oldRule(s) ? '' : ' <span class="mk-v2">v2</span>') + '</td>' +
         '<td>' + esc(s.result) + '</td><td class="r num ' + (s.r > 0 ? 'pos' : s.r < 0 ? 'neg' : '') + '">' + rTxt(s.r) + '</td></tr>'; }).join('') +
     '</tbody></table></div></section>';
+  h += indHTML(M.ind);
   return h + '<p class="mk-foot">Technical levels, not financial advice.</p>';
 }
 

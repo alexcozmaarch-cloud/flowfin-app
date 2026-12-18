@@ -15,6 +15,7 @@ import { wireTrack } from './trackrec.js';
 import { jointAcctHTML, wireBal, reviewHTML } from './jointacct.js';
 import { pendingHTML } from './snapimport.js';
 import { goalsHTML } from './goals.js';
+import { marketsHTML } from './markets.js';
 import { monthlyChart, monthlyHTML } from './monthly.js';
 import { settingsHTML, soonHTML } from './settings.js';
 import { transactionsHTML } from './transactions.js';
@@ -68,6 +69,7 @@ function draw() {
   else if (UI.page === 'budgets') v.innerHTML = budgetsHTML();
   else if (UI.page === 'wealth') v.innerHTML = pendingHTML() + wealthHTML();
   else if (UI.page === 'goals') v.innerHTML = goalsHTML();
+  else if (UI.page === 'markets') v.innerHTML = marketsHTML();
   else if (UI.page === 'monthly') v.innerHTML = monthlyHTML();
   else if (UI.page === 'calendar') v.innerHTML = calendarHTML();
   else if (UI.page === 'owed') v.innerHTML = owedHTML();

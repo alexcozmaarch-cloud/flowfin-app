@@ -1884,6 +1884,37 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Recurring: one price everywhere (newest charge beats a stale tracked amount), refunded pairs net 0, two non-subscription bills a year apart are not yearly, not late before the statement', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
+    function ds(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function mo(n, day) { var d = new Date(t0.getFullYear(), t0.getMonth() - n, day); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    data.Transaction = data.Transaction.filter(function (x) { return !/telco|coffee club|customs|streamy/i.test(x.description); });
+    for (var i = 1; i <= 6; i++) {
+      data.Transaction.push({ id: 'tc' + i, date: ds(i * 30 + 5), description: 'Telco mobile', category: 'Personal Cash', subcategory: 'Subscriptions', amount: 98.7, type: 'expense', account: 'debit_card' });
+      data.Transaction.push({ id: 'cc' + i, date: ds(i * 30 + 8), description: 'Coffee Club direct debit', category: 'Family Infrastructure', subcategory: 'Groceries', amount: 55, type: 'expense', account: 'debit_card' });
+      data.Transaction.push({ id: 'cr' + i, date: ds(i * 30 + 5), description: 'Coffee Club refund', category: 'Family Infrastructure', subcategory: 'Groceries', amount: 55, type: 'refund', account: 'debit_card' });
+    }
+    // a card subscription due 2 days ago, while the card's lines only reach 3 days ago
+    for (var j = 1; j <= 5; j++) data.Transaction.push({ id: 'st' + j, date: ds(2 + j * 30), description: 'Streamy plus', category: 'Personal Cash', subcategory: 'Subscriptions', amount: 12, type: 'expense', account: 'cardx' });
+    data.Transaction.push({ id: 'stx', date: ds(3), description: 'Other card thing', category: 'Extras', subcategory: 'Extras', amount: 5, type: 'expense', account: 'cardx' });
+    data.Transaction.push({ id: 'dbx', date: ds(0), description: 'Debit today', category: 'Extras', subcategory: 'Extras', amount: 5, type: 'expense', account: 'debit_card' });
+    data.Transaction.push({ id: 'fx1', date: ds(380), description: 'Customs Post GmbH', category: 'Extras', subcategory: 'Extras', amount: 36, type: 'expense', account: 'debit_card' });
+    data.Transaction.push({ id: 'fx2', date: ds(15), description: 'Customs Post GmbH', category: 'Extras', subcategory: 'Extras', amount: 40.9, type: 'expense', account: 'debit_card' });
+    data.Subscription = (data.Subscription || []).concat([{ id: 'sub-tel', name: 'Telco mobile', amount: 101.67, frequency: 'monthly', status: 'active', subcategory: 'Subscriptions', updated_date: ds(400) + 'T10:00:00Z' }]);
+    var app = await h.openApp({ data: data, hash: 'subscriptions' }), pg = app.page; await h.settled(app, 10000);
+    var card = await pg.innerText('#subwatch'), tab = await pg.innerText('.rtable');
+    h.assert(/Telco mobile[\s\S]*98\.70/.test(card) && !/101\.67/.test(card) && !/101\.67/.test(tab), 'card uses the newest charge, not the stale tracked 101.67');
+    h.assert(/Telco mobile[\s\S]*?98\.70[\s\S]*?1.184/.test(tab), 'table: same price and per year');
+    h.assert(/Coffee Club direct debit[\s\S]*?refunded each time[\s\S]*?net 0/.test(tab) && !/Coffee Club refund/.test(tab), 'refund pair nets to 0, refund row gone');
+    h.assert(!/Customs Post/.test(tab), 'two customs bills a year apart are not a yearly item');
+    h.assert(/Streamy plus[\s\S]*?not imported yet/.test(tab) && !/Streamy plus[^\n]*\n[^\n]*\n[^\n]*any day/.test(tab), 'not late while the card lines stop before its day: ' + tab.slice(tab.indexOf('Streamy'), tab.indexOf('Streamy') + 120));
+    var kp = await pg.innerText('#recurring ~ .kpis');
+    h.assert(/refunded each time/.test(kp), 'items tile mentions the netted pair: ' + kp);
+    await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(800);
+    var up = await pg.locator('.uplist').count() ? await pg.innerText('.uplist') : '';
+    h.assert(!/Streamy plus[^\n]*late/.test(up) && !/Coffee Club/.test(up), 'Upcoming: no false late, no refunded pair: ' + up);
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('price history on request: the inbox asks, the app fetches once and sends it back in the Drive export', async function () {
     var data = JSON.parse(JSON.stringify(demo.data));
     var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);

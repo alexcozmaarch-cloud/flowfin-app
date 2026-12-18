@@ -67,7 +67,7 @@ function jointModel() {
   var expected = [];
   try {
     recurringItems().forEach(function (it) {
-      if ((it.status && it.status !== 'active') || it.type !== 'expense' || !it.next) return;
+      if ((it.status && it.status !== 'active') || it.refunded || it.type !== 'expense' || !it.next) return;
       if (always.indexOf(firstWord(it.name)) < 0) return;
       if (it.next <= t || it.next > addDays(t, 14)) return;
       expected.push({ name:it.name, amount:+it.amount || 0, d:it.next });

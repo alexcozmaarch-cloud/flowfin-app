@@ -16,8 +16,15 @@ function normDesc(d) { return String(d || '').toLowerCase().replace(/\d{4,}/g, '
 function median(a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 function addMonthsKeepDay(d, n) { var x = new Date(d.getFullYear(), d.getMonth() + n, 1), last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); x.setDate(Math.min(d.getDate(), last)); return x; }
 function nextAfter(lastDate, iv) { return iv.months ? addMonthsKeepDay(lastDate, iv.months) : addDays(lastDate, iv.days); }
+// the newest imported line per account: a card charge expected on the 16th isn't late while the card's
+// lines only reach the 16th (statements come in a few days behind) (18.12.2026)
+function importedTo() {
+  var t = today(), m = {};
+  txs().forEach(function (tx) { if (!tx.date || pd(tx.date) > t) return; var a = tx.account || ''; if (!m[a] || tx.date > m[a]) m[a] = tx.date; });
+  return m;
+}
 function detectRecurring() {
-  var t = today(), groups = {};
+  var t = today(), groups = {}, upTo = importedTo();
   txs().forEach(function (tx) {
     if (!tx.date || !tx.description || pd(tx.date) > t) return;           // scheduled entries are shown separately
     if (tx.category === 'Collectibles') return;                           // purchases, not commitments
@@ -32,6 +39,8 @@ function detectRecurring() {
     var ok = gaps.filter(function (gp) { return Math.abs(gp - iv.days) <= iv.tol * 1.5; }).length / gaps.length;
     var need = iv.label === 'yearly' ? 2 : 3;
     if (grp.length < need || ok < 0.6) return null;
+    // two charges a year apart are a pattern only for a subscription; two FedEx customs bills are not (18.12.2026)
+    if (iv.label === 'yearly' && grp.length < 3 && grp[grp.length - 1].subcategory !== 'Subscriptions') return null;
     return { iv:iv, conf:ok >= 0.8 && grp.length >= 4 ? 'high' : 'medium' };
   }
   var out = [];
@@ -67,8 +76,9 @@ function detectRecurring() {
       var other = sets.some(function (s) { return s !== grp && s.length >= 2 && s.indexOf(latestAll) > -1; });
       var newest = !other && latestAll.date >= last.date && (+latestAll.amount || 0) >= own && (+latestAll.amount || 0) - own <= Math.max(own * 0.6, 5) ? latestAll : last;
       var prior = grp.filter(function (x) { return x !== newest; }).slice(-3), usual = prior.length ? median(prior.map(function (x) { return +x.amount || 0; })) : +newest.amount;   // the last 3 before it
-      out.push({ key:k + '|' + Math.round(avg), name:last.description.trim(), type:last.type, amount:Math.round(avg * 100) / 100, last:+last.amount, frequency:iv.label, perYear:iv.perYear,
-        account:last.account, category:last.category, subcategory:last.subcategory || '', next:next, overdue:next < t, n:grp.length, conf:pat.conf, lastSeen:last.date,
+      var covered = upTo[last.account || ''] && pd(upTo[last.account || '']) >= addDays(next, 2);
+      out.push({ key:k + '|' + Math.round(avg), name:last.description.trim(), type:last.type, amount:Math.round(avg * 100) / 100, avg:Math.round(avg * 100) / 100, last:+last.amount, frequency:iv.label, perYear:iv.perYear,
+        account:last.account, category:last.category, subcategory:last.subcategory || '', next:next, overdue:next < t && !!covered, waiting:next < t && !covered, importedTo:upTo[last.account || ''] || '', n:grp.length, conf:pat.conf, lastSeen:last.date,
         usual:Math.round(usual * 100) / 100, newest:newest, firstSeen:grp[0].date,
         // a price only counts as new if it was never charged before under this name (Apple alternates 3.00 and 3.95)
         newPrice:!g.some(function (x) { return x !== newest && x.date < newest.date && Math.abs((+x.amount || 0) - (+newest.amount || 0)) < 0.01; }) });
@@ -79,9 +89,30 @@ function detectRecurring() {
 function trackedFor(c) {
   return (DATA.Subscription || []).filter(function (s) { return normDesc(s.name) === normDesc(c.name); })[0] || null;
 }
+// today's price of a subscription: its newest charge, unless you set a price after that charge ("OK, new price"
+// or an edit). The tracked amount alone went stale (Swisscom 101.67 vs 98.70 charged) (18.12.2026)
+function priceOf(c, s) {
+  var n = c.newest ? +c.newest.amount : null, set = s && +s.amount ? +s.amount : null;
+  if (n === null) return set !== null ? set : c.amount;
+  if (set !== null && s.updated_date && String(s.updated_date).slice(0, 10) > String(c.newest.date).slice(0, 10)) return set;
+  return n;
+}
 function recurringItems() {
   // tracked subscriptions win over detected ones with the same name
-  var det = detectRecurring(), items = det.map(function (c) { var s = trackedFor(c); return Object.assign({}, c, { tracked:s, status:s ? s.status || 'active' : '' }); });
+  var det = detectRecurring(), items = det.map(function (c) {
+    var s = trackedFor(c), o = Object.assign({}, c, { tracked:s, status:s ? s.status || 'active' : '' });
+    if (c.subcategory === 'Subscriptions') o.amount = Math.round(priceOf(c, s) * 100) / 100;   // one price on the card, the table and the totals
+    return o;
+  });
+  // a charge that is refunded every time (Nespresso direct debit + Nespresso refund, same amount, same rhythm) nets to nothing:
+  // the refund row goes, the charge stays with a note and is left out of the totals (18.12.2026)
+  items.slice().forEach(function (r) {
+    if (r.type !== 'refund') return;
+    var w = normDesc(r.name).split(' ')[0];
+    var m = items.filter(function (x) { return x.type === 'expense' && x.frequency === r.frequency && normDesc(x.name).split(' ')[0] === w && Math.abs(x.amount - r.amount) <= Math.max(0.01 * x.amount, 0.05); })[0];
+    if (!m) return;
+    m.refunded = r; items.splice(items.indexOf(r), 1);
+  });
   (DATA.Subscription || []).forEach(function (s) {
     if (det.some(function (c) { return normDesc(c.name) === normDesc(s.name); })) return;
     var iv = INTERVALS.filter(function (v) { return v.label === s.frequency || (s.frequency === 'annual' && v.label === 'yearly'); })[0] || INTERVALS[1];
@@ -101,7 +132,8 @@ function upcomingItems(m) {
     if (out.some(function (o) { return normDesc(o.name) === normDesc(r.name) && Math.abs(daysBetween(o.d, r.next)) < 7; })) return;
     var skip = 'skip_' + normDesc(r.name) + '_' + ymd(r.next);
     if (setting(skip, '')) return;                      // you said it won't come this time
-    var late = r.next < t;
+    if (r.refunded) return;
+    var late = !!r.overdue;
     out.push({ d:r.next, name:r.name, amount:r.amount, inflow:r.type === 'income' || r.type === 'refund', kind:late ? 'late · ' + daysBetween(r.next, t) + 'd' : 'expected', approx:true, late:late, r:r, skip:skip });
   });
   var cc = creditCardModel(periodModel(UI.periodOffset - 1));
@@ -136,7 +168,7 @@ function upcomingHTML(m, limit) {
 
 // ─── Recurring page ───────────────────────────────────────────────────────
 function recurringBody() {
-  var items = recurringItems(), active = items.filter(function (r) { return !r.status || r.status === 'active'; });
+  var items = recurringItems(), active = items.filter(function (r) { return (!r.status || r.status === 'active') && !r.refunded; });
   var outY = sumBy(active, function (r) { return (r.type === 'income' || r.type === 'refund') ? 0 : r.amount * r.perYear; });
   var inY = sumBy(active, function (r) { return (r.type === 'income' || r.type === 'refund') ? r.amount * r.perYear : 0; });
   var subsY = sumBy(active, function (r) { return r.subcategory === 'Subscriptions' ? r.amount * r.perYear : 0; });
@@ -145,7 +177,8 @@ function recurringBody() {
     kpi('Recurring out', sw0(outY / 12), 'a month · ' + sw0(outY) + ' a year') +
     kpi('Recurring in', sw0(inY / 12), 'a month') +
     kpi('Subscriptions', sw0(subsY / 12), 'a month · ' + sw0(subsY) + ' a year') +
-    kpi('Items', String(active.length), items.length - active.length ? (items.length - active.length) + ' paused or cancelled' : 'found in your history') + '</section>';
+    kpi('Items', String(active.length), (function () { var off = items.filter(function (r) { return r.status && r.status !== 'active'; }).length, nets = items.filter(function (r) { return r.refunded && (!r.status || r.status === 'active'); }).length;
+      return [off ? off + ' paused or cancelled' : '', nets ? nets + ' refunded each time' : ''].filter(Boolean).join(' · ') || 'found in your history'; })()) + '</section>';
   h += '<p class="soon" style="margin:-16px 0 0;font-size:13px">Found automatically: the same description and a similar amount repeating weekly, monthly, quarterly or yearly, seen at least 3 times (twice for yearly) and still active. Collectible purchases are left out. Track an item to keep it here and set its status.</p>';
   h += '<section class="card"><h3>Next due<span class="r">sorted by date</span></h3><div class="rtable">' +
     '<div class="rh"><span>Item</span><span>Next</span><span>Amount</span><span>Per year</span><span></span></div>' +
@@ -155,10 +188,10 @@ function recurringBody() {
         ? '<select data-act="rstatus" data-id="' + esc(r.tracked.id) + '" aria-label="Status for ' + esc(r.name) + '">' + opt('active','Active',r.status) + opt('paused','Paused',r.status) + opt('cancelled','Cancelled',r.status) + '</select>'
         : '<button class="navlink" data-act="rtrack" data-i="' + i + '">Track</button>';
       return '<div class="' + (r.status && r.status !== 'active' ? 'off' : '') + '"><span><b>' + catIco(r.category, r.subcategory) + ' ' + esc(r.name) + '</b><small>' + esc(r.subcategory || r.category || '') + ' · ' + r.frequency +
-        (r.n ? ' · seen ' + r.n + '×' : '') + (r.conf === 'medium' ? ' · likely' : '') + '</small></span>' +
-        '<span class="num">' + (r.next ? periodDay(r.next) + (r.overdue ? ' <span class="tag sch">any day</span>' : '') : '—') + '</span>' +
+        (r.n ? ' · seen ' + r.n + '×' : '') + (r.conf === 'medium' ? ' · likely' : '') + (r.refunded ? ' · refunded each time' : '') + '</small></span>' +
+        '<span class="num">' + (r.next ? periodDay(r.next) + (r.overdue ? ' <span class="tag sch">any day</span>' : r.waiting ? ' <span class="tag" title="This account’s lines reach ' + esc(periodDay(pd(r.importedTo))) + ' so far">not imported yet</span>' : '') : '—') + '</span>' +
         '<span class="num ' + (inflow ? 'inflow' : '') + '">' + (inflow ? '+' : '') + sw(r.amount) + '</span>' +
-        '<span class="num soon">' + sw0(r.amount * r.perYear) + '</span><span>' + status + '</span></div>';
+        '<span class="num soon">' + (r.refunded ? 'net 0' : sw0(r.amount * r.perYear)) + '</span><span>' + status + '</span></div>';
     }).join('') + '</div></section>';
   return h;
 }
@@ -170,12 +203,12 @@ function priceAlerts() {
   var t = today();
   return recurringItems().filter(function (r) {
     if (!r.newest || !r.newPrice || r.type !== 'expense' || (r.status && r.status !== 'active')) return false;
-    var a = +r.newest.amount || 0, u = r.tracked && +r.tracked.amount ? +r.tracked.amount : r.usual;
+    var a = +r.newest.amount || 0, u = r.usual;
     if (!(a > u * 1.05 && a - u > 1)) return false;
     if (daysBetween(pd(r.newest.date), t) > 60) return false;
     return !setting('price_ok_' + normDesc(r.name) + '_' + r.newest.id, '');
   }).map(function (r) {
-    var a = +r.newest.amount, u = r.tracked && +r.tracked.amount ? +r.tracked.amount : r.usual;
+    var a = +r.newest.amount, u = r.usual;
     return { r:r, amount:a, usual:u, diff:a - u, pct:(a - u) / u * 100, perYear:(a - u) * r.perYear, key:'price_ok_' + normDesc(r.name) + '_' + r.newest.id };
   });
 }
@@ -195,7 +228,7 @@ function stillUsing(r) {
 }
 function subsWatchHTML() {
   var items = recurringItems().filter(function (r) { return r.type === 'expense' && r.subcategory === 'Subscriptions' && (!r.status || r.status === 'active'); })
-    .map(function (r) { return Object.assign({}, r, { cur:r.tracked && +r.tracked.amount ? +r.tracked.amount : r.newest ? +r.newest.amount : r.amount }); })   // today's price
+    .map(function (r) { return Object.assign({}, r, { cur:r.amount }); })   // today's price (priceOf, the same one the table uses)
     .sort(function (a, b) { return b.cur * b.perYear - a.cur * a.perYear; });
   var alerts = priceAlerts(), month = sumBy(items, function (r) { return r.cur * r.perYear / 12; });
   if (!items.length && !alerts.length) return '';
@@ -216,4 +249,4 @@ function subsWatchHTML() {
   return h;
 }
 
-export { priceAlerts, priceAlertHTML, stillUsing, subsWatchHTML, INTERVALS, normDesc, median, addMonthsKeepDay, nextAfter, detectRecurring, trackedFor, recurringItems, upcomingItems, upcomingHTML, recurringBody };
+export { priceOf, importedTo, priceAlerts, priceAlertHTML, stillUsing, subsWatchHTML, INTERVALS, normDesc, median, addMonthsKeepDay, nextAfter, detectRecurring, trackedFor, recurringItems, upcomingItems, upcomingHTML, recurringBody };

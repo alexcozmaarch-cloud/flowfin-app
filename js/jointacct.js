@@ -180,7 +180,13 @@ function comingModel(M, days) {
     if (F.stopped || !F.next || !F.every) return;
     var d = new Date(F.next), late = d < t0;
     if (late) ev.push({ d:t0, n:F.name, a:-F.last, late:true, how:F.how });
-    else for (var k = 0; d <= end && k < 24; k++) { ev.push({ d:new Date(d), n:F.name, a:-F.last, how:F.how }); d = new Date(d.getFullYear(), d.getMonth() + F.every, d.getDate() >= 28 && F.next.getDate() >= 28 ? 0 : d.getDate()); if (F.next.getDate() >= 28) d = new Date(d.getFullYear(), d.getMonth() + 1, 0); }
+    else for (var k = 0; d <= end && k < 24; k++) {
+      ev.push({ d:new Date(d), n:F.name, a:-F.last, how:F.how });
+      // next one: same day, or the month's last day for bills paid from the 28th on (a 31.12. bill is followed by 31.1., 28.2. …).
+      // It used to land on the same date again for bills on the 31st (Swisscom 24× on 31.12., fixed 18.12.2026).
+      var day = F.next.getDate(), mm = d.getMonth() + F.every, lastOf = new Date(d.getFullYear(), mm + 1, 0).getDate();
+      d = new Date(d.getFullYear(), mm, day >= 28 ? lastOf : Math.min(day, lastOf));
+    }
   });
   // usual money in: per payer, months seen in the last six, typical amount and day
   var since = new Date(t0.getFullYear(), t0.getMonth() - 6, t0.getDate()), by = {};

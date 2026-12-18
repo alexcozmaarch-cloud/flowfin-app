@@ -746,12 +746,14 @@ module.exports = async function () {
   await h.test('Year ahead: bills coming up with the balance line, next year’s budget from this year, and the year in review', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t = new Date(), bal = 30000, rows = [];
     for (var m = 26; m >= 0; m--) { var b = new Date(t.getFullYear(), t.getMonth() - m, 1), d = b.getFullYear() + '-' + String(b.getMonth() + 1).padStart(2, '0') + '-';
-      [['04', 'EXAMPLE LEASE AG', -313.2], ['25', 'PERSON ONE', 6500], ['26', 'EXAMPLE INSURER', -893.35], ['27', 'EXAMPLE DAYCARE GMBH', -2396], ['12', 'COOP-1234 ZUERICH', b.getFullYear() === t.getFullYear() ? -900 : -800]].forEach(function (q, j) {
+      var eom = String(new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate());   // a bill on the month's last day (Swisscom 24× on 31.12., 18.12.2026)
+      [['04', 'EXAMPLE LEASE AG', -313.2], ['25', 'PERSON ONE', 6500], ['26', 'EXAMPLE INSURER', -893.35], ['27', 'EXAMPLE DAYCARE GMBH', -2396], ['12', 'COOP-1234 ZUERICH', b.getFullYear() === t.getFullYear() ? -900 : -800], [eom, 'EXAMPLE TELECOM AG', -107.6]].forEach(function (q, j) {
         var ds = d + q[0]; if (new Date(ds) > t) return; bal += q[2]; rows.push({ id: 'j' + m + j, date: ds, booking_date: ds, description: q[1], detail: q[1], amount: q[2], balance: Math.round(bal * 100) / 100, card: '', kind: q[2] > 0 ? 'credit' : 'dd' }); }); }
-    data.JointTx = rows.reverse(); data.Settings.push({ id: 'jc', key: 'joint_cfg', value: JSON.stringify({ startDay: 10, rules: [['DAYCARE', 'Kids', 'Daycare'], ['INSURER', 'Health', 'Health insurance'], ['LEASE', 'Car', 'Lease']], income: [['PERSON ONE', 'Transfers in']] }) });
+    data.JointTx = rows.reverse(); data.Settings.push({ id: 'jc', key: 'joint_cfg', value: JSON.stringify({ startDay: 10, rules: [['DAYCARE', 'Kids', 'Daycare'], ['INSURER', 'Health', 'Health insurance'], ['LEASE', 'Car', 'Lease'], ['TELECOM', 'Home', 'Phone & internet']], income: [['PERSON ONE', 'Transfers in']] }) });
     var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(300);
     var c = await pg.innerText('#jtcoming');
     h.assert(/Coming up/.test(c) && /EXAMPLE DAYCARE GMBH/.test(c) && /usual money in/.test(c) && /lowest/.test(c), 'coming up: ' + c);
+    var tel = (c.match(/EXAMPLE TELECOM/g) || []).length; h.assert(tel >= 1 && tel <= 3, 'a month-end bill shows once a month in 60 days, not again and again: ' + tel);
     var bu = await pg.innerText('#jtbud');
     h.assert(/Budget \d{4} · both accounts/.test(bu) && /Food[\s\S]*−8%|Food[\s\S]*level/.test(bu) && /Kids[\s\S]*mostly fixed/.test(bu), 'budget: ' + bu);
     await pg.fill('#jtbud input[data-bg="Food"]', '700'); await pg.click('[data-act=budsave]'); await h.settled(app); await pg.waitForTimeout(300);

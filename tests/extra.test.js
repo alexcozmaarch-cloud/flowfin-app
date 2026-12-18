@@ -1858,6 +1858,17 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('price history on request: the inbox asks, the app fetches once and sends it back in the Drive export', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
+    app.gas.drive.push({ id: 'wp', name: 'FlowFin ideas inbox w.json', created: new Date(), text: JSON.stringify({ want_prices: { symbols: ['^GSPC', '^SSMI'], from: '2024-01-01', until: '2099-01-01' } }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(2000); await h.settled(app, 10000);
+    var ex = app.gas.drive.filter(function (f) { return f.name === 'FlowFin ideas (from app).json'; })[0];
+    var px = ex && JSON.parse(ex.text).prices;
+    h.assert(px && px.series && px.series['^GSPC'] && px.series['^GSPC'].closes.length > 100 && px.series['^SSMI'], 'export carries both series');
+    h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'want_prices'; }), 'request kept until its date');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

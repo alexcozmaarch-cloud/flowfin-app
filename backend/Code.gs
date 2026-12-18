@@ -37,7 +37,7 @@ var BOOLEAN = ['is_default','rollover_enabled','is_liability','auto_detected'];
 
 var SS_ = null;
 function ss_() { return SS_ || (SS_ = SpreadsheetApp.openById(SHEET_ID)); }   // opened once per request
-var API_VERSION = 10;   // 10: bank history read separately (readAll skip, readBank) so opening the app stays light · 9: PersonalTx table (personal account history) · 8: JointTx table (joint account), created on first save · 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
+var API_VERSION = 11;   // 11: intraday bars (prices with interval 1h/15m/5m) · 10: bank history read separately (readAll skip, readBank) so opening the app stays light · 9: PersonalTx table (personal account history) · 8: JointTx table (joint account), created on first save · 2: readAll without the lock, upsertMany in one write · 3: Settings values come back as written · 4: fast sync (change counter, batch) · 5: daily prices for Ideas · 6: ideas inbox in Drive · 7: daily volume with prices (capitulation gauge)
 
 function setup() {
   var ss = ss_();
@@ -144,7 +144,7 @@ function doPost(e) {
     }
     if (body.action === 'syncBase44') return json_({ ok: true, result: syncFromBase44() });
     if (body.action === 'ideasSync') return json_({ ok: true, api: API_VERSION, files: ideasSync_(body.done || [], body.export) });
-    if (body.action === 'prices') return json_({ ok: true, api: API_VERSION, prices: prices_(body.symbols || [], body.from) });
+    if (body.action === 'prices') return json_({ ok: true, api: API_VERSION, prices: prices_(body.symbols || [], body.from, body.interval) });
     lock = LockService.getScriptLock();
     if (!lock.tryLock(20000)) { lock = null; throw new Error('The Sheet is busy with another save; try again in a minute'); }
     if (body.action === 'batch') { var prev = rev_(); out = { ok: true, prevRev: prev, results: batch_(body.ops || []) }; out.rev = bumpRev_(); bumpBrev_((body.ops || []).map(function (o) { return o.table; })); return json_(out); }
@@ -279,7 +279,11 @@ function ideasSync_(done, exportJson) {
 // ---------- daily prices for the Ideas tab (API 5) ----------
 // Yahoo Finance's public chart data (no account). One request per symbol, kept for 6 hours.
 // Returns { SYMBOL: { currency, name, dates:[yyyy-mm-dd], closes:[number], vols:[number] } } or { SYMBOL: { error } }.
-function prices_(symbols, from) {
+// API 11: interval '1h', '15m' or '5m' gives intraday bars with open/high/low/close and unix times instead
+// (Yahoo keeps about 60 days of 5m/15m bars and about 2 years of 1h bars; older starts are moved up to fit).
+var BAR_DAYS = { '5m': 59, '15m': 59, '1h': 720 };
+function prices_(symbols, from, interval) {
+  if (BAR_DAYS[interval]) return bars_(symbols, from, interval);
   var cache = CacheService.getScriptCache(), out = {};
   var start = from ? Math.floor(new Date(from + 'T00:00:00Z').getTime() / 1000) - 7 * 86400 : Math.floor(Date.now() / 1000) - 400 * 86400;
   symbols.slice(0, 20).forEach(function (sym) {
@@ -294,6 +298,29 @@ function prices_(symbols, from) {
       ts.forEach(function (t, i) { var v = q.close[i]; if (v === null || v === undefined) return; d.push(Utilities.formatDate(new Date(t * 1000), 'UTC', 'yyyy-MM-dd')); c.push(Math.round(v * 10000) / 10000); vo.push(+qv[i] || 0); });
       out[sym] = { currency: r.meta.currency || '', name: r.meta.longName || r.meta.shortName || '', dates: d, closes: c, vols: vo };
       try { cache.put(key, JSON.stringify(out[sym]), 6 * 3600); } catch (e) {}
+    } catch (err) { out[sym] = { error: String(err.message || err) }; }
+  });
+  return out;
+}
+// Intraday bars: { SYMBOL: { interval, currency, name, t:[unix seconds], o:[], h:[], l:[], c:[] } }. Up to 5 symbols, not cached (too big).
+function bars_(symbols, from, interval) {
+  var out = {}, now = Math.floor(Date.now() / 1000), earliest = now - BAR_DAYS[interval] * 86400;
+  var start = from ? Math.floor(new Date(from + 'T00:00:00Z').getTime() / 1000) : earliest;
+  if (start < earliest) start = earliest;
+  var r5 = function (v) { return Math.round(v * 100000) / 100000; };
+  symbols.slice(0, 5).forEach(function (sym) {
+    sym = String(sym || '').trim().toUpperCase(); if (!sym || out[sym]) return;
+    try {
+      var url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?interval=' + interval + '&period1=' + start + '&period2=' + now;
+      var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (res.getResponseCode() !== 200) throw new Error('price service answered ' + res.getResponseCode());
+      var r = JSON.parse(res.getContentText()).chart.result[0], q = r.indicators.quote[0], ts = r.timestamp || [];
+      var b = { interval: interval, currency: r.meta.currency || '', name: r.meta.longName || r.meta.shortName || '', t: [], o: [], h: [], l: [], c: [] };
+      ts.forEach(function (t, i) {
+        if ([q.open[i], q.high[i], q.low[i], q.close[i]].some(function (v) { return v === null || v === undefined; })) return;
+        b.t.push(t); b.o.push(r5(q.open[i])); b.h.push(r5(q.high[i])); b.l.push(r5(q.low[i])); b.c.push(r5(q.close[i]));
+      });
+      out[sym] = b;
     } catch (err) { out[sym] = { error: String(err.message || err) }; }
   });
   return out;

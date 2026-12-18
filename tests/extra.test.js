@@ -1869,6 +1869,21 @@ module.exports = async function () {
     h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'want_prices'; }), 'request kept until its date');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('intraday bars on request: 5m and 1h EUR/USD come back as t/o/h/l/c in the Drive export', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
+    app.gas.drive.push({ id: 'wi', name: 'FlowFin ideas inbox i.json', created: new Date(), text: JSON.stringify({ want_prices: { until: '2099-01-01', jobs: [
+      { symbols: ['EURUSD=X'], from: '2015-01-01' }, { symbols: ['EURUSD=X'], interval: '1h' }, { symbols: ['EURUSD=X'], interval: '5m' }] } }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(2000); await h.settled(app, 15000);
+    var ex = app.gas.drive.filter(function (f) { return f.name === 'FlowFin ideas (from app).json'; })[0];
+    var s = ex && JSON.parse(ex.text).prices.series;
+    h.assert(s && s['EURUSD=X'] && s['EURUSD=X'].closes.length > 1000, 'daily series');
+    var b5 = s['EURUSD=X@5m'], b1 = s['EURUSD=X@1h'];
+    h.assert(b5 && b5.t.length > 5000 && b5.h.length === b5.t.length && b5.l.length === b5.t.length && b5.o.length === b5.t.length, '5m bars with OHLC: ' + (b5 && (b5.error || b5.t.length)));
+    h.assert((Date.now() / 1000 - b5.t[0]) < 61 * 86400, '5m kept to about 60 days');
+    h.assert(b1 && b1.t.length > 5 * b5.t.length / 12 && (b1.t[1] - b1.t[0]) === 3600, '1h bars go back further');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

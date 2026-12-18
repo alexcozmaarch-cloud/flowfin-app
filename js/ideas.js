@@ -310,14 +310,35 @@ function applyInbox(obj, list, changed) {
 // back inside the export file, so a scheduled task can test rules on index prices it can't download itself
 var PXW = null, PXW_TRIED = false;
 function wantPrices() {
-  try { var w = JSON.parse(setting('want_prices', '') || 'null'); return w && (w.symbols || []).length && (!w.until || String(w.until) >= ymd(today())) ? w : null; } catch (e) { return null; }
+  try {
+    var w = JSON.parse(setting('want_prices', '') || 'null');
+    return w && ((w.symbols || []).length || (w.jobs || []).length) && (!w.until || String(w.until) >= ymd(today())) ? w : null;
+  } catch (e) { return null; }
+}
+// a request is either { symbols, from } (daily closes) or { jobs:[{ symbols, from, interval }] } (18.12.2026: intraday bars
+// for the EUR/USD inducement tracker, API 11). Intraday series come back under 'SYMBOL@5m' etc. with t/o/h/l/c.
+function wantJobs(w) {
+  var jobs = (w.jobs || []).slice(0, 8);
+  if ((w.symbols || []).length) jobs.unshift({ symbols:w.symbols, from:w.from || '' });
+  return jobs;
 }
 function fetchWanted() {
   var w = wantPrices(); PXW_TRIED = true; if (!w) { PXW = null; return Promise.resolve(); }
-  return post({ action:'prices', symbols:w.symbols.slice(0, 20), from:w.from || '' }).then(function (j) {
-    var out = {}; Object.keys(j.prices || {}).forEach(function (k) { var p = j.prices[k]; out[k] = p.error ? { error:p.error } : { name:p.name, currency:p.currency, dates:p.dates, closes:p.closes }; });
-    PXW = { fetched:new Date().toISOString(), from:w.from || '', series:out };
-  }).catch(function (e) { PXW = { error:String(e.message || e) }; });
+  var out = {}, jobs = wantJobs(w);
+  return jobs.reduce(function (chain, jb) {
+    var iv = jb.interval && jb.interval !== '1d' ? String(jb.interval) : '';
+    if (iv && (UI.api || 0) < 11) { (jb.symbols || []).forEach(function (s) { out[s + '@' + iv] = { error:'needs Apps Script API 11' }; }); return chain; }
+    return chain.then(function () {
+      return post({ action:'prices', symbols:(jb.symbols || []).slice(0, iv ? 5 : 20), from:jb.from || '', interval:iv || undefined }).then(function (j) {
+        Object.keys(j.prices || {}).forEach(function (k) {
+          var p = j.prices[k];
+          if (p.error) out[iv ? k + '@' + iv : k] = { error:p.error };
+          else if (iv) out[k + '@' + iv] = { name:p.name, currency:p.currency, interval:iv, t:p.t, o:p.o, h:p.h, l:p.l, c:p.c };
+          else out[k] = { name:p.name, currency:p.currency, dates:p.dates, closes:p.closes };
+        });
+      }).catch(function (e) { (jb.symbols || []).forEach(function (s) { out[iv ? s + '@' + iv : s] = { error:String(e.message || e) }; }); });
+    });
+  }, Promise.resolve()).then(function () { PXW = { fetched:new Date().toISOString(), from:w.from || '', series:out }; });
 }
 function exportJson(ideasList) {
   return JSON.stringify({ exported:new Date().toISOString(), ideas:ideasList, prices:PXW || undefined,

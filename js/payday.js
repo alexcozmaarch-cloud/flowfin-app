@@ -38,7 +38,7 @@ function paydayModel() {
   var big = [];
   txs().forEach(function (tx) { var d = pd(tx.date); if (d > t && d <= next && tx.type !== 'income' && tx.type !== 'refund' && +tx.amount >= 500 && flowLabel(tx, ov, r) !== 'household') big.push({ n:tx.description || tx.category, a:+tx.amount, d:d }); });
   try { recurringItems().forEach(function (it) {
-    if ((it.status && it.status !== 'active') || it.type === 'income' || it.type === 'refund' || !it.next || it.next <= t || it.next > next || +it.amount < 500) return;
+    if ((it.status && it.status !== 'active') || it.refunded || it.type === 'income' || it.type === 'refund' || !it.next || it.next <= t || it.next > next || +it.amount < 500) return;
     if (flowLabel({ category:it.category, subcategory:it.subcategory, tags:'' }, ov, r) === 'household') return;
     if (big.some(function (b) { return normDesc(b.n) === normDesc(it.name); })) return;
     big.push({ n:it.name, a:+it.amount, d:it.next });

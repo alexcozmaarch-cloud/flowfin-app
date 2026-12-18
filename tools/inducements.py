@@ -27,7 +27,7 @@ RULES (ind-v1) - do not change them; a new idea becomes ind-v2 and is tracked se
     If inducements add anything, they beat both.
 
 Usage:
-  inducements.py --export "FlowFin ideas (from app).json" [--since 2026-12-18] [--out result.json]
+  inducements.py --export "FlowFin ideas (from app).json" [--since 2026-12-18] [--merge last.json] [--out result.json]
   inducements.py --csv1h eurusd_1h.csv            (time,open,high,low,close; tests the 1h rules only)
 """
 import argparse, bisect, csv, json, random, statistics, sys
@@ -264,12 +264,34 @@ def analyse(data, since=None):
     return res
 
 
+def merge(prev, res, since):
+    """Keep every signal from earlier runs (Yahoo only keeps ~60 days of 5m/15m bars). This run wins where both
+    have the same chart and time; totals are recounted from the merged list."""
+    if not prev or prev.get('rules') != res['rules']: return res
+    seen = {(s['tf'], s['time']): s for s in prev.get('signals', [])}
+    for s in res['signals']: seen[(s['tf'], s['time'])] = s
+    res['signals'] = sorted(seen.values(), key=lambda s: s['time'])
+    for tf, v in res['timeframes'].items():
+        mine = [s for s in res['signals'] if s['tf'] == tf]
+        if not mine: continue
+        v['all'] = summary([s['r'] for s in mine])
+        v['tracked_since_freeze'] = summary([s['r'] for s in mine if s['time'][:10] >= since])
+        v['open'] = sum(1 for s in mine if s['r'] is None)
+        v['first_signal'] = mine[0]['time']
+    return res
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--export'); ap.add_argument('--csv1h'); ap.add_argument('--since', default=FROZEN); ap.add_argument('--out')
+    ap.add_argument('--merge', help="last week's result file; its signals are kept")
     a = ap.parse_args()
     data = from_export(a.export) if a.export else from_csv1h(a.csv1h) if a.csv1h else sys.exit('give --export or --csv1h')
     res = analyse(data, a.since)
+    res['run_at'] = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    if a.merge:
+        try: res = merge(json.load(open(a.merge)), res, a.since)
+        except FileNotFoundError: pass
     txt = json.dumps(res, indent=1)
     if a.out: open(a.out, 'w').write(txt)
     for tf, v in res['timeframes'].items(): print(tf, json.dumps({k: v.get(k) for k in ('bars', 'from', 'to', 'all', 'bias_only', 'coin_flip', 'open')}))

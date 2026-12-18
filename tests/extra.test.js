@@ -1858,6 +1858,32 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Markets: EUR/USD inducements arrive with the weekly copy, one card per chart, baselines, open trade, recent list, rules', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    var sigs = [], t0 = Date.UTC(2026, 11, 1, 9, 0);
+    for (var i = 0; i < 30; i++) sigs.push({ tf: i % 2 ? '15m' : '1h', dir: i % 3 ? 'long' : 'short', entry: 1.05 + i / 1e4, stop: 1.049 + i / 1e4, target: 1.052 + i / 1e4, r: i % 3 ? -1.1 : 1.9, how: i % 3 ? 'stop' : 'target',
+      time: new Date(t0 + i * 864e5 / 2).toISOString().slice(0, 16).replace('T', ' '), exit: new Date(t0 + i * 864e5 / 2 + 36e5).toISOString().slice(0, 16).replace('T', ' ') });
+    sigs.push({ tf: '15m', dir: 'long', entry: 1.0482, stop: 1.0471, target: 1.0504, r: null, how: 'open', time: '2026-12-18 12:45', exit: '2026-12-18 13:00' });
+    var ind = { rules: 'ind-v1', frozen: '2026-12-18', run_at: '2026-12-19T08:40:00Z', signals: sigs, timeframes: {
+      '5m': { n: 0, note: 'no bars' },
+      '15m': { bars: 4000, from: '2026-10-20', to: '2026-12-18 16:45', all: { n: 15, win: 0.33, avg_r: -0.12, total_r: -1.8 }, tracked_since_freeze: { n: 0 }, open: 1, bias_only: { n: 75, avg_r: -0.09 }, coin_flip: { n: 15, avg_r: -0.15 } },
+      '1h': { bars: 12000, from: '2025-01-01', to: '2026-12-18 16:00', all: { n: 15, win: 0.33, avg_r: -0.1, total_r: -1.5 }, open: 0, bias_only: { n: 75, avg_r: -0.13 }, coin_flip: { n: 15, avg_r: -0.2 } } } };
+    var app = await h.openApp({ data: data, phone: true }), pg = app.page; await h.settled(app, 10000);
+    app.gas.drive.push({ id: 'mi', name: 'FlowFin ideas inbox mi.json', created: new Date(), text: JSON.stringify({ markets: { at: '2026-12-19T09:00:00Z', signals: [{ signal_id: 'X', issued: '2026-12-19', asset: 'Gold', direction: 'Long', closed: true, r: 1, result: 'Target 2', rules: 'v2' }], checks: [], inducements: ind } }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    await pg.evaluate(function () { location.hash = 'markets'; }); await pg.waitForTimeout(800);
+    var t = await pg.innerText('#view');
+    h.assert(/EUR\/USD inducements/.test(t) && /rules ind-v1/.test(t), 'section');
+    h.assert(/5 minutes[\s\S]*No 5m prices yet/.test(t), '5m waits for prices');
+    h.assert(/15 minutes[\s\S]*Signals\s*15[\s\S]*−0\.12 R[\s\S]*Bias only, random entries\s*−0\.09 R[\s\S]*Coin flip at the same times\s*−0\.15 R/.test(t), '15m card: ' + t.slice(t.indexOf('15 minutes'), t.indexOf('15 minutes') + 300));
+    h.assert(/2 years/.test(t) && /Too few signals to tell/.test(t), 'span and verdict');
+    h.eq(await pg.locator('.ind-sp').count(), 2, 'a running-total line per chart with signals');
+    h.assert(/Open now[\s\S]*15m · long[\s\S]*18\.12\. 13:45[\s\S]*1,0482|Open now[\s\S]*15m · long[\s\S]*18\.12\. 13:45[\s\S]*1\.0482/.test(t), 'open trade in Zurich time');
+    h.eq(await pg.locator('.ind-tab tbody tr').count(), 12, 'last 12 closed signals');
+    h.assert(/The rules \(ind-v1\)/.test(t) && /Technical levels, not financial advice\.\s*$/.test(t), 'rules and the closing line last');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('price history on request: the inbox asks, the app fetches once and sends it back in the Drive export', async function () {
     var data = JSON.parse(JSON.stringify(demo.data));
     var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);

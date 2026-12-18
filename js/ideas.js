@@ -286,7 +286,8 @@ function applyInbox(obj, list, changed) {
   if (obj.joint_rows && changed && (UI.api || 0) >= 8) changed._jrows = (changed._jrows || []).concat(obj.joint_rows);
   // past transactions from your statements (16.12.2026): saved with their own ids, so a file read twice adds nothing twice
   if (obj.plan90 && changed) changed._plan90 = obj.plan90;
-  if (obj.markets && changed) changed._markets = obj.markets;   // signal track record copy from the market scans (18.12.2026)   // the 90-day plan: tasks, targets, accounts left out (17.12.2026)
+  if (obj.markets && changed) changed._markets = obj.markets;
+  if (obj.want_prices && changed) changed._wantpx = obj.want_prices;   // index history for a rules test (18.12.2026)   // signal track record copy from the market scans (18.12.2026)   // the 90-day plan: tasks, targets, accounts left out (17.12.2026)
   if (obj.tx_rows && changed) changed._txrows = (changed._txrows || []).concat(obj.tx_rows);
   if (obj.personal_rows && changed && (UI.api || 0) >= 9) changed._prows = (changed._prows || []).concat(obj.personal_rows);   // personal account history (4.12.2026)
   if (obj.personal_cfg && changed) changed._pcfg = obj.personal_cfg;   // joint account lines read from your UBS files
@@ -305,16 +306,33 @@ function applyInbox(obj, list, changed) {
   });
 }
 // the file the Friday check reads: your ideas, and what you own so it can say hold or sell for each (16.12.2026); stays in your own Drive
+// price history Claude asked for through the inbox ('want_prices', 18.12.2026): fetched once per app start and sent
+// back inside the export file, so a scheduled task can test rules on index prices it can't download itself
+var PXW = null, PXW_TRIED = false;
+function wantPrices() {
+  try { var w = JSON.parse(setting('want_prices', '') || 'null'); return w && (w.symbols || []).length && (!w.until || String(w.until) >= ymd(today())) ? w : null; } catch (e) { return null; }
+}
+function fetchWanted() {
+  var w = wantPrices(); PXW_TRIED = true; if (!w) { PXW = null; return Promise.resolve(); }
+  return post({ action:'prices', symbols:w.symbols.slice(0, 20), from:w.from || '' }).then(function (j) {
+    var out = {}; Object.keys(j.prices || {}).forEach(function (k) { var p = j.prices[k]; out[k] = p.error ? { error:p.error } : { name:p.name, currency:p.currency, dates:p.dates, closes:p.closes }; });
+    PXW = { fetched:new Date().toISOString(), from:w.from || '', series:out };
+  }).catch(function (e) { PXW = { error:String(e.message || e) }; });
+}
 function exportJson(ideasList) {
-  return JSON.stringify({ exported:new Date().toISOString(), ideas:ideasList,
+  return JSON.stringify({ exported:new Date().toISOString(), ideas:ideasList, prices:PXW || undefined,
     holdings:positions().filter(function (p) { return p.sh > 1e-9; }).map(function (p) { return { t:p.t, n:p.n, sh:+p.sh.toFixed(6), cost_chf:Math.round(p.cost * 100) / 100, ccy:p.ccy, since:(p.buys[0] || {}).d || '' }; }) });
 }
 var SYNCED = false, INBOX_BUSY = null;
 function hashStr(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
-var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots', 'tx_rows', 'plan90', 'markets'];
+var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots', 'tx_rows', 'plan90', 'markets', 'want_prices'];
 function syncInbox(force) {
+  if ((UI.api || 1) >= 6 && !PXW_TRIED && wantPrices() && !INBOX_BUSY) return fetchWanted().then(function () { return syncInbox_(force); });
+  return syncInbox_(force);
+}
+function syncInbox_(force) {
   if ((UI.api || 1) < 6 || (SYNCED && !force)) return Promise.resolve(0);
   if (!force) SYNCED = true;   // the Ideas page checks once per visit; the automatic check after each load is separate
   if (INBOX_BUSY) return INBOX_BUSY.then(function () { return 0; });   // never two at once: a file must not be applied twice
@@ -332,7 +350,7 @@ function syncInbox(force) {
     if (!files.length) return 0;
     // what arrived, in words, for the note at the bottom of the screen (4.12.2026)
     var what = []; if (changed._jointcfg) what.push('joint account rules'); if (changed._jplan) what.push('saving plan'); if (changed._jrows) what.push('joint account lines');
-    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._txrows) what.push('past transactions'); if (changed._plan90) what.push('your 90-day plan'); if (changed._markets) what.push('market signals'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
+    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._txrows) what.push('past transactions'); if (changed._plan90) what.push('your 90-day plan'); if (changed._markets) what.push('market signals'); if (changed._wantpx) what.push('a price-history request'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
     UI.inboxWhat = what;
     var market = changed._market; delete changed._market;
     var props = changed._props; delete changed._props;
@@ -347,12 +365,14 @@ function syncInbox(force) {
     var pcfg = changed._pcfg; delete changed._pcfg;
     var plan90 = changed._plan90; delete changed._plan90;
     var mkts = changed._markets; delete changed._markets;
+    var wantpx = changed._wantpx; delete changed._wantpx;
     var ids = Object.keys(changed), chain = Promise.resolve();
     if (jcfg) chain = chain.then(function () { return saveSetting('joint_cfg', JSON.stringify(jcfg)); });
     if (jplan) chain = chain.then(function () { return saveSetting('joint_plan', JSON.stringify(jplan)); });
     if (pcfg) chain = chain.then(function () { return saveSetting('personal_cfg', JSON.stringify(pcfg)); });
     if (plan90) chain = chain.then(function () { return saveSetting('plan90', JSON.stringify(plan90)); });
     if (mkts) chain = chain.then(function () { return marketsSave(mkts); });
+    if (wantpx) chain = chain.then(function () { return saveSetting('want_prices', JSON.stringify(wantpx)); }).then(fetchWanted);
     if (jrows.length) chain = chain.then(function () { return importRows(jrows, 'joint'); });
     if (prows.length) chain = chain.then(function () { return importRows(prows, 'personal'); });
     if (txrows.length) {

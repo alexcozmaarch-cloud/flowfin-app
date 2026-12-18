@@ -1837,6 +1837,25 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Markets: arrives through the inbox, open setups, old vs new rules apart, closed list in R, the closing line', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    function sg(id, o) { return Object.assign({ signal_id: id, issued: '2026-11-02', asset: 'Asset ' + id, direction: 'Long', entry_low: 100, entry_high: 102, stop: 95, target1: 112, target2: 120, entry: 101, risk: 6, expires: '2026-11-23', result: 'Stopped', closed: true, r: -1, r_target1: 1.83, rules: 'v1', thesis: 'Because.' }, o); }
+    var signals = [sg('A'), sg('B', { result: 'Target 2', r: 3 }), sg('C', { result: 'Expired', r: null }), sg('D', { rules: 'v2', issued: '2026-12-19', result: 'Stopped', r: -1 }),
+      sg('E', { rules: 'v2', issued: '2026-12-19', closed: false, r: null, result: 'Waiting', expires: '2099-01-01', direction: 'Short' })];
+    var app = await h.openApp({ data: data, phone: true }), pg = app.page; await h.settled(app, 10000);
+    app.gas.drive.push({ id: 'mk', name: 'FlowFin ideas inbox m.json', created: new Date(), text: JSON.stringify({ markets: { at: '2026-12-19T09:00:00Z', signals: signals, checks: [{ signal_id: 'E', week: 0, date: '2026-12-18', price: 99 }] } }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    await pg.evaluate(function () { location.hash = 'markets'; }); await pg.waitForTimeout(800);
+    var t = await pg.innerText('#view');
+    h.assert(/Open and waiting/.test(t) && /Asset E/.test(t) && /Waiting for the zone/.test(t) && /Zone expires/.test(t) && /R to target 1/.test(t), 'open card');
+    var cols = await pg.locator('.mk-st').allInnerTexts();
+    h.assert(/Closed trades\s*1/.test(cols[0]) && /−1\.00 R/.test(cols[0]), 'new rules: one trade at −1 R: ' + cols[0]);
+    h.assert(/Closed trades\s*2/.test(cols[1]) && /50%/.test(cols[1]) && /\+2\.00 R/.test(cols[1]) && /Expired, never filled\s*1/.test(cols[1]), 'old rules: ' + cols[1]);
+    h.eq(await pg.locator('.mk-tab tbody tr').count(), 4, 'closed list (incl. expired)');
+    h.assert(/Technical levels, not financial advice\./.test(t), 'closing line');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('history check: double refund, short refund and a refund with no purchase are found', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), t0 = new Date();
     function dstr(n) { var d = new Date(t0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

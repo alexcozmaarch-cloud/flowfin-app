@@ -121,10 +121,11 @@ function periodModel(offset) {
   });
   var spentToday = isCurrent ? (dailyMap[ymd(t)] || 0) : 0;
 
-  // free cash: accrued − paid (Financial Investing + Collectibles + entertainment, up to today)
+  // free cash: accrued − paid (Financial Investing + Collectibles + entertainment, up to today); money put aside for
+  // the kids is not paid out of your allowance (22.12.2026)
   var paid = 0, sched = 0;
   list.forEach(function (tx) {
-    if (!(tx.category === 'Financial Investing' || tx.category === 'Collectibles' || isEntertainment(tx))) return;
+    if (!(tx.category === 'Financial Investing' || tx.category === 'Collectibles' || isEntertainment(tx)) || isKidsSaving(tx)) return;
     if (pd(tx.date) <= cutoff) paid += +tx.amount || 0; else sched += +tx.amount || 0;
   });
   var accrued = dailyBudget * daysElapsed;
@@ -143,4 +144,8 @@ function ownShare(e) {
   var r = (DATA.Settings || []).filter(function (x) { return x.key === 'acct_share_' + e.id; })[0], p = r ? parseFloat(r.value) : NaN;
   return p > 0 && p < 100 ? p / 100 : 1;
 }
-export { ownShare, fmtCHF, fmt0, chf, chf0, esc, $, pd, ymd, today, addDays, daysBetween, lsGet, lsSet, apiUrl, apiKey, txs, toast, periodFor, periodAt, periodLabel, inPeriod, roles, isSalary, isInfra, isEntertainment, calcTotals, monthlyAverages, periodModel };
+// savings for the children (Financial Investing › Kids savings, 22.12.2026): savings like 3a, never budget spending, and
+// not your own investing either (the 90-day plan, your investing pot and your risk mix leave it out)
+function isKidsSaving(tx) { return !!tx && tx.category === 'Financial Investing' && /^kids/i.test(String(tx.subcategory || '')); }
+
+export { isKidsSaving, ownShare, fmtCHF, fmt0, chf, chf0, esc, $, pd, ymd, today, addDays, daysBetween, lsGet, lsSet, apiUrl, apiKey, txs, toast, periodFor, periodAt, periodLabel, inPeriod, roles, isSalary, isInfra, isEntertainment, calcTotals, monthlyAverages, periodModel };

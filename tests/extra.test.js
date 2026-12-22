@@ -1065,14 +1065,16 @@ module.exports = async function () {
       R('a1', '2026-08-26', 'EXAMPLE VARONIER U/O', 'E-BANKING PAYMENT ORDER', -6700, 2349.87, A), R('b1', '2026-08-26', 'Example Varonier u/o Herr X', 'TRANSFER; e-banking payment order', -6700, 338.82, B),
       R('a2', '2026-08-27', 'C/O UBS CARD CENTER', 'DIRECT DEBIT; VIS1W', -2011.05, 338.82, A), R('b2', '2026-08-26', 'UBS Switzerland AG', 'VIS1W OBJECTION TO UBS WITHIN 30 DAYS; direct debit', -2011.05, 7038.82, B),
       R('b3', '2026-09-02', 'finpension 3a Retirement Savings Foundation', 'e-banking payment order', -7258, 22295.97, B), R('b4', '2026-09-02', 'finpension 3a Retirement Savings Foundation', 'e-banking payment order', -7258, 15037.97, B),
-      R('a5', '2026-09-25', 'ACME GMBH', 'SALARY PAYMENT; ACME GMBH', 8000, 23037.97, A), R('b5', '2026-09-25', 'Acme GmbH', 'Salary Payment', 8000, 22000, B)];
+      R('a5', '2026-09-25', 'ACME GMBH', 'SALARY PAYMENT; ACME GMBH', 8000, 23037.97, A), R('b5', '2026-09-25', 'Acme GmbH', 'Salary Payment', 8000, 22000, B),
+      R('a6', '2026-10-23', 'Coop Pronto 4226', 'Debit card', -12.5, 6350.68, A), R('b6', '2026-10-24', 'Zio Ludi GmbH', 'Debit card', -12.5, 203.19, B)];
     var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000);
     var r = await pg.evaluate(async function () {
       var J = await import('./js/jointacct.js'), M = J.withAcct('personal', function () { return J.jointAcctModel(); });
       var g = function (id) { var x = M.L.filter(function (y) { return y.r.id === id; })[0]; return x ? x.g + '/' + x.s : 'gone'; };
-      return { n: M.L.length, a1: g('a1'), b1: g('b1'), a2: g('a2'), b2: g('b2'), b3: g('b3'), b4: g('b4'), a5: g('a5'), b5: g('b5') };
+      return { n: M.L.length, a1: g('a1'), b1: g('b1'), a2: g('a2'), b2: g('b2'), b3: g('b3'), b4: g('b4'), a5: g('a5'), b5: g('b5'), a6: g('a6'), b6: g('b6') };
     });
-    h.eq(r.n, 5, 'three copies dropped, both real 3a payments kept: ' + JSON.stringify(r));
+    h.eq(r.n, 7, 'three copies dropped, both real 3a payments kept, two shops with the same amount kept: ' + JSON.stringify(r));
+    h.assert(r.a6 !== 'gone' && r.b6 !== 'gone', 'same amount at another payee is not a copy');
     h.assert(r.a1 === 'gone' && r.a2 === 'gone' && r.a5 === 'gone', 'the older import’s copies drop out');
     h.assert(/^Moves\/To the joint/.test(r.b1) && /^Credit card/.test(r.b2) && /^Moves\/To pillar 3a/.test(r.b3) && /^Moves\/To pillar 3a/.test(r.b4), 'CSV card bill and 3a are not spending: ' + JSON.stringify(r));
     var before = Object.keys(app.store.PersonalTx || {}).length;
@@ -1103,6 +1105,41 @@ module.exports = async function () {
     });
     h.eq(r.one, 0, 'PERSON ONE already paid this month');
     if (r.day < 23) h.eq(r.two, 1, 'PERSON TWO’s usual transfer is still expected this month');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Kids savings, one collectibles limit, statements status: savings out of household spending, the cap is the budget, the card shows how far statements reach', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), ymd = require('./demo-data').ymd, t = new Date();
+    data.Transaction.push({ id: 'kid1', date: ymd(t), description: 'Example 3a for the kids', category: 'Family Infrastructure', subcategory: 'General Household', amount: 1100, type: 'expense', account: 'debit_card' });
+    var ds = ymd(new Date(t.getFullYear(), t.getMonth() - 1, 3)), dold = ymd(new Date(t.getFullYear(), t.getMonth() - 1, 1));
+    data.JointTx = [{ id: 'j1', date: ds, booking_date: ds, description: 'EXAMPLE INSURER', detail: 'EXAMPLE INSURER', amount: -500, balance: 9000, card: '', kind: 'dd' },
+      { id: 'j0', date: dold, booking_date: dold, description: 'PERSON ONE', detail: 'PERSON ONE', amount: 6500, balance: 9500, card: '', kind: 'credit' }];
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
+    var fi0 = await pg.evaluate(async function () { var B = await import('./js/budgets.js'); var r = B.budgetRows(0).filter(function (x) { return x.cat === 'Family Infrastructure'; })[0]; return r.spent; });
+    app.gas.drive.push({ id: 'kf', name: 'FlowFin ideas inbox kf.json', created: new Date(), text: JSON.stringify({ tx_fix: [{ id: 'kid1', category: 'Financial Investing', subcategory: 'Kids savings', type: 'investment' }, { id: 'nope', category: 'X' }],
+      rules: [{ match: 'Example 3a for the kids', category: 'Financial Investing', subcategory: 'Kids savings', type: 'investment' }] }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    var tx = app.store.Transaction.kid1; h.assert(tx && tx.category === 'Financial Investing' && tx.subcategory === 'Kids savings', 'line moved by the inbox fix');
+    h.assert(Object.values(app.store.Rule || {}).some(function (r) { return r.match === 'Example 3a for the kids' && r.subcategory === 'Kids savings'; }), 'rule added for the lines to come');
+    await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(800);
+    var r = await pg.evaluate(async function () {
+      var B = await import('./js/budgets.js'), rows = B.budgetRows(0), f = rows.filter(function (x) { return x.cat === 'Family Infrastructure'; })[0], c = rows.filter(function (x) { return x.cat === 'Collectibles'; })[0];
+      return { fi: f.spent, coll: c.limit, cap: c.cap, wf: document.querySelector('#view').innerText };
+    });
+    h.assert(Math.abs(fi0 - r.fi - 1100) < 0.01, 'Family Infrastructure drops by the 1,100: ' + fi0 + ' → ' + r.fi);
+    h.assert(/Put aside for the kids\s*1.100/.test(r.wf), 'own slice in where the income went');
+    h.assert(r.cap && r.coll === r.cap.cap, 'collectibles budget is the cap: ' + JSON.stringify([r.coll, r.cap]));
+    await pg.evaluate(function () { location.hash = 'budgets'; }); await pg.waitForTimeout(800);
+    h.assert(/Set by the cap/.test(await pg.innerText('#view')), 'Budgets says where the number comes from');
+    await pg.click('[data-act=collown]'); await h.settled(app); await pg.waitForTimeout(400);
+    h.assert(/Your own number/.test(await pg.innerText('#view')), 'switched to your own number');
+    var own = await pg.evaluate(async function () { var B = await import('./js/budgets.js'); return B.budgetRows(0).filter(function (x) { return x.cat === 'Collectibles'; })[0].cap; });
+    h.assert(!own, 'own number: the cap no longer sets the budget');
+    await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
+    var st = await pg.innerText('#jtstmt');
+    h.assert(/Statements/.test(st) && /Joint account/.test(st) && /Next upload/.test(st) && /up to the 9th/.test(st), 'statements card: ' + st);
+    var line = await pg.evaluate(async function () { var J = await import('./js/jointacct.js'); return J.stmtDueLine(); });
+    if (t.getDate() >= 10) h.assert(/Statements due: joint/.test(line), 'from the 10th Home says the joint statement is due: ' + line);
+    else h.eq(line, '', 'before the 10th nothing is due');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('Credit card statements: a card PDF is read, checked and itemised; the card bill it explains becomes a move', async function () {

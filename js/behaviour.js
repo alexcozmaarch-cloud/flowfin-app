@@ -39,6 +39,7 @@ function flowLabel(tx, ov, r) {
 }
 function defaultFlow(tx, r) {
   if (tx.category === 'Collectibles') return 'spec';
+  if (tx.category === 'Financial Investing' && /^kids/i.test(tx.subcategory || '')) return 'household';   // money for the children: not your growth money
   if (tx.category === 'Financial Investing') return /forex|crypto|carry/i.test(tx.subcategory || '') ? 'spec' : 'growth';
   if (tx.category === 'Retirement 3a') return 'stable';
   if (isInfra(Object.assign({}, tx, { type:'expense' }), r)) return 'household';

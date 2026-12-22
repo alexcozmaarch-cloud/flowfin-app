@@ -95,7 +95,15 @@ function rows(a) { return dedupeBank(DATA[acct(a).table] || []).slice().sort(fun
 // of the same amount on a day, which both files carry, stay two). The newer import's line is kept; the Sheet is untouched.
 var DEDUPE = { k:'', out:null };
 function dayNum(r) { return Math.round(pd(String(r.booking_date || r.date).slice(0, 10)) / 864e5); }
-function sameLine(a, b) { return (+a.amount).toFixed(2) === (+b.amount).toFixed(2) && Math.abs(dayNum(a) - dayNum(b)) <= 1; }
+// …and the same payee: both UBS card bills, or a distinctive word in common across payee and details (12.50 at
+// Coop Pronto and 12.50 at Zio Ludi two days apart are two purchases, not one)
+var STOPW = { payment:1, order:1, transfer:1, ebanking:1, banking:1, debit:1, direct:1, credit:1, standing:1, various:1, account:1, zuerich:1, zurich:1, switzerland:1, gmbh:1, objection:1, within:1, days:1, multi:1, salary:1, card:1, twint:1, sent:1 };
+function words(r) { var o = {}; String((r.description || '') + ' ' + (r.detail || '')).toLowerCase().replace(/[^a-zäöü0-9]+/g, ' ').split(' ').forEach(function (w) { if (w.length >= 4 && !STOPW[w] && !/^\d+$/.test(w)) o[w] = 1; }); return o; }
+function samePayee(a, b) {
+  if (isCardBill(a) && isCardBill(b)) return true;
+  var A = words(a), B = words(b); return Object.keys(A).some(function (w) { return B[w]; });
+}
+function sameLine(a, b) { return (+a.amount).toFixed(2) === (+b.amount).toFixed(2) && Math.abs(dayNum(a) - dayNum(b)) <= 1 && samePayee(a, b); }
 function dedupeBank(list) {
   var k = list.length + '|' + (list.length ? list[0].id + list[list.length - 1].id : '');
   if (DEDUPE.k === k && DEDUPE.list === list) return DEDUPE.out;
@@ -412,6 +420,7 @@ function jointAcctHTML() {
   var A = acct(), isJ = A === ACCTS.joint;
   var h = '<div class="pagehead"><h2>' + A.name + '</h2><span class="r">' + esc(C.account ? 'UBS ' + C.account : 'UBS') + (isJ ? ' · not counted in your own budget' : ' · history from your bank statements, not counted in your budget') + '</span></div>' +
     '<span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' + Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') + '</span>';
+  h += stmtHTML();   // how far the statements reach and the next upload (22.12.2026)
   if (!M.last) return h + importHTML(M) + defsHTML(M) + '<section class="card"><p class="soon">Import a UBS export of the ' + (isJ ? 'joint' : 'personal') + ' account to start: in UBS Digital Banking, open the account, Download, then PDF or Excel (CSV). Up to 500 transactions per file; import again any time, rows already in are skipped.</p></section>';
   BALVIEW = null;
   if (isJ) h += householdHTML();   // the whole household's month, at the top of the joint account (moved from Home 4.12.2026)
@@ -730,6 +739,58 @@ function planHTML(M) {
 
 // ─── household: saved each month across the joint account, the joint savings and your own account (approved 4.12.2026,
 // mockup "FlowFin Three Improvements"). Shown at the top of Home. One-offs in (5'000+) are left out.
+// ─── statements status (22.12.2026): how far each account's statements reach, gaps, and the next upload ───
+// The monthly import runs on the 11th, after the pay period closes on the 9th; the reminder on your phone is the 10th.
+function stmtStatus() {
+  var t = today(), rows = [];
+  ['joint', 'personal'].forEach(function (a) {
+    var all = DATA[ACCTS[a].table] || []; if (!all.length) return;
+    var dd = dedupeBank(all), bank = dd.filter(function (r) { return r.kind !== 'ccard'; });
+    if (!bank.length) return;
+    var ds = bank.map(function (r) { return String(r.date).slice(0, 10); }).sort(), have = {}, gaps = [];
+    ds.forEach(function (d) { have[d.slice(0, 7)] = 1; });
+    for (var m = new Date(+ds[0].slice(0, 4), +ds[0].slice(5, 7) - 1, 1), end = pd(ds[ds.length - 1]); m <= end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+      var k = ymd(m).slice(0, 7); if (!have[k]) gaps.push(m);
+    }
+    // complete from the month after the last gap; anything older is a few early lines, said apart
+    var from = gaps.length ? new Date(gaps[gaps.length - 1].getFullYear(), gaps[gaps.length - 1].getMonth() + 1, 1) : pd(ds[0]);
+    var early = gaps.length ? ds.filter(function (d) { return d < ymd(from); }) : [];
+    rows.push({ a:a, name:ACCTS[a].name, acct:cfg(a).account || '', first:pd(ds[0]), from:from, early:early.length, earlyFrom:early.length ? pd(early[0]) : null, earlyTo:early.length ? pd(early[early.length - 1]) : null, last:pd(ds[ds.length - 1]), gaps:gaps, dropped:all.length - dd.length });
+  });
+  var cc = txs().filter(function (tx) { return tx.account === 'credit_card' && tx.date && pd(tx.date) <= t; }).map(function (tx) { return String(tx.date).slice(0, 10); }).sort();
+  var card = null;
+  if ((DATA.PersonalTx || []).length) {
+    var P = withAcct('personal', model), yr = addDays(t, -365);
+    var bills = P.L.filter(function (x) { return isCardBill(x.r) && x.d >= yr; });
+    card = { n:Object.keys(P.CS.by).length, bills:bills.length, itemised:bills.filter(function (x) { return P.CS.bill[x.r.id]; }).length };
+  }
+  var nx = t.getDate() <= 10 ? new Date(t.getFullYear(), t.getMonth(), 10) : new Date(t.getFullYear(), t.getMonth() + 1, 10);
+  var due9 = new Date(t.getFullYear(), t.getMonth(), 9);
+  rows.forEach(function (r) { r.due = t.getDate() >= 10 && r.last < due9; });
+  return { rows:rows, ccLast:cc.length ? pd(cc[cc.length - 1]) : null, card:card, next:nx, upTo:new Date(nx.getFullYear(), nx.getMonth(), 9), due9:due9 };
+}
+function stmtHTML() {
+  var S = stmtStatus(); if (!S.rows.length) return '';
+  var mon = function (d) { return d.toLocaleDateString('en-GB', { month:'short', year:'numeric' }); };
+  var h = '<section class="card st-card" id="jtstmt"><h3>Statements<span class="r">for the import on the 11th</span></h3>';
+  S.rows.forEach(function (r) {
+    var notes = ['Complete from ' + mon(r.from)];
+    if (r.early) notes.push('plus ' + r.early + ' earlier line' + (r.early === 1 ? '' : 's') + ' from ' + mon(r.earlyFrom) + (mon(r.earlyTo) !== mon(r.earlyFrom) ? '–' + mon(r.earlyTo) : ''));
+    if (r.dropped) notes.push(r.dropped + ' copies from importing the same months twice (PDF and CSV) counted once');
+    h += '<div class="st-row"><b>' + esc(r.name) + (r.acct ? ' · UBS ' + esc(r.acct) : '') + '</b><span class="num' + (r.due ? ' neg' : '') + '">to ' + dm(r.last) + '</span><small>' + notes.join(' · ') + '</small></div>';
+  });
+  if (S.ccLast) h += '<div class="st-row"><b>Credit card · in FlowFin</b><span class="num">to ' + dm(S.ccLast) + '</span><small>' +
+    (S.card ? 'Card statement PDFs: ' + S.card.n + ' in · ' + S.card.bills + ' card bill' + (S.card.bills === 1 ? '' : 's') + ' paid in the last 12 months' + (S.card.bills - S.card.itemised > 0 ? ' <span class="pill neg">' + (S.card.bills - S.card.itemised) + ' not itemised</span>' : '') : 'Your card lines as you log them') + '</small></div>';
+  var wd = S.next.toLocaleDateString('en-GB', { weekday:'short' });
+  h += '<div class="st-next">Next upload: <b>' + wd + ' ' + S.next.getDate() + ' ' + S.next.toLocaleDateString('en-GB', { month:'short' }) + '</b>. The pay period closes on ' + dm(S.upTo) + ', so download ' + (S.rows.length > 1 ? 'both accounts' : 'the account') + ' up to the ' + S.upTo.getDate() + 'th. The import runs on the 11th at 07:40.</div></section>';
+  return h;
+}
+// Home, from the 10th until the files are in: one line
+function stmtDueLine() {
+  if (!(DATA.JointTx || []).length && !(DATA.PersonalTx || []).length) return '';
+  var S = stmtStatus(), due = S.rows.filter(function (r) { return r.due; }); if (!due.length) return '';
+  return '<p class="st-due">Statements due: ' + due.map(function (r) { return r.a; }).join(' and ') + ' to ' + dm(S.due9) + ' not in yet · <button class="navlink" data-nav="joint">Upload</button></p>';
+}
 function withAcct(a, fn) { var prev = UI.jtAcct; UI.jtAcct = a; try { return fn(); } finally { UI.jtAcct = prev; } }
 var HH_MEMO = { k:null, v:null };
 function householdModel() {   // remembered until the data behind it changes: Home redraws often
@@ -1276,4 +1337,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { reviewHTML, reviewModel, budSave, comingModel, saveSubChoice, withAcct, parseCardText, householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { stmtHTML, stmtDueLine, stmtStatus, reviewHTML, reviewModel, budSave, comingModel, saveSubChoice, withAcct, parseCardText, householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

@@ -1315,3 +1315,12 @@ details.fold>summary:hover h3{color:var(--muted)}
 .ind-tab td:nth-child(2){white-space:nowrap}
 .ind-rules ul{margin:6px 0 0;padding-left:18px}
 .ind-tfs{color:var(--muted);font-size:11px}
+
+/* statements status (22.12.2026) */
+.st-card{display:grid;gap:8px}
+.st-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;border-top:1px solid var(--rule);padding-top:7px}
+.st-row b{font-weight:500}.st-row small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
+.st-row .pill{font:500 11px "IBM Plex Mono",monospace;border:1px solid currentColor;padding:0 5px;margin-left:4px}
+.st-next{border:1px solid var(--ink);padding:8px 10px;font-size:13.5px}
+.st-due{margin:8px 0 0;font-size:13.5px;border-left:3px solid var(--signal);padding-left:8px}
+.bcap{margin:6px 0 0;font-size:13px}

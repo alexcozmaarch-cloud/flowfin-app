@@ -6,6 +6,8 @@ import { fold, kpi, periodDay, sumBy, sw, sw0 } from './dashboard.js';
 import { seq } from './jobs.js';
 import { draw, topbar } from './nav.js';
 import { recurringBody } from './recurring.js';
+import { capHistory, CAP } from './behaviour.js';
+import { setting } from './transactions.js';
 import { catIco, ico } from './transactions.js';
 
 // ─── Budgets (shared by the Budgets page and the dashboard gauges) ────────
@@ -38,16 +40,29 @@ function nextBudget(cat, p) {          // the next change scheduled after period
   (DATA.Budget || []).forEach(function (b) { var bp = String(b.period || '').slice(0, 10); if (b.category === cat && bp > start && (!n || bp < String(n.period))) n = b; });
   return n;
 }
+// One collectibles limit (22.12.2026): the Behaviour cap (a % of take-home, adjusted each period) is the Collectibles
+// budget everywhere, unless you choose your own number in Budgets (setting coll_limit_own = 1).
+var CAPMEMO = { k:'', h:null };
+function collCapMode() { return setting('coll_limit_own', '') !== '1'; }
+function capFor(p) {
+  if (!collCapMode() || ymd(p.start) < CAP.start || p.start > today()) return null;
+  var k = ymd(today()) + '|' + txs().length + '|' + (DATA.Settings || []).length;
+  if (CAPMEMO.k !== k) { try { CAPMEMO = { k:k, h:capHistory() }; } catch (e) { CAPMEMO = { k:k, h:[] }; } }
+  var e = (CAPMEMO.h || []).filter(function (x) { return x.p.start.getTime() === p.start.getTime(); })[0];
+  return e ? { cap:Math.round(e.cap), pct:e.pct, nextPct:e.live ? Math.max(CAP.min, Math.min(CAP.max, e.pct + (e.judge ? e.judge.delta : 0))) : null } : null;
+}
 function budgetRows(offset) {
   var p = periodAt(offset), prev = periodAt(offset - 1), map = budgetMapFor(p);
   var cats = Object.keys(CATEGORIES);
   Object.keys(map).forEach(function (c) { if (cats.indexOf(c) < 0) cats.push(c); });
   return cats.map(function (c) {
     var b = map[c] || null, base = b ? +b.monthly_limit || 0 : 0, roll = b && truthy(b.rollover_enabled);
+    var cap = c === 'Collectibles' ? capFor(p) : null;
+    if (cap) { base = cap.cap; roll = false; }   // the cap already carries over what went over last period
     var carry = 0, pb = budgetMapFor(prev)[c], pbase = pb ? +pb.monthly_limit || 0 : 0;
     if (roll && base > 0 && pbase > 0) carry = Math.max(0, pbase - catSpend(c, prev).spent);
     var s = catSpend(c, p), limit = base + carry;
-    return { cat:c, b:b, base:base, roll:roll, carry:carry, limit:limit, spent:s.spent, sched:s.sched,
+    return { cat:c, b:b, base:base, roll:roll, carry:carry, limit:limit, spent:s.spent, sched:s.sched, cap:cap,
       pct: limit > 0 ? s.spent / limit : 0, left: limit - s.spent };
   });
 }
@@ -249,6 +264,9 @@ function budgetsHTML() {
       (r.sched ? '<span>incl. ' + sw(r.sched) + ' scheduled</span>' : '') +
       (r.carry ? '<span>' + sw0(r.base) + ' base + ' + sw(r.carry) + ' rolled over</span>' : '') +
       (function () { var nb = nextBudget(r.cat, periodAt(UI.periodOffset)); return nb && +nb.monthly_limit !== r.base ? '<span>→ ' + sw0(+nb.monthly_limit || 0) + ' from ' + periodDay(pd(String(nb.period).slice(0, 10))) + String(nb.period).slice(0, 4) + '</span>' : ''; })() + '</div>';
+    if (r.cat === 'Collectibles' && UI.periodOffset === 0) h += r.cap
+      ? '<p class="soon bcap">Set by the cap: ' + String(r.cap.pct).replace('.', '.') + '% of take-home' + (r.cap.nextPct !== null && r.cap.nextPct !== r.cap.pct ? ' (' + r.cap.nextPct + '% from the next period)' : '') + ', the same limit as in Behaviour. <button class="navlink" data-act="collown">Use my own number</button></p>'
+      : (ymd(periodAt(0).start) >= CAP.start ? '<p class="soon bcap">Your own number. <button class="navlink" data-act="collcap">Use the cap from Behaviour</button></p>' : '');
     h += '<div class="bedit">' +
 
       '<label class="switch"><input type="checkbox" data-act="broll" data-cat="' + esc(r.cat) + '"' + (r.roll ? ' checked' : '') + (r.b && r.base > 0 ? '' : ' disabled') + '><span>Roll over unspent budget</span></label>' +
@@ -273,4 +291,4 @@ function saveBudget(cat, patch) {
   return saveRow('Budget', row);
 }
 
-export { holidaysBudgeted, catSpend, budgetMapFor, nextBudget, budgetRows, truthy, ledger, MARKET, BFS_SAVE_PCT, finishedPeriods, median, budgetCheckHTML, PLAN_CATS, LOCK_KEY, planLocks, lastSalary, planInit, planAllowance, planTotal, planSpread, planRound, planFit, planChange, planHTML, planPaint, planSave, budgetsHTML, saveBudget };
+export { collCapMode, capFor, holidaysBudgeted, catSpend, budgetMapFor, nextBudget, budgetRows, truthy, ledger, MARKET, BFS_SAVE_PCT, finishedPeriods, median, budgetCheckHTML, PLAN_CATS, LOCK_KEY, planLocks, lastSalary, planInit, planAllowance, planTotal, planSpread, planRound, planFit, planChange, planHTML, planPaint, planSave, budgetsHTML, saveBudget };

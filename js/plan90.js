@@ -37,7 +37,7 @@ function savedIn(p) {
 function investMoves(from, to) {
   return txs().filter(function (tx) {
     var d = String(tx.date || '').slice(0, 10);
-    return d >= ymd(from) && d <= ymd(to) && tx.type !== 'income' && tx.type !== 'refund' && (tx.category === 'Financial Investing' || tx.category === 'Retirement 3a');
+    return d >= ymd(from) && d <= ymd(to) && tx.type !== 'income' && tx.type !== 'refund' && (tx.category === 'Financial Investing' || tx.category === 'Retirement 3a') && !/^kids/i.test(String(tx.subcategory || ''));   // the children's savings aren't yours
   });
 }
 

@@ -5,7 +5,7 @@ import { owedLineHTML } from './owed.js';
 import { jointLineHTML } from './joint.js';
 import { budgetMapFor, budgetRows, catSpend, holidaysBudgeted } from './budgets.js';
 import { chartColors, histCount, histSegHTML, netSavingsData } from './charts.js';
-import { $, addDays, calcTotals, daysBetween, esc, fmt0, fmtCHF, inPeriod, isInfra, isSalary, lsGet, pd, periodAt, periodLabel, periodModel, roles, today, txs, ymd } from './core.js';
+import { $, addDays, calcTotals, isKidsSaving, daysBetween, esc, fmt0, fmtCHF, inPeriod, isInfra, isSalary, lsGet, pd, periodAt, periodLabel, periodModel, roles, today, txs, ymd } from './core.js';
 import { calendarLine } from './calendar.js';
 import { behaviourLine } from './behaviour.js';
 import { ideasLine } from './ideas.js';
@@ -14,6 +14,7 @@ import { topbar } from './nav.js';
 import { monthEnds } from './wealth.js';
 import { priceAlertHTML, priceAlerts, recurringItems, upcomingHTML } from './recurring.js';
 import { plan90Line } from './plan90.js';
+import { stmtDueLine } from './jointacct.js';
 import { catIco, ico } from './transactions.js';
 
 // ─── Dashboard ────────────────────────────────────────────────────────────
@@ -85,7 +86,7 @@ function dashboardHTML() {
       (D.budget ? '<span class="pill ' + (diff >= 0 ? 'ok' : 'over') + '">' + sw0(Math.abs(diff)) + (diff >= 0 ? ' under pace' : ' over pace') + '</span>' : '') + '</div>' +
       '<div class="bignum"><span class="cur">CHF</span><span class="val ' + (D.left < 0 ? 'neg' : '') + '">' + sw0(D.left) + '</span></div>' +
       '<p class="why">' + (D.left >= 0 ? 'About <b class="num">' + sw0(perDay) + '</b> a day for ' + D.daysLeft + ' day' + (D.daysLeft === 1 ? '' : 's') + ' (today included)' : 'Over your day-to-day budgets by ' + sw0(-D.left)) +
-      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + salaryGapHTML(D, perDay) + plan90Line() + '</div>';
+      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + salaryGapHTML(D, perDay) + plan90Line() + stmtDueLine() + '</div>';
     h += '<div class="side pacebox"><div class="eyebrow hrow"><span>Pace · day ' + D.elapsed + ' of ' + D.days + '</span>' +
       (same !== null && same !== undefined ? '<span class="lastp">same day last period <b class="num">' + sw0(same) + '</b></span>' : '') + '</div>' +
       '<div class="pmeter" role="img" aria-label="Spent ' + sw0(D.spent) + ' of ' + sw0(D.budget) + '; even pace today ' + sw0(D.pace) + '">' +
@@ -162,8 +163,12 @@ function dchartMode() { return lsGet(DCHART_KEY) === 'pace' ? 'pace' : 'balance'
 function waterfallHTML(m) {
   var p = m.p, T = m.totals, hol = holidaysBudgeted(p);
   var cats = ['Family Infrastructure'].concat(hol ? ['Holidays'] : []).concat(['Personal Cash', 'Collectibles', 'Retirement 3a', 'Financial Investing']);
-  var rows = cats.map(function (c) { var s = catSpend(c, p); return { c:c, v:s.spent - s.sched }; })
-    .filter(function (r) { return Math.abs(r.v) >= 0.5 || ['Family Infrastructure', 'Personal Cash', 'Collectibles', 'Retirement 3a'].indexOf(r.c) > -1; });
+  var rows = cats.map(function (c) { var s = catSpend(c, p); return { c:c, v:s.spent - s.sched }; });
+  // money put aside for the children shows as its own slice, out of Financial Investing (22.12.2026)
+  var cut = today(), kids = sumBy(txs(), function (tx) { return isKidsSaving(tx) && inPeriod(tx, p) && pd(tx.date) <= cut && tx.type !== 'refund' && tx.type !== 'income' ? +tx.amount || 0 : 0; });
+  if (kids > 0) rows.forEach(function (r) { if (r.c === 'Financial Investing') r.v -= kids; });
+  if (kids > 0) rows.splice(1, 0, { c:'Put aside for the kids', v:kids, kids:true });
+  rows = rows.filter(function (r) { return Math.abs(r.v) >= 0.5 || ['Family Infrastructure', 'Personal Cash', 'Collectibles', 'Retirement 3a'].indexOf(r.c) > -1; });
   var inc = T.income, out = sumBy(rows, function (r) { return r.v; }), left = inc - out;
   if (!(inc > 0) && !(out > 0)) return '';
   var shades = ['var(--ink)', 'var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'], base = Math.max(inc, out);
@@ -172,7 +177,7 @@ function waterfallHTML(m) {
   // compact: one bar, a legend you can tap through to the transactions, and what is left
   return '<section class="card"><h3>Where the income went<span class="r">' + (inc > 0 ? sw0(inc) + ' in ' : '') + (m.isCurrent ? 'so far' : periodLabel(p)) + '</span></h3>' +
     '<div class="wfbar">' + bar + '</div><div class="wfleg">' +
-    rows.map(function (r, i) { return '<span class="drill"' + drill({ category:r.c === 'Holidays' ? 'Family Infrastructure' : r.c, sub:r.c === 'Holidays' ? 'Vacations' : '' }) + '><i style="background:' + shades[i % shades.length] + '"></i>' + esc(r.c) + ' <b class="num">' + sw0(r.v) + '</b></span>'; }).join('') +
+    rows.map(function (r, i) { return '<span class="drill"' + drill(r.kids ? { category:'Financial Investing', sub:'Kids savings' } : { category:r.c === 'Holidays' ? 'Family Infrastructure' : r.c, sub:r.c === 'Holidays' ? 'Vacations' : '' }) + '><i style="background:' + shades[i % shades.length] + '"></i>' + esc(r.c) + ' <b class="num">' + sw0(r.v) + '</b></span>'; }).join('') +
     '<span class="' + (left < 0 ? 'neg' : '') + '"><i style="background:' + (left >= 0 ? 'var(--good)' : 'var(--signal)') + '"></i>' + (left >= 0 ? 'Left over' : 'Short') + ' <b class="num">' + sw0(left) + '</b>' + (inc > 0 ? ' · ' + (left / inc * 100).toFixed(1) + '%' : '') + '</span></div></section>';
 }
 

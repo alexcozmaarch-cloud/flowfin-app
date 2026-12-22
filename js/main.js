@@ -337,6 +337,7 @@ document.addEventListener('click', function (e) {
     return saveRow('Rule', { match:mt, category:cs[0], subcategory:cs[1] || '', type:$('rtype').value, account:$('racct').value, tags:String($('rtags').value || '').trim(), priority:100 })
       .then(function () { toast('Rule added for “' + mt + '”'); });
   }
+  if (act === 'collown' || act === 'collcap') return saveSetting('coll_limit_own', act === 'collown' ? '1' : '').then(function () { toast(act === 'collown' ? 'Collectibles uses your own budget' : 'Collectibles follows the cap'); draw(); });   // one collectibles limit (22.12.2026)
   if (act === 'rdel') { var rr = (DATA.Rule || []).filter(function (x) { return x.id === a.getAttribute('data-id'); })[0]; return removeWithUndo('Rule “' + (rr ? rr.match : '') + '”', [['Rule', a.getAttribute('data-id')]]); }
   if (act === 'rsugg' || act === 'rsuggall') {
     var sg = suggestedRules().slice(0, 15), pick = act === 'rsugg' ? [sg[+a.getAttribute('data-i')]] : sg;

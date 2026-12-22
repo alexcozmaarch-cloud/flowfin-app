@@ -3,7 +3,7 @@
 //   { id, name, ticker, date, source, views:[{ date, verdict, text }] }
 // Prices come from your Apps Script (API 5), which asks Yahoo Finance; they're kept on this phone for 12 hours.
 // Claude's views arrive as a paste code "FFIDEA:<base64 JSON>" written in the chat.
-import { deleteMany, post } from './api.js';
+import { deleteMany, post, saveRow } from './api.js';
 import { marketsSave } from './markets.js';
 import { $, addDays, chf0, daysBetween, esc, fmtCHF, lsGet, lsSet, pd, periodFor, toast, today, ymd } from './core.js';
 import { draw, topbar } from './nav.js';
@@ -289,6 +289,9 @@ function applyInbox(obj, list, changed) {
   if (obj.markets && changed) changed._markets = obj.markets;
   if (obj.want_prices && changed) changed._wantpx = obj.want_prices;   // index history for a rules test (18.12.2026)   // signal track record copy from the market scans (18.12.2026)   // the 90-day plan: tasks, targets, accounts left out (17.12.2026)
   if (obj.tx_rows && changed) changed._txrows = (changed._txrows || []).concat(obj.tx_rows);
+  // corrections Claude sends (22.12.2026): a line's category/subcategory/type by id, and rules for the lines to come
+  if (obj.tx_fix && changed) changed._txfix = (changed._txfix || []).concat(obj.tx_fix);
+  if (obj.rules && changed) changed._rules = (changed._rules || []).concat(obj.rules);
   if (obj.personal_rows && changed && (UI.api || 0) >= 9) changed._prows = (changed._prows || []).concat(obj.personal_rows);   // personal account history (4.12.2026)
   if (obj.personal_cfg && changed) changed._pcfg = obj.personal_cfg;   // joint account lines read from your UBS files
   if (obj.snapshots && obj.snapshots.values && changed) changed._snaps = (changed._snaps || []).concat([obj.snapshots]);   // month-end values for one account (3.12.2026)   // joint account: whose card, holders' names, personal rules (3.12.2026)
@@ -348,7 +351,7 @@ var SYNCED = false, INBOX_BUSY = null;
 function hashStr(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 // bank lines need the Apps Script that has their Sheet tab; until it's updated the file waits in the inbox
 function waitsForScript(o) { var api = UI.api || 0; return (o.joint_rows && api < 8) || (o.personal_rows && api < 9); }
-var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots', 'tx_rows', 'plan90', 'markets', 'want_prices'];
+var INBOX_KEYS = ['v', 'by', 'written', 'note', 'ideas', 'checks', 'market', 'proposals', 'brokers', 'exposure', 'joint_cfg', 'joint_plan', 'joint_rows', 'personal_cfg', 'personal_rows', 'snapshots', 'tx_rows', 'tx_fix', 'rules', 'plan90', 'markets', 'want_prices'];
 function syncInbox(force) {
   if ((UI.api || 1) >= 6 && !PXW_TRIED && wantPrices() && !INBOX_BUSY) return fetchWanted().then(function () { return syncInbox_(force); });
   return syncInbox_(force);
@@ -371,7 +374,7 @@ function syncInbox_(force) {
     if (!files.length) return 0;
     // what arrived, in words, for the note at the bottom of the screen (4.12.2026)
     var what = []; if (changed._jointcfg) what.push('joint account rules'); if (changed._jplan) what.push('saving plan'); if (changed._jrows) what.push('joint account lines');
-    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._txrows) what.push('past transactions'); if (changed._plan90) what.push('your 90-day plan'); if (changed._markets) what.push('market signals'); if (changed._wantpx) what.push('a price-history request'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
+    if (changed._prows || changed._pcfg) what.push('personal account'); if (changed._txrows) what.push('past transactions'); if (changed._txfix) what.push('category fixes'); if (changed._rules) what.push('rules'); if (changed._plan90) what.push('your 90-day plan'); if (changed._markets) what.push('market signals'); if (changed._wantpx) what.push('a price-history request'); if (changed._snaps) what.push('month-end values'); if (changed._exposure) what.push('exposure'); if (changed._brokers) what.push('broker check'); if (changed._market) what.push('market readings'); if (changed._props) what.push('suggestions to tick');
     UI.inboxWhat = what;
     var market = changed._market; delete changed._market;
     var props = changed._props; delete changed._props;
@@ -383,6 +386,8 @@ function syncInbox_(force) {
     var jrows = changed._jrows || []; delete changed._jrows;
     var prows = changed._prows || []; delete changed._prows;
     var txrows = changed._txrows || []; delete changed._txrows;
+    var txfix = changed._txfix || []; delete changed._txfix;
+    var rules = changed._rules || []; delete changed._rules;
     var pcfg = changed._pcfg; delete changed._pcfg;
     var plan90 = changed._plan90; delete changed._plan90;
     var mkts = changed._markets; delete changed._markets;
@@ -401,6 +406,16 @@ function syncInbox_(force) {
       var fresh = txrows.filter(function (t) { if (!t || !t.id || have[t.id]) return false; have[t.id] = 1; return true; });   // once each, also within this batch
       for (var ci = 0; ci < fresh.length; ci += 200) (function (part) { chain = chain.then(function () { return saveMany('Transaction', part); }); })(fresh.slice(ci, ci + 200));
     }
+    txfix.forEach(function (f) {   // only category, subcategory and type change; a line that isn't there is skipped
+      var tx = (DATA.Transaction || []).filter(function (t) { return t.id === f.id; })[0]; if (!tx) return;
+      var up = {}; ['category', 'subcategory', 'type'].forEach(function (k) { if (f[k] !== undefined && f[k] !== tx[k]) up[k] = f[k]; });
+      if (Object.keys(up).length) chain = chain.then(function () { return saveRow('Transaction', Object.assign({}, tx, up)); });
+    });
+    rules.forEach(function (r) {   // a rule with the same match text is not added twice
+      if (!r || !String(r.match || '').trim()) return;
+      if ((DATA.Rule || []).some(function (x) { return String(x.match || '').trim().toLowerCase() === String(r.match).trim().toLowerCase(); })) return;
+      chain = chain.then(function () { return saveRow('Rule', { match:String(r.match).trim(), category:r.category || '', subcategory:r.subcategory || '', type:r.type || 'expense', account:r.account || '', tags:r.tags || '', priority:r.priority || 100 }); });
+    });
     snaps.forEach(function (sp) { chain = chain.then(function () { return applySnapshots(sp); }); });
     if (expo) chain = chain.then(function () {   // Claude's look-through of pensions and funds: a newer one replaces the old
       var cur = null; try { cur = JSON.parse(setting('exposure_v', '') || 'null'); } catch (e) {}

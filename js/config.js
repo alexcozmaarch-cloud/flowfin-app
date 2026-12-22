@@ -21,7 +21,7 @@ var CATEGORIES = {
   'Family Infrastructure':['Mortgage','Utilities','Groceries','Insurance','Transportation','Childcare','Activities','Vacations','General Household'],
   'Personal Cash':['Lunches','Dinners','Drinks','Coffees','Snacks','Transportation','Hobbies','Subscriptions','Entertainment','Presents','Cash','Extras'],
   'Retirement 3a':[],
-  'Financial Investing':['ETF Investing','Forex Investing','Funds'],
+  'Financial Investing':['ETF Investing','Forex Investing','Funds','Kids savings'],
   'Collectibles':['TCG Investing']
 };
 // The list above is the starting point. Once the Sheet has a Category tab, the categories come from there
@@ -32,7 +32,7 @@ var CAT_COLOR = { 'Family Infrastructure':'var(--c-infra)', 'Personal Cash':'var
 var SUB_ICON = { 'Mortgage':'house', 'Utilities':'zap', 'Groceries':'shopping-cart', 'Insurance':'shield', 'Transportation':'car', 'Childcare':'baby',
   'Activities':'trophy', 'Vacations':'plane', 'General Household':'wrench', 'Lunches':'salad', 'Dinners':'utensils', 'Drinks':'beer', 'Coffees':'coffee',
   'Snacks':'popcorn', 'Hobbies':'palette', 'Subscriptions':'smartphone', 'Entertainment':'clapperboard', 'Presents':'gift', 'Cash':'banknote',
-  'Extras':'shopping-bag', 'ETF Investing':'trending-up', 'Forex Investing':'arrow-left-right', 'TCG Investing':'layers', 'Funds':'wallet' };
+  'Extras':'shopping-bag', 'ETF Investing':'trending-up', 'Forex Investing':'arrow-left-right', 'TCG Investing':'layers', 'Funds':'wallet', 'Kids savings':'piggy-bank' };
 var CAT_ICON = { 'Holidays':'plane', 'Family Infrastructure':'house', 'Personal Cash':'wallet', 'Retirement 3a':'landmark', 'Financial Investing':'trending-up', 'Collectibles':'layers' };
 var CAT_TINT = { 'Family Infrastructure':'#2563EB', 'Personal Cash':'#D97706', 'Retirement 3a':'#7C3AED', 'Financial Investing':'#059669', 'Collectibles':'#E11D48' };
 var ACCT_ICON = { current_account:'landmark', savings_account:'piggy-bank', investment_account:'trending-up', third_pillar:'landmark', private_pension:'user', tcg_investments:'layers',
@@ -47,7 +47,7 @@ var NAV = [
   { label:'Markets',  items:[['markets','Signals']] },   // signal track record (18.12.2026)
   { label:'App',      items:[['settings','Settings']] }
 ];
-var APP_VERSION = '22.12.2026 · 1';   // shown in Settings so you can check the phone has the latest
+var APP_VERSION = '22.12.2026 · 2';   // shown in Settings so you can check the phone has the latest
 var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['ideas','Ideas'],['wealth','Wealth'],['more','More']];
 // behind “More” on phones (2.12.2026: Ideas moved into the bar)
 var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['joint','Joint account'],['markets','Markets'],['settings','Settings']];

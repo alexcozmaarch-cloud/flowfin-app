@@ -2072,7 +2072,7 @@ module.exports = async function () {
     await app.ctx.close();
     var app2 = await h.openApp({ data: data }); await app2.page.waitForTimeout(800);
     var rows = Object.values(app2.store.Category);
-    h.eq(rows.length, 30, 'rows in the tab (5 categories + 25 subcategories)');
+    h.eq(rows.length, 31, 'rows in the tab (5 categories + 26 subcategories, Kids savings added 22.12.2026)');
     h.eq(rows.filter(function (r) { return r.category === 'Family Infrastructure' && r.subcategory === 'Mortgage'; }).length, 1, 'duplicate rows');
     h.noErrors(app2); await app2.ctx.close();
   });

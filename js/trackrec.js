@@ -12,7 +12,8 @@ var VIEW = null;
 
 function dm(d) { var x = pd(d); return x.getDate() + '.' + (x.getMonth() + 1) + '.'; }
 function pc(v) { return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '%'; }
-function sg(v, dec) { var a = Math.abs(v); return (v >= 0 ? '+' : '−') + (dec ? a.toFixed(dec) : sw0(a)); }
+// sign follows the shown number, so −0.04 shows 0.0 and not −0.0 (Alcon, 22.12.2026)
+function sg(v, dec) { var a = Math.abs(v), t = dec ? a.toFixed(dec) : sw0(a); return (+t.replace(/[^0-9.]/g, '') === 0 ? '' : v >= 0 ? '+' : '−') + t; }
 // price in CHF on a day (last close on or before it); null if there's no price or no exchange rate
 function chf(sym, d) { var c = closeOn(sym, d); if (!c) return null; var fx = fxOn(c.ccy, d); return fx ? c.v * fx : null; }
 

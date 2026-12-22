@@ -1056,6 +1056,55 @@ module.exports = async function () {
     h.assert(/Import a UBS export of the joint account/.test(await pg.innerText('#view')), 'joint is still empty');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Bank history: PDF and CSV copies of the same line count once, card bills and 3a payments are not spending, import skips the other format', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data));
+    data.Settings.push({ id: 'pcfg', key: 'personal_cfg', value: JSON.stringify({ account: '···0000', startDay: 10, solo: true, paySub: 'Salary', income: [['SALARY PAYMENT', 'Salary']], moves: [['VARONIER U/O|U/O HERR', 'To the joint accounts', 'From the joint accounts']] }) });
+    var R = function (id, d, desc, det, a, b, made) { return { id: id, date: d, booking_date: d, description: desc, detail: det, amount: a, balance: b, card: '', kind: a > 0 ? 'credit' : 'dd', created_date: made }; };
+    var A = '2026-12-04T08:24:00Z', B = '2026-12-15T11:21:00Z';
+    data.PersonalTx = [
+      R('a1', '2026-08-26', 'EXAMPLE VARONIER U/O', 'E-BANKING PAYMENT ORDER', -6700, 2349.87, A), R('b1', '2026-08-26', 'Example Varonier u/o Herr X', 'TRANSFER; e-banking payment order', -6700, 338.82, B),
+      R('a2', '2026-08-27', 'C/O UBS CARD CENTER', 'DIRECT DEBIT; VIS1W', -2011.05, 338.82, A), R('b2', '2026-08-26', 'UBS Switzerland AG', 'VIS1W OBJECTION TO UBS WITHIN 30 DAYS; direct debit', -2011.05, 7038.82, B),
+      R('b3', '2026-09-02', 'finpension 3a Retirement Savings Foundation', 'e-banking payment order', -7258, 22295.97, B), R('b4', '2026-09-02', 'finpension 3a Retirement Savings Foundation', 'e-banking payment order', -7258, 15037.97, B),
+      R('a5', '2026-09-25', 'ACME GMBH', 'SALARY PAYMENT; ACME GMBH', 8000, 23037.97, A), R('b5', '2026-09-25', 'Acme GmbH', 'Salary Payment', 8000, 22000, B)];
+    var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000);
+    var r = await pg.evaluate(async function () {
+      var J = await import('./js/jointacct.js'), M = J.withAcct('personal', function () { return J.jointAcctModel(); });
+      var g = function (id) { var x = M.L.filter(function (y) { return y.r.id === id; })[0]; return x ? x.g + '/' + x.s : 'gone'; };
+      return { n: M.L.length, a1: g('a1'), b1: g('b1'), a2: g('a2'), b2: g('b2'), b3: g('b3'), b4: g('b4'), a5: g('a5'), b5: g('b5') };
+    });
+    h.eq(r.n, 5, 'three copies dropped, both real 3a payments kept: ' + JSON.stringify(r));
+    h.assert(r.a1 === 'gone' && r.a2 === 'gone' && r.a5 === 'gone', 'the older import’s copies drop out');
+    h.assert(/^Moves\/To the joint/.test(r.b1) && /^Credit card/.test(r.b2) && /^Moves\/To pillar 3a/.test(r.b3) && /^Moves\/To pillar 3a/.test(r.b4), 'CSV card bill and 3a are not spending: ' + JSON.stringify(r));
+    var before = Object.keys(app.store.PersonalTx || {}).length;
+    await pg.evaluate(async function () {
+      var J = await import('./js/jointacct.js');
+      return J.importRows([{ date: '2026-09-25', booking_date: '2026-09-25', description: 'ACME GMBH', detail: 'SALARY PAYMENT', amount: 8000, balance: 99999, kind: 'credit' },
+        { date: '2026-11-25', booking_date: '2026-11-25', description: 'ACME GMBH', detail: 'SALARY PAYMENT', amount: 8000, balance: 30000, kind: 'credit' }], 'personal');
+    }); await h.settled(app, 10000);
+    h.eq(Object.keys(app.store.PersonalTx || {}).length - before, 1, 'importing the other format skips the line already in, adds the new month');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Coming up: money already paid in early this month is not expected again; a small transfer does not stand in for the usual one', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t = new Date(), bal = 20000, rows = [];
+    var D = function (y, m, d) { var x = new Date(y, m, d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+    for (var m = 6; m >= 1; m--) {
+      [[24, 'PERSON ONE', 6700], [23, 'PERSON TWO', 4100]].forEach(function (q, j) { var ds = D(t.getFullYear(), t.getMonth() - m, q[0]); bal += q[2]; rows.push({ id: 'i' + m + j, date: ds, booking_date: ds, description: q[1], detail: q[1], amount: q[2], balance: bal, card: '', kind: 'credit' }); });
+    }
+    // this month: PERSON ONE paid early (the 1st), PERSON TWO only a small top-up
+    var ds1 = D(t.getFullYear(), t.getMonth(), 1); bal += 6500; rows.push({ id: 'e1', date: ds1, booking_date: ds1, description: 'PERSON ONE', detail: 'PERSON ONE', amount: 6500, balance: bal, card: '', kind: 'credit' });
+    bal += 250; rows.push({ id: 'e2', date: ds1, booking_date: ds1, description: 'PERSON TWO', detail: 'PERSON TWO', amount: 250, balance: bal, card: '', kind: 'credit' });
+    data.JointTx = rows.reverse();
+    data.Settings.push({ id: 'jc', key: 'joint_cfg', value: JSON.stringify({ startDay: 20, income: [['PERSON ONE', 'You'], ['PERSON TWO', 'Partner']] }) });
+    var app = await h.openApp({ data: data, hash: 'joint' }), pg = app.page; await h.settled(app, 10000);
+    var r = await pg.evaluate(async function () {
+      var J = await import('./js/jointacct.js'), C = J.withAcct('joint', function () { return J.comingModel(J.jointAcctModel()); }), now = new Date();
+      var thisMonth = function (e) { return e.d.getMonth() === now.getMonth() && e.d.getFullYear() === now.getFullYear(); };
+      return { one: C.ev.filter(function (e) { return e.inn && /PERSON ONE/i.test(e.n) && thisMonth(e); }).length, two: C.ev.filter(function (e) { return e.inn && /PERSON TWO/i.test(e.n) && thisMonth(e); }).length, day: now.getDate() };
+    });
+    h.eq(r.one, 0, 'PERSON ONE already paid this month');
+    if (r.day < 23) h.eq(r.two, 1, 'PERSON TWO’s usual transfer is still expected this month');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Credit card statements: a card PDF is read, checked and itemised; the card bill it explains becomes a move', async function () {
     var data = JSON.parse(JSON.stringify(demo.data)), path = require('path');
     data.Settings.push({ id: 'pcfg', key: 'personal_cfg', value: JSON.stringify({ account: '···0000', startDay: 10, solo: true, paySub: 'Salary', income: [['SALARY PAYMENT', 'Salary']], rules: [['CARD CENTER', 'Credit card', 'Card bill']] }) });

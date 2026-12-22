@@ -31,6 +31,11 @@ var SUBS = {
 var GROUPS = ['Home', 'Kids', 'Health', 'Food', 'Car', 'Insurance', 'Travel', 'Pets', 'Shopping', 'Getting around', 'Credit card', 'Taxes', 'Bank', 'To check'];   // Credit card: a card bill paid from the account, not itemised here
 // common Swiss merchants (anything personal comes from joint_cfg.rules)
 var GENERIC = [
+  // a UBS credit card bill paid from the account: the PDF names it "C/O UBS CARD CENTER", the CSV "UBS Switzerland AG"
+  // with "VIS1W" in the detail (22.12.2026; once PDF/CSV copies count once, the CSV line is the one kept)
+  [/ubs card cent|card center|\bVIS1W\b/i, 'Credit card', 'Card bill'],
+  // pillar 3a payments are savings moved, not spending (two finpension 3a payments of 7'258 sat in "To check")
+  [/finpension 3a|\b3a retirement|s(ä|ae)ule 3a|pillar 3a|vorsorgestiftung 3a|\bviac\b|frankly 3a/i, 'Moves', 'To pillar 3a'],
   [/revolut/i, 'Moves', 'To Revolut'],
   [/\b(coop)(?! ?pronto)|migros(?! ?(bank|restaurant))|denner|aligro|\blidl\b|\baldi\b|\bvolg\b|\bspar\b|migrolino|too ?good ?to ?go|toogoodtog|topden|landi\b/i, 'Food', 'Groceries'],
   [/coop ?pronto|b(ä|ae)ckerei|brot|confise|honold|sprüngli|spruengli|l(ä|ae)derach|kiosk|avec\b/i, 'Food', 'Convenience & bakery'],
@@ -83,7 +88,34 @@ function cfg(a) { try { return JSON.parse(setting(acct(a).cfg, '') || '{}') || {
 function overrides(a) { try { return JSON.parse(setting(acct(a).over, '') || '{}') || {}; } catch (e) { return {}; } }
 function rx(s) { try { return s ? new RegExp(s, 'i') : null; } catch (e) { return null; } }
 function norm(s) { return String(s || '').toLowerCase().replace(/[0-9]{3,}[-0-9]*/g, ' ').replace(/[^a-zäöüéèàç&*]+/g, ' ').trim().split(' ').slice(0, 3).join(' '); }
-function rows(a) { return (DATA[acct(a).table] || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (+b.ord || 0) - (+a.ord || 0); }); }
+function rows(a) { return dedupeBank(DATA[acct(a).table] || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (+b.ord || 0) - (+a.ord || 0); }); }
+// The same statement imported twice in different formats (UBS PDF on 4.12., CSV on 15.12.2026) gave 411 copies the
+// row key missed: the two formats write the payee differently and carry different balances. A bank line counts once
+// when a line from ANOTHER import has the same amount and a date at most a day away (one-to-one, so two real payments
+// of the same amount on a day, which both files carry, stay two). The newer import's line is kept; the Sheet is untouched.
+var DEDUPE = { k:'', out:null };
+function dayNum(r) { return Math.round(pd(String(r.booking_date || r.date).slice(0, 10)) / 864e5); }
+function sameLine(a, b) { return (+a.amount).toFixed(2) === (+b.amount).toFixed(2) && Math.abs(dayNum(a) - dayNum(b)) <= 1; }
+function dedupeBank(list) {
+  var k = list.length + '|' + (list.length ? list[0].id + list[list.length - 1].id : '');
+  if (DEDUPE.k === k && DEDUPE.list === list) return DEDUPE.out;
+  var batch = function (r) { return String(r.created_date || '').slice(0, 10); };
+  var byAmt = {}, drop = {};
+  list.forEach(function (r) { if (r.kind === 'ccard') return; var a = (+r.amount).toFixed(2); (byAmt[a] = byAmt[a] || []).push(r); });
+  Object.keys(byAmt).forEach(function (a) {
+    var L = byAmt[a]; if (L.length < 2) return;
+    var newer = L.slice().sort(function (x, y) { return batch(x) < batch(y) ? 1 : batch(x) > batch(y) ? -1 : 0; });
+    newer.forEach(function (r) {
+      if (drop[r.id]) return;
+      var m = L.filter(function (o) { return o !== r && !drop[o.id] && !o._kept && batch(o) < batch(r) && sameLine(o, r); })
+        .sort(function (x, y) { return Math.abs(dayNum(x) - dayNum(r)) - Math.abs(dayNum(y) - dayNum(r)); })[0];
+      if (m) drop[m.id] = 1;
+    });
+  });
+  var out = list.filter(function (r) { return !drop[r.id]; });
+  DEDUPE = { k:k, list:list, out:out, dropped:list.length - out.length };
+  return out;
+}
 function cardKey(card) { var m = String(card || '').match(/(\d{3})-\d$|(\d{3})$/); return m ? (m[1] || m[2]) : ''; }
 function cardOwner(card, C) { var k = cardKey(card); if (!k) return ''; var o = (C.cards || {})[k]; return o === 'you' ? 'you' : o ? (C.partner || 'partner') : ''; }
 function alias(s, C) { s = String(s || '').replace(/\s{2,}/g, ' ').trim(); var a = C.alias || {}; Object.keys(a).forEach(function (k) { if (s.indexOf(k) > -1) s = s.replace(k, a[k]); }); return s; }
@@ -127,7 +159,8 @@ var CARDCAT = [
 ];
 function cardCat(r) { var c = String(r.detail || '').split(';')[1] || ''; for (var i = 0; i < CARDCAT.length; i++) if (CARDCAT[i][0].test(c)) return { g:CARDCAT[i][1], s:CARDCAT[i][2], t:'spend' }; return null; }
 function cardStmt(r) { var m = String(r.detail || '').match(/^Visa statement (\d{4}-\d\d-\d\d)/); return m ? m[1] : ''; }
-function isCardBill(r) { return +r.amount < 0 && /ubs card cent|card center/i.test((r.description || '') + ' ' + (r.detail || '')); }
+// the PDF says "C/O UBS CARD CENTER"; the CSV says "UBS Switzerland AG" with "VIS1W …" in the detail (22.12.2026)
+function isCardBill(r) { return +r.amount < 0 && /ubs card cent|card center|\bVIS1W\b/i.test((r.description || '') + ' ' + (r.detail || '')); }
 function cycleOf(d, start) {   // the joint month a date falls in: from the start day to the day before it next month
   var y = d.getFullYear(), m = d.getMonth(); if (d.getDate() < start) { m--; if (m < 0) { m = 11; y--; } }
   return y + '-' + (m < 9 ? '0' : '') + (m + 1);
@@ -176,10 +209,13 @@ function avg(M, f) { if (!M.full.length) return 0; return M.full.reduce(function
 function comingModel(M, days) {
   days = days || 60;
   var t0 = today(), end = new Date(t0.getTime() + days * 864e5), ev = [];
+  // a bill is late only once the statement runs a week past its date without it; due after the last statement it is
+  // simply not imported yet (both still come off the balance, at today) (22.12.2026: Schwimmschule marked LATE on day 7)
+  var stmtTo = M.last ? M.last.d : t0;
   fixedList(M).forEach(function (F) {
     if (F.stopped || !F.next || !F.every) return;
-    var d = new Date(F.next), late = d < t0;
-    if (late) ev.push({ d:t0, n:F.name, a:-F.last, late:true, how:F.how });
+    var d = new Date(F.next), due = d < t0, late = due && d.getTime() + 7 * 864e5 <= stmtTo.getTime();
+    if (due) ev.push({ d:t0, due:d, n:F.name, a:-F.last, late:late, pending:!late, how:F.how });
     else for (var k = 0; d <= end && k < 24; k++) {
       ev.push({ d:new Date(d), n:F.name, a:-F.last, how:F.how });
       // next one: same day, or the month's last day for bills paid from the 28th on (a 31.12. bill is followed by 31.1., 28.2. …).
@@ -197,7 +233,8 @@ function comingModel(M, days) {
     var dd = P.days.slice().sort(function (a, b) { return a - b; })[Math.floor(P.days.length / 2)];
     for (var i = 0; i <= Math.ceil(days / 30) + 1; i++) {
       var d = new Date(t0.getFullYear(), t0.getMonth() + i, Math.min(dd, 28));
-      if (d <= t0 && P.m[monthKey(d)]) continue;   // already paid in this month
+      // already paid in this month, early or on time (your 15.12. transfer made 24.12. count twice, fixed 22.12.2026)
+      if ((P.m[monthKey(d)] || 0) >= amt * 0.5) continue;
       if (d < t0) d = new Date(t0.getTime() + 864e5);
       if (d <= end) ev.push({ d:d, n:P.n, a:amt, inn:true });
     }
@@ -222,13 +259,13 @@ function comingHTML(M) {
   g += '<polyline points="' + pts + '" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>';
   if (li > 0) g += '<circle cx="' + x(li).toFixed(1) + '" cy="' + y(C.low.v).toFixed(1) + '" r="3.2" fill="var(--signal)"/><text x="' + Math.min(W - 120, x(li) + 6).toFixed(1) + '" y="' + (y(C.low.v) > B - 20 ? y(C.low.v) - 8 : y(C.low.v) + 16).toFixed(1) + '" class="t neg">' + esc(dm(C.low.d)) + ' · lowest ' + chf0(C.low.v) + '</text>';
   var rows = C.ev.map(function (e) {
-    return '<tr' + (e.inn ? ' class="mu"' : '') + '><td class="num">' + esc(dm(e.d)) + '</td><td>' + esc(e.n) + (e.late ? ' <span class="jt-new neg">LATE</span>' : '') + (e.inn ? ' <span class="soon">usual money in</span>' : e.how && !/monthly/.test(e.how) ? ' <span class="soon">' + esc(e.how) + '</span>' : '') + '</td><td class="num r' + (e.inn ? ' pos' : '') + '">' + (e.inn ? '+' : '') + chf0(Math.abs(e.a)) + '</td></tr>';
+    return '<tr' + (e.inn ? ' class="mu"' : '') + '><td class="num">' + esc(dm(e.d)) + '</td><td>' + esc(e.n) + (e.late ? ' <span class="jt-new neg">LATE</span>' : e.pending ? ' <span class="soon">due ' + esc(dm(e.due || e.d)) + ', not on a statement yet</span>' : '') + (e.inn ? ' <span class="soon">usual money in</span>' : e.how && !/monthly/.test(e.how) ? ' <span class="soon">' + esc(e.how) + '</span>' : '') + '</td><td class="num r' + (e.inn ? ' pos' : '') + '">' + (e.inn ? '+' : '') + chf0(Math.abs(e.a)) + '</td></tr>';
   }).join('');
   var ins = C.ev.filter(function (e) { return e.inn; });
   return '<section class="card jt-card" id="jtcoming"><h3>Coming up · ' + esc(dm(today())) + ' – ' + esc(dm(C.end)) + '<span class="r">' + out.length + ' payments · ' + chf0(tot) + '</span></h3>' +
     '<div class="jt-cc"><div><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Joint balance over the next 60 days">' + g + '</svg>' +
     '<p class="soon">Starts from the last statement balance (' + chf0(C.bal0) + ') and assumes only the bills listed' + (ins.length ? ' and the usual money in' : '') + '. The lowest point is <b class="num">' + chf0(C.low.v) + '</b> on ' + esc(dm(C.low.d)) + (C.low.v < 0 ? ' <span class="neg">: the account would go below zero</span>' : '') + '</p></div>' +
-    '<div><div class="tablewrap"><table class="jt-ct">' + rows + '</table></div><p class="soon">Dates and amounts come from each bill’s last payments; a bill more than a week late is marked, and one that stopped drops off by itself.</p></div></div></section>';
+    '<div><div class="tablewrap"><table class="jt-ct">' + rows + '</table></div><p class="soon">Dates and amounts come from each bill’s last payments; a bill due after the last statement is marked “not on a statement yet”, one the statement runs a week past without it is LATE, and one that stopped drops off by itself.</p></div></div></section>';
 }
 // ─── budget for next year from this year's real spending (mockup "FlowFin Year Ahead" #3, 12.12.2026) ───
 // Both accounts' groups (the bank lines, not the app's own budgets), this year's monthly average to the last full month,
@@ -1185,9 +1222,18 @@ function parseCsv(text) {
 }
 function rowKey(r) { return String(r.date).slice(0, 10) + '|' + (+r.amount).toFixed(2) + '|' + (r.balance === null || r.balance === '' || r.balance === undefined ? '' : (+r.balance).toFixed(2)) + (r.kind === 'ccard' ? '|' + r.description + '|' + r.detail : ''); }
 function prepareImport(name, parsed, a) {
-  var have = {}; (DATA[acct(a).table] || []).forEach(function (r) { have[rowKey(r)] = 1; });
+  var cur = DATA[acct(a).table] || [], have = {}; cur.forEach(function (r) { have[rowKey(r)] = 1; });
+  // also skip a line already in from the other format (PDF vs CSV): same amount, a day apart at most, matched one-to-one
+  var pool = {}; cur.forEach(function (r) { if (r.kind === 'ccard') return; var k = (+r.amount).toFixed(2); (pool[k] = pool[k] || []).push(r); });
   var add = [], skip = 0, n = parsed.length;
-  parsed.forEach(function (r, i) { var k = rowKey(r); if (have[k]) { skip++; return; } have[k] = 1; r._ord = n - i; add.push(r); });
+  parsed.forEach(function (r, i) {
+    var k = rowKey(r); if (have[k]) { skip++; return; }
+    if (r.kind !== 'ccard') {
+      var P = pool[(+r.amount).toFixed(2)] || [], j = P.findIndex(function (o) { return sameLine(o, r); });
+      if (j > -1) { P.splice(j, 1); skip++; return; }
+    }
+    have[k] = 1; r._ord = n - i; add.push(r);
+  });
   UI.jtImport = { name:name, add:add, skip:skip, acct:a || UI.jtAcct || 'joint' };
 }
 function importFile(file) {

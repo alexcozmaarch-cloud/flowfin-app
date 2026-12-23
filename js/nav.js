@@ -53,7 +53,8 @@ function draw() {
   // an address that isn't a page (an old bookmark, a typo) opens the nearest page instead of an empty 'being rebuilt' card (4.12.2026)
   var ALIAS = { home:'dashboard', txns:'transactions', spend:'transactions', fund:'budgets', plan:'budgets', import:'transactions', accounts:'joint', personal:'joint' };
   if (ALIAS[UI.page]) { if (UI.page === 'personal') UI.jtAcct = 'personal'; UI.page = ALIAS[UI.page]; try { history.replaceState(null, '', '#' + UI.page); } catch (e) {} }
-  var KNOWN = ['dashboard', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'more', 'review'];
+  if (UI.page === 'more') { UI.page = 'dashboard'; UI.moreOpen = true; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }   // #more is the menu, not a page (23.12.2026)
+  var KNOWN = ['dashboard', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'review'];
   if (KNOWN.indexOf(UI.page) < 0 && !BUILT[UI.page]) { UI.page = 'dashboard'; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }
   drawNav();
   Object.keys(CHARTS).forEach(function (k) { CHARTS[k].destroy(); delete CHARTS[k]; });

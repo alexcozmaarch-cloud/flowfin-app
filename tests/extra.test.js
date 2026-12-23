@@ -2144,6 +2144,21 @@ module.exports = async function () {
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Gifts everywhere: a slice in Where the income went, not a no-budget row in Budget check; #more opens the menu, not a broken page', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), ymd = require('./demo-data').ymd, t = new Date();
+    data.Transaction.push({ id: 'gw', date: ymd(t), description: 'Present', category: 'Gifts', subcategory: 'Christmas', amount: 120, type: 'expense', account: 'debit_card' });
+    var app = await h.openApp({ data: data, phone: true }), pg = app.page; await h.settled(app, 10000);
+    var wf = await pg.innerText('.wfleg');
+    h.assert(/Gifts\s+120/.test(wf), 'gift slice in the waterfall: ' + wf);
+    await pg.evaluate(function () { location.hash = 'budgets'; }); await pg.waitForTimeout(800);
+    var chk = await pg.evaluate(function () { var f = [].find.call(document.querySelectorAll('details, section'), function (e) { return /Budget check/.test(e.innerText) && /FITS\?/i.test(e.innerText); }); return f ? f.innerText : ''; });
+    h.assert(chk && !/\bGifts\b/.test(chk), 'Budget check without a Gifts row');
+    await pg.evaluate(function () { location.hash = 'more'; }); await pg.waitForTimeout(800);
+    var txt = await pg.innerText('#view');
+    h.assert(!/Being rebuilt|undefined/.test(txt), '#more is not a broken page');
+    h.eq(await pg.evaluate(function () { return location.hash; }), '#dashboard', 'lands on Home');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('every module’s imports and names resolve', async function () { require('./lint.js')(h); });
   await (await import('./core.test.mjs')).default(h);
 };

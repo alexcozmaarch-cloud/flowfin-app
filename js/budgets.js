@@ -98,7 +98,7 @@ function budgetCheckHTML() {
   var salary = ps.map(function (p) { return sumBy(txs().filter(function (tx) { return inPeriod(tx, p) && tx.anomaly_status !== 'excluded' && isSalary(tx, r); }), function (tx) { return +tx.amount || 0; }); });
   var inc = sumBy(salary, function (x) { return x; }) / ps.length;
   var cur = periodAt(UI.periodOffset), map = budgetMapFor(cur);
-  var cats = Object.keys(CATEGORIES).filter(function (c) { return map[c] && +map[c].monthly_limit > 0 || ps.some(function (p) { return catSpend(c, p, true).spent > 5; }); });
+  var cats = Object.keys(CATEGORIES).filter(function (c) { return !YEARLY_CATS[c] && (map[c] && +map[c].monthly_limit > 0 || ps.some(function (p) { return catSpend(c, p, true).spent > 5; })); });   // gifts have their yearly pot, not a period budget (23.12.2026)
   var rows = cats.map(function (c) {
     var spend = ps.map(function (p) { return Math.max(0, catSpend(c, p, true).spent); });
     var nb = nextBudget(c, cur);

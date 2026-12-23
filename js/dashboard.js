@@ -162,7 +162,7 @@ function dchartMode() { return lsGet(DCHART_KEY) === 'pace' ? 'pace' : 'balance'
 // 4 · Income minus each block, in the order money leaves, down to what's left over
 function waterfallHTML(m) {
   var p = m.p, T = m.totals, hol = holidaysBudgeted(p);
-  var cats = ['Family Infrastructure'].concat(hol ? ['Holidays'] : []).concat(['Personal Cash', 'Collectibles', 'Retirement 3a', 'Financial Investing']);
+  var cats = ['Family Infrastructure'].concat(hol ? ['Holidays'] : []).concat(['Personal Cash', 'Collectibles', 'Gifts', 'Retirement 3a', 'Financial Investing']);   // gifts are their own slice (23.12.2026)
   var rows = cats.map(function (c) { var s = catSpend(c, p); return { c:c, v:s.spent - s.sched }; });
   // money put aside for the children shows as its own slice, out of Financial Investing (22.12.2026)
   var cut = today(), kids = sumBy(txs(), function (tx) { return isKidsSaving(tx) && inPeriod(tx, p) && pd(tx.date) <= cut && tx.type !== 'refund' && tx.type !== 'income' ? +tx.amount || 0 : 0; });

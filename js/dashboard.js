@@ -83,12 +83,12 @@ function dashboardHTML() {
     var perDay = D.daysLeft ? D.left / D.daysLeft : 0, diff = D.pace - D.spent, same = P.days ? P.cum[Math.min(D.elapsed, P.days) - 1] : null;
     var spentToday = D.elapsed ? D.daily[D.elapsed - 1] || 0 : 0, scale = Math.max(D.budget, D.spent, 1);
     h += '<div class="main"><div class="eyebrow hrow"><span>Left to spend this period</span>' +
-      (D.budget ? '<span class="pill ' + (diff >= 0 ? 'ok' : 'over') + '">' + sw0(Math.abs(diff)) + (diff >= 0 ? ' under pace' : ' over pace') + '</span>' : '') + '</div>' +
+      (D.budget ? '<span class="pill ' + (diff >= 0 ? 'ok' : 'over') + '">' + sw0(Math.abs(diff)) + (diff >= 0 ? ' under pace' : ' ahead of pace') + '</span>' : '') + '</div>' +
       '<div class="bignum"><span class="cur">CHF</span><span class="val ' + (D.left < 0 ? 'neg' : '') + '">' + sw0(D.left) + '</span></div>' +
-      '<p class="why">' + (D.left >= 0 ? 'About <b class="num">' + sw0(perDay) + '</b> a day for ' + D.daysLeft + ' day' + (D.daysLeft === 1 ? '' : 's') + ' (today included)' : 'Over your day-to-day budgets by ' + sw0(-D.left)) +
-      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + salaryGapHTML(D, perDay) + plan90Line() + stmtDueLine() + '</div>';
+      '<p class="why">' + (D.left >= 0 ? 'About <b class="num">' + sw0(perDay) + '</b> a day until ' + dm(D.p.end) + ' (' + D.daysLeft + ' day' + (D.daysLeft === 1 ? '' : 's') + ', today included)' : 'Over your day-to-day budgets by ' + sw0(-D.left)) +
+      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + dayCmpHTML(D, perDay) + earlySalaryHTML(D) + plan90Line() + stmtDueLine() + '</div>';
     h += '<div class="side pacebox"><div class="eyebrow hrow"><span>Pace · day ' + D.elapsed + ' of ' + D.days + '</span>' +
-      (same !== null && same !== undefined ? '<span class="lastp">same day last period <b class="num">' + sw0(same) + '</b></span>' : '') + '</div>' +
+      (same !== null && same !== undefined ? '<span class="lastp">last period by day ' + Math.min(D.elapsed, P.days) + ': spent <b class="num">' + sw0(same) + '</b></span>' : '') + '</div>' +
       '<div class="pmeter" role="img" aria-label="Spent ' + sw0(D.spent) + ' of ' + sw0(D.budget) + '; even pace today ' + sw0(D.pace) + '">' +
       '<b class="' + (D.spent > D.budget ? 'over' : '') + '" style="width:' + Math.min(100, D.spent / scale * 100) + '%"></b><i style="left:' + Math.min(100, D.pace / scale * 100) + '%"></i></div>' +
       '<div class="plab"><span>Spent <b class="num">' + sw0(D.spent) + '</b></span><span>Even pace <b class="num">' + sw0(D.pace) + '</b></span><span>Budget <b class="num">' + sw0(D.budget) + '</b></span></div></div>';
@@ -514,13 +514,24 @@ function nextSalary() {
   return recurringItems().filter(function (r) { return r.type === 'income' && (!r.status || r.status === 'active') && r.next && (r.subcategory === 'Cash' || /salary/i.test(r.name)); })
     .sort(function (a, b) { return a.next - b.next; })[0] || null;
 }
-function salaryGapHTML(D, perDay) {
-  if (!(D.left > 0)) return '';
-  var sal = nextSalary(), p = periodAt(UI.periodOffset), t = today(); if (!sal || !(sal.next > p.end)) return '';
-  var days = daysBetween(t, sal.next), after = daysBetween(p.end, sal.next); if (days <= D.daysLeft || after < 3) return '';
-  var dd = sal.next.getDate() + '.' + String(sal.next.getMonth() + 1).padStart(2, '0') + '.';
-  return '<div class="salgap"><b>Salary comes about ' + dd + ', ' + after + ' days after this period ends.</b><br>If this has to last until then: <b class="num">about ' + sw0(D.left / days) + ' a day</b> for ' + days + ' days.' +
-    '<div class="two"><div><small>To ' + p.end.getDate() + '.' + String(p.end.getMonth() + 1).padStart(2, '0') + '.</small><b class="num">' + sw0(perDay) + ' a day</b></div><div><small>To the salary</small><b class="num">' + sw0(D.left / days) + ' a day</b></div></div></div>';
+function dm(d) { return d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.'; }
+// the daily figure next to the usual day, and the fresh budget when the next period starts (23.12.2026)
+function dayCmpHTML(D, perDay) {
+  if (!(D.left >= 0) || !D.budget) return '';
+  var N = d2dModel(UI.periodOffset + 1), nextStart = addDays(D.p.end, 1);
+  return '<div class="daycmp"><span>Usual day</span><b class="num">' + sw0(D.perDay) + '</b>' +
+    '<span>From now to ' + dm(D.p.end) + '</span><b class="num">' + sw0(perDay) + '</b>' +
+    (N.budget ? '<span>Fresh budget from ' + dm(nextStart) + '</span><b class="num">' + sw0(N.budget) + '</b>' : '') + '</div>';
+}
+// the salary came early in this period and the next one lands after it ends (usually December): say which period it pays for (23.12.2026)
+var MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function earlySalaryHTML(D) {
+  var sal = nextSalary(), p = D.p; if (!sal || !(sal.next > p.end) || daysBetween(p.end, sal.next) < 3) return '';
+  var got = txs().filter(function (tx) { return tx.type === 'income' && inPeriod(tx, p) && pd(tx.date) <= today() && (+tx.amount || 0) >= 500 && (tx.subcategory === 'Cash' || /salary|lohn|gehalt/i.test(tx.description || '')); })
+    .sort(function (a, b) { return pd(b.date) - pd(a.date); })[0];
+  if (!got) return '';
+  var d = pd(got.date), from = dm(addDays(p.end, 1));
+  return '<div class="salgap"><b>' + MONTHS_EN[d.getMonth()] + ' salary came early (' + dm(d) + ').</b> It pays for the period from ' + from + ' Leave it until then.</div>';
 }
 function savingsProjection() {
   var asSav = collAsSavings();

@@ -1253,9 +1253,10 @@ details.fold>summary:hover h3{color:var(--muted)}
 .so-chips .chip.sug{border-color:var(--ink);font-weight:700}.so-more{font-size:13px;min-height:32px;max-width:100%}
 .so-offer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border-left:3px solid var(--ink);padding:8px 10px;margin:6px 0 4px;background:var(--wash,transparent)}
 .so-offer .btn{margin-left:6px}
-/* salary after the period ends (17.12.2026) */
-.salgap{border-left:3px solid var(--signal);padding:8px 10px;margin-top:10px;font-size:13.5px}.salgap .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
-.salgap .two div{border:1px solid var(--rule);padding:6px 8px}.salgap .two small{display:block;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+/* early salary line + daily figure next to the usual day (23.12.2026) */
+.salgap{border-left:3px solid var(--ink);background:var(--paper);padding:8px 10px;margin-top:10px;font-size:13.5px}
+.daycmp{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:10px;font-size:13.5px;background:var(--paper);border:1px solid var(--rule);padding:8px 12px}
+.daycmp span{color:var(--muted)}.daycmp b{font-weight:500}
 /* paid into the joint account (17.12.2026) */
 .jc-chart svg{display:block;width:100%;height:auto}.jc-chart text{font:10px "IBM Plex Mono",monospace;fill:var(--muted)}
 /* Where it went, simpler (17.12.2026) */

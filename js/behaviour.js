@@ -23,7 +23,7 @@ var ETF_AIM = [20, 40];               // ETFs as a share of counted wealth, over
 var ETF_SPLIT = [50, 75, 90, 100];    // share of what you save that goes to ETFs (the rest stays as cash)   // personal ≤ 10% of take-home, saved ≥ 10%
 
 // Spending labels: household, personal, spec (collectibles & other speculative), growth, stable (3a)
-var FLOW = [['household', 'Household'], ['personal', 'Personal'], ['spec', 'Collectibles & speculative'], ['growth', 'Investing (growth)'], ['stable', '3a & stable']];
+var FLOW = [['household', 'Household'], ['personal', 'Personal'], ['gifts', 'Gifts'], ['spec', 'Collectibles & speculative'], ['growth', 'Investing (growth)'], ['stable', '3a & stable']];
 // Wealth labels: safe, stable, idle, growth, spec, out (not counted)
 var RISK = [['safe', 'Safe · cash'], ['stable', 'Stable · 3a'], ['idle', 'Idle · pensions'], ['growth', 'Growth · ETFs, funds'], ['spec', 'Speculative · cards, forex'], ['out', 'Not counted']];
 
@@ -39,6 +39,7 @@ function flowLabel(tx, ov, r) {
 }
 function defaultFlow(tx, r) {
   if (tx.category === 'Collectibles') return 'spec';
+  if (YEARLY_CATS[tx.category]) return 'gifts';   // gifts have their yearly pot, not your personal limit (23.12.2026)
   if (tx.category === 'Financial Investing' && /^kids/i.test(tx.subcategory || '')) return 'household';   // money for the children: not your growth money
   if (tx.category === 'Financial Investing') return /forex|crypto|carry/i.test(tx.subcategory || '') ? 'spec' : 'growth';
   if (tx.category === 'Retirement 3a') return 'stable';
@@ -61,7 +62,7 @@ function riskLabel(e, ov) {
 // ─── one period ───────────────────────────────────────────────────────────
 function shop(d) { var s = String(d || ''), m = s.split(/\s+[-–]\s+/); return (m.length > 1 ? m[m.length - 1] : s.split(/\s+/)[0]).trim().slice(0, 18) || '—'; }
 function flowsFor(p, cutoff, ov, r, avgIncome, avgHousehold) {
-  var f = { p:p, income:0, salary:0, household:0, personal:0, spec:0, growth:0, stable:0, back:0, refunds:0, buys:[], byLabel:{}, expected:false };
+  var f = { p:p, income:0, salary:0, household:0, personal:0, gifts:0, spec:0, growth:0, stable:0, back:0, refunds:0, buys:[], byLabel:{}, expected:false };
   txs().forEach(function (tx) {
     if (!inPeriod(tx, p) || pd(tx.date) > cutoff) return;
     var a = +tx.amount || 0, lab = flowLabel(tx, ov, r);
@@ -83,7 +84,7 @@ function flowsFor(p, cutoff, ov, r, avgIncome, avgHousehold) {
   // likewise the household transfer: until it goes out, count your usual one
   if (avgHousehold && f.household <= 0 && cutoff < p.end) { f.household = avgHousehold; f.householdExpected = true; }
   f.specNet = Math.max(0, f.spec - f.back);
-  f.left = f.takeHome - f.household - f.personal - f.specNet - f.growth - f.stable;
+  f.left = f.takeHome - f.household - f.personal - f.gifts - f.specNet - f.growth - f.stable;
   var days = {}; f.buys.forEach(function (tx) { days[tx.date] = (days[tx.date] || 0) + 1; });
   f.busyDays = Object.keys(days).filter(function (d) { return days[d] >= 2; }).length;
   // purchases for "fewer, better buys": everything tagged #show on one day counts once (a card show)
@@ -296,7 +297,7 @@ function behaviourModel() {
   for (var i = 1; i <= HIST_MONTHS; i++) { var p = periodAt(-i); past.push(flowsFor(p, p.end, ov, r, avg.avgIncome)); }
   var withIncome = past.filter(function (f) { return f.salary > 0; });
   var n = withIncome.length || 1;
-  var mean = {}; ['takeHome', 'household', 'personal', 'specNet', 'growth', 'stable', 'left', 'spec', 'back'].forEach(function (k) {
+  var mean = {}; ['takeHome', 'household', 'personal', 'gifts', 'specNet', 'growth', 'stable', 'left', 'spec', 'back'].forEach(function (k) {
     mean[k] = withIncome.reduce(function (s, f) { return s + f[k]; }, 0) / n;
   });
   var risk = riskNow(ov);
@@ -345,6 +346,7 @@ function behaviourHTML() {
   var rows = [
     ['household', 'Household', src.household, 'fixed', ''],
     ['personal', 'Personal', src.personal, '≤ ' + RANGES.personal + '%', take && src.personal / take * 100 > RANGES.personal ? 'neg' : ''],
+    ['gifts', 'Gifts', src.gifts || 0, 'yearly pot', ''],
     ['spec', 'Collectibles & speculative', avgView ? src.specNet : f.specNet, avgView ? '≤ ' + now.pct + '%' : '≤ ' + chf0(cap), (avgView ? src.specNet > take * now.pct / 100 : f.specNet > cap) ? 'neg' : ''],
     ['invest', 'Invested · 3a', (src.growth || 0) + (src.stable || 0), '', ''],
     ['saved', avgView ? 'Left over' : 'Not spent yet', src.left, '≥ ' + RANGES.saved + '%', avgView && take && src.left / take * 100 < RANGES.saved ? 'neg' : avgView ? 'pos' : '']
@@ -543,7 +545,7 @@ function investHTML(m) {
 }
 
 // ─── day by day: the last 30 days, and the next 7 days of scheduled payments ─────
-var DAY_KEYS = ['personal', 'spec', 'invest', 'household'];
+var DAY_KEYS = ['personal', 'gifts', 'spec', 'invest', 'household'];
 function dayBucket(lab) { return lab === 'growth' || lab === 'stable' ? 'invest' : lab; }
 var BH_RANGES = [[30, '30d'], [90, '90d'], [182, '6m'], [365, '1y'], [730, '2y'], ['all', 'All'], ['custom', 'Custom…']];   // the window of the day-by-day chart; 30 days by default
 // 16.12.2026 (mockup "Custom periods"): 2y, All, a calendar year ('y2025') or your own from–to; past windows end on their last day
@@ -558,7 +560,7 @@ function bhWindow(first) {
 }
 function dailyModel(ov, r, room, n) {
   var first = firstTxDay(), win = bhWindow(first), t = win.live ? today() : win.to, from = win.from, to = win.live ? addDays(t, 7) : t, days = [], idx = {};
-  for (var d = from; d <= to; d = addDays(d, 1)) { var k = ymd(d); idx[k] = days.length; days.push({ d:d, key:k, future:d > t, personal:0, spec:0, invest:0, household:0, back:{ personal:0, spec:0, invest:0, household:0 }, items:[] }); }
+  for (var d = from; d <= to; d = addDays(d, 1)) { var k = ymd(d); idx[k] = days.length; days.push({ d:d, key:k, future:d > t, personal:0, gifts:0, spec:0, invest:0, household:0, back:{ personal:0, gifts:0, spec:0, invest:0, household:0 }, items:[] }); }
   txs().forEach(function (tx) {
     var i = idx[String(tx.date).slice(0, 10)]; if (i === undefined || tx.type === 'income') return;
     var day = days[i], b = dayBucket(flowLabel(tx, ov, r)), a = +tx.amount || 0;
@@ -622,7 +624,7 @@ function daysHTML(M, m) {
   var T1 = 26, B1 = 190, T2 = 226, B2 = 352, H = B2 + 24;
   var X = function (i) { return i * bw + bw / 2; };
   var mode = UI.bhMa || 'both', capDay = (m.now.cap || 0) / 30;
-  var COL = { personal:'var(--s4)', spec:'var(--signal)', invest:'var(--s2)', household:'var(--s3)' };
+  var COL = { personal:'var(--s4)', gifts:'var(--s1)', spec:'var(--signal)', invest:'var(--s2)', household:'var(--s3)' };
   // top scale follows ordinary days; anything far above is cut and labelled
   var vals = M.days.map(function (x) { return x.total; }).sort(function (a, b) { return a - b; });
   var p90 = vals[Math.floor(vals.length * 0.9)] || 0, st1 = niceStep(Math.max(M.room * 2.5, p90 * 1.3, 40), [10, 20, 25, 50, 75, 100, 150, 200, 250]), max1 = st1 * 4;
@@ -704,7 +706,7 @@ function daysHTML(M, m) {
   if (M.win && !(typeof rangeN === 'number')) rseg += '<span class="soon bh-wintxt">' + M.win.from.toLocaleDateString('de-CH') + ' – ' + M.win.to.toLocaleDateString('de-CH') + (wk ? ' · a bar per week' : '') + '</span>';
   var seg = '<span class="seg2 bh-maseg" role="radiogroup" aria-label="Average lines">' + [['both', 'Both'], ['personal', 'Personal'], ['spec', 'Collectibles']].map(function (o) {
     return '<button role="radio" aria-checked="' + (mode === o[0]) + '" class="' + (mode === o[0] ? 'on' : '') + '" data-act="bhma" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>';
-  var keys = '<div class="bh-keys"><span><i class="sw personal"></i>Personal</span><span><i class="sw spec"></i>Collectibles</span><span><i class="sw invest"></i>Invested · 3a</span><span><i class="sw household"></i>Household</span><span><i class="sw sched"></i>Scheduled</span><span><i class="sw back"></i>Money back</span>' +
+  var keys = '<div class="bh-keys"><span><i class="sw personal"></i>Personal</span><span><i class="sw gifts"></i>Gifts</span><span><i class="sw spec"></i>Collectibles</span><span><i class="sw invest"></i>Invested · 3a</span><span><i class="sw household"></i>Household</span><span><i class="sw sched"></i>Scheduled</span><span><i class="sw back"></i>Money back</span>' +
     '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="2"/></svg>30-day avg</span>' +
     '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="5 3"/></svg>90-day avg</span>' +
     '<span><svg width="22" height="10" aria-hidden="true"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--signal)" stroke-width="1.6" stroke-dasharray="1.5 3"/></svg>Cap a day</span></div>';

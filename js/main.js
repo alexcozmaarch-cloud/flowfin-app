@@ -318,6 +318,11 @@ document.addEventListener('click', function (e) {
     return saveRow('Subscription', ts ? Object.assign({}, ts, { status:'cancelled' }) : { name:sname, amount:sri.amount || 0, frequency:sri.frequency || 'monthly', account:sri.account || '', category:sri.category || '', subcategory:sri.subcategory || '',
       next_renewal:'', status:'cancelled', notes:'', auto_detected:true }).then(function () { toast(sname + ' marked as cancelled'); });
   }
+  if (act === 'rcancel') {   // put a detected subscription on the cancel list (23.12.2026)
+    var rc = recurringItems()[+a.getAttribute('data-i')]; if (!rc) return;
+    return saveRow('Subscription', { name:rc.name, amount:rc.amount, frequency:rc.frequency, account:rc.account, category:rc.category, subcategory:rc.subcategory,
+      next_renewal:rc.next ? ymd(rc.next) : '', status:'cancelling', cancel_marked:ymd(today()), notes:'', auto_detected:true }).then(function () { toast(rc.name + ' is on the cancel list'); });
+  }
   if (act === 'rtrack') {
     var ri = recurringItems()[+a.getAttribute('data-i')]; if (!ri) return;
     return saveRow('Subscription', { name:ri.name, amount:ri.amount, frequency:ri.frequency, account:ri.account, category:ri.category, subcategory:ri.subcategory,
@@ -447,7 +452,7 @@ document.addEventListener('change', function (e) {
   if (id === 'importFiles' && e.target.files && e.target.files.length) importFiles(e.target.files);
   if (e.target.matches && e.target.matches('[data-act=rstatus]')) {
     var sid = e.target.getAttribute('data-id'), st = e.target.value, srow = (DATA.Subscription || []).filter(function (x) { return x.id === sid; })[0];
-    if (srow) saveRow('Subscription', Object.assign({}, srow, { status:st })).then(function () { toast(srow.name + ': ' + st); });
+    if (srow) saveRow('Subscription', Object.assign({}, srow, { status:st }, st === 'cancelling' ? { cancel_marked:ymd(today()) } : {})).then(function () { toast(srow.name + ': ' + (st === 'cancelling' ? 'on the cancel list' : st)); });
   }
   if (id === 'mjoint' && FORM) { readForm(); toggleJoint(FORM, e.target.checked); drawModal(); return; }
   if (id === 'mowe' && FORM) { readForm(); drawModal(); var wh = $('mowho'); if (wh && FORM._owe && FORM._owe.on) wh.focus(); return; }

@@ -2159,6 +2159,36 @@ module.exports = async function () {
     h.eq(await pg.evaluate(function () { return location.hash; }), '#dashboard', 'lands on Home');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Gifts out of the personal limit; gift money striped in Saved per period; cancel list until the charges stop', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), ymd = require('./demo-data').ymd, t = new Date(), ago = function (n) { var d = new Date(t); d.setDate(d.getDate() - n); return ymd(d); };
+    data.Transaction.push({ id: 'gx', date: ymd(t), description: 'Present', category: 'Gifts', subcategory: 'Christmas', amount: 250, type: 'expense', account: 'debit_card' });
+    data.Transaction.push({ id: 'gy', date: ymd(t), description: 'A RELATIVE', category: 'Gifts', subcategory: 'Gifts received', amount: 500, type: 'income', account: 'debit_card' });
+    // one subscription to cancel, still quiet; one marked cancelled that charged again; one that stopped two cycles ago
+    [['FOOAPP', 95], ['FOOAPP', 65], ['FOOAPP', 35]].forEach(function (x, i) { data.Transaction.push({ id: 'fa' + i, date: ago(x[1]), description: x[0], category: 'Personal Cash', subcategory: 'Subscriptions', amount: 9, type: 'expense', account: 'debit_card' }); });
+    [['BARAPP', 40], ['BARAPP', 10]].forEach(function (x, i) { data.Transaction.push({ id: 'ba' + i, date: ago(x[1]), description: x[0], category: 'Personal Cash', subcategory: 'Subscriptions', amount: 5, type: 'expense', account: 'debit_card' }); });
+    [['OLDAPP', 120], ['OLDAPP', 90]].forEach(function (x, i) { data.Transaction.push({ id: 'oa' + i, date: ago(x[1]), description: x[0], category: 'Personal Cash', subcategory: 'Subscriptions', amount: 7, type: 'expense', account: 'debit_card' }); });
+    data.Transaction.push({ id: 'now1', date: ymd(t), description: 'Coffee', category: 'Personal Cash', subcategory: 'Lunches', amount: 4, type: 'expense', account: 'debit_card' });
+    data.Subscription = (data.Subscription || []).concat([
+      { id: 's1', name: 'FOOAPP', amount: 9, frequency: 'monthly', status: 'cancelling', updated_date: ago(20) },
+      { id: 's2', name: 'BARAPP', amount: 5, frequency: 'monthly', status: 'cancelled', updated_date: ago(20) },
+      { id: 's3', name: 'OLDAPP', amount: 7, frequency: 'monthly', status: 'cancelling', updated_date: ago(85) }]);
+    var app = await h.openApp({ data: data, phone: true }), pg = app.page; await h.settled(app, 15000);
+    var r = await pg.evaluate(async function () {
+      var B = await import('./js/behaviour.js'), CH = await import('./js/charts.js'), R = await import('./js/recurring.js');
+      var lab = B.defaultFlow({ category:'Gifts', subcategory:'Christmas' }, {}), d = CH.netSavingsData(), c = d[d.length - 1];
+      return { lab: lab, gift: c.gift, w: R.cancelWatch().map(function (x) { return x.name + ':' + (x.charging ? 'charging' : x.done ? 'done' : 'wait'); }) };
+    });
+    h.eq(r.lab, 'gifts', 'gifts are their own flow'); h.eq(Math.round(r.gift), 500, 'gift money in the period');
+    h.assert(r.w.indexOf('FOOAPP:wait') > -1 && r.w.indexOf('BARAPP:charging') > -1, 'cancel list: ' + r.w.join(', '));
+    await h.settled(app, 8000); await pg.waitForTimeout(1500);
+    h.eq((app.store.Subscription && app.store.Subscription.s3 || {}).status, 'cancelled', 'stopped two cycles ago: marked ended');
+    var home = await pg.innerText('#view');
+    h.assert(/To cancel/.test(home) && /FOOAPP/.test(home) && /still charging/.test(home), 'Home shows the list');
+    await pg.evaluate(function () { location.hash = 'behaviour'; }); await pg.waitForTimeout(1000);
+    var bh = await pg.innerText('.bu-two');
+    h.assert(/Gifts this period: 250/.test(bh), 'personal card notes the gifts: ' + bh.slice(0, 400));
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('every module’s imports and names resolve', async function () { require('./lint.js')(h); });
   await (await import('./core.test.mjs')).default(h);
 };

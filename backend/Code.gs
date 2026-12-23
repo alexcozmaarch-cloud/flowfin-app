@@ -23,7 +23,7 @@ var TABLES = {
   FundAllocation:   ['id','key','pct','created_date','updated_date'],
   FinancialGoal:    ['id','name','target_amount','current_amount','saving_pct','deadline','icon','color','fund_bucket','notes','created_date','updated_date'],
   GoalContribution: ['id','goal_id','period','amount','pct','net','created_date','updated_date'],
-  Subscription:     ['id','name','amount','frequency','account','category','subcategory','next_renewal','status','notes','auto_detected','created_date','updated_date'],
+  Subscription:     ['id','name','amount','frequency','account','category','subcategory','next_renewal','status','notes','auto_detected','cancel_marked','created_date','updated_date'],
   NetWorthEntry:    ['id','name','account_type','is_liability','currency','current_value','total_invested','institution','account_number','icon','color','exchange_rate','notes','last_updated','created_date','updated_date'],
   AssetSnapshot:    ['id','entry_id','date','value','total_invested','exchange_rate','created_date','updated_date'],
   Settings:         ['id','key','value','updated_date'],

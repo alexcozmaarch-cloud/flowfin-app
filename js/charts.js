@@ -7,7 +7,7 @@ import { sumBy, sw0 } from './dashboard.js';
 function chartColors() {
   var css = getComputedStyle(document.documentElement);
   var g = function (n) { return css.getPropertyValue(n).trim(); };
-  return { ink:g('--ink'), muted:g('--muted'), faint:g('--faint'), rule:g('--rule'), signal:g('--signal'), good:g('--good') };
+  return { ink:g('--ink'), muted:g('--muted'), faint:g('--faint'), rule:g('--rule'), signal:g('--signal'), good:g('--good'), paper:g('--paper') };
 }
 // ─── one range for the period charts (Saved per period, Trends, Per period): 1y · 2y · All (16.12.2026) ─
 var HIST_KEY = 'ff_hist_range';
@@ -53,6 +53,11 @@ function restOfPeriod(p, t, list) {
   var usual = days ? Math.max(0, spent) / days * daysBetween(t, p.end) : 0;
   return sched - schedDD + Math.max(schedDD, usual);
 }
+// diagonal stripes for money given to you (a canvas pattern; plain grey if the canvas can't make one)
+function hatch(C) {
+  try { var c = document.createElement('canvas'); c.width = c.height = 6; var g = c.getContext('2d'); g.fillStyle = C.paper || '#fff'; g.fillRect(0, 0, 6, 6);
+    g.strokeStyle = C.faint; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 6); g.lineTo(6, 0); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(5, 7); g.lineTo(7, 5); g.stroke(); return g.createPattern(c, 'repeat'); } catch (e) { return C.faint; }
+}
 function netSavingsData() {
   var r = roles(), totalPct = sumBy(DATA.FundAllocation || [], function (f) { return +f.pct; }), out = [];
   for (var i = histCount(UI.periodOffset) - 1; i >= 0; i--) {
@@ -65,7 +70,7 @@ function netSavingsData() {
     var inf = sumBy(list, function (tx) { return isInfra(tx, r) && pd(tx.date) <= cutoff ? +tx.amount : 0; });
     var free = sal > 0 ? Math.max(0, sal - inf) : BENCHMARK_SALARY - BENCHMARK_INFRA;
     var rest = p.end > t && p.start <= t ? restOfPeriod(p, t, list) : 0, sofar = T.netSaved;
-    out.push({ start:p.start, label:p.start.toLocaleDateString('en-GB', { month:'short' }), range:periodLabel(p), net:T.netSaved - rest, sofar:sofar, rest:rest, inv:Math.max(0, (T.financialInvesting || 0) + (T.threeA || 0)), target:Math.round(free * (totalPct > 0 ? totalPct / 100 : 0.2)), current:off === 0 });
+    out.push({ start:p.start, label:p.start.toLocaleDateString('en-GB', { month:'short' }), range:periodLabel(p), net:T.netSaved - rest, sofar:sofar, rest:rest, inv:Math.max(0, (T.financialInvesting || 0) + (T.threeA || 0)), gift:sumBy(list, function (tx) { return tx.type === 'income' && YEARLY_CATS[tx.category] && pd(tx.date) <= cutoff ? +tx.amount || 0 : 0; }), target:Math.round(free * (totalPct > 0 ? totalPct / 100 : 0.2)), current:off === 0 });
   }
   return out;
 }
@@ -75,16 +80,18 @@ function netSavingsChart() {
   var d = netSavingsData(), C = chartColors(), tk = histTicks(d.map(function (x) { return x.start; }), d.map(function (x) { return x.label; }));
   CHARTS.net = new Chart(el, {
     data:{ labels:d.map(function (x) { return x.label; }), datasets:[
-      // green: moved into investing or 3a; on top, what stayed as cash (red when the cash part is negative) (23.12.2026)
+      // green: moved into investing or 3a; hatched: money given to you; then what stayed as cash (red when negative) (23.12.2026)
       { type:'bar', label:'Invested', stack:'s', data:d.map(function (x) { return +x.inv.toFixed(2); }),
         backgroundColor:d.map(function (x) { return x.current ? 'color-mix(in srgb, ' + C.good + ' 55%, transparent)' : C.good; }), borderRadius:0, maxBarThickness:42 },
-      { type:'bar', label:'Cash kept', stack:'s', data:d.map(function (x) { return +(x.net - x.inv).toFixed(2); }),
-        backgroundColor:d.map(function (x) { return x.net - x.inv < 0 ? C.signal : (x.current ? C.faint : C.ink); }), borderRadius:0, maxBarThickness:42 }
+      { type:'bar', label:'Gift money', stack:'s', data:d.map(function (x) { return +x.gift.toFixed(2); }), backgroundColor:hatch(C), borderColor:C.faint, borderWidth:0.6, borderRadius:0, maxBarThickness:42 },
+      { type:'bar', label:'Cash kept', stack:'s', data:d.map(function (x) { return +(x.net - x.inv - x.gift).toFixed(2); }),
+        backgroundColor:d.map(function (x) { return x.net - x.inv - x.gift < 0 ? C.signal : (x.current ? C.faint : C.ink); }), borderRadius:0, maxBarThickness:42 }
     ]},
     options:{ responsive:true, maintainAspectRatio:false, layout:{ padding:{ left:4 } },
       plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:C.ink, cornerRadius:0, titleFont:{ family:'IBM Plex Mono' }, bodyFont:{ family:'IBM Plex Mono' },
-        callbacks:{ title:function (it) { return d[it[0].dataIndex].range; }, label:function (c) { var x = d[c.dataIndex]; return c.datasetIndex === 0 ? (x.inv > 0.5 ? 'Invested: ' + sw0(x.inv) : null) : 'Cash kept: ' + sw0(x.net - x.inv); },
-          footer:function (it) { var x = d[it[0].dataIndex]; return x.rest ? ['Expected by the end: ' + sw0(x.net), 'So far: ' + sw0(x.sofar) + ' · still to come: ' + sw0(x.rest)] : 'Saved: ' + sw0(x.net); } }, filter:function (it) { return it.datasetIndex === 1 || d[it.dataIndex].inv > 0.5; } } },
+        callbacks:{ title:function (it) { return d[it[0].dataIndex].range; }, label:function (c) { var x = d[c.dataIndex]; return c.datasetIndex === 0 ? 'Invested: ' + sw0(x.inv) : c.datasetIndex === 1 ? 'Gift money: ' + sw0(x.gift) : 'Cash kept: ' + sw0(x.net - x.inv - x.gift); },
+          footer:function (it) { var x = d[it[0].dataIndex]; var o = x.rest ? ['Expected by the end: ' + sw0(x.net), 'So far: ' + sw0(x.sofar) + ' · still to come: ' + sw0(x.rest)] : ['Saved: ' + sw0(x.net)];
+            if (x.gift > 0.5) o.push('Without gift money: ' + sw0(x.net - x.gift)); return o; } }, filter:function (it) { var x = d[it.dataIndex]; return it.datasetIndex === 2 || (it.datasetIndex === 0 ? x.inv : x.gift) > 0.5; } } },
       scales:{
         x:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, autoSkip:false, maxRotation:0, callback:function (v, i) { return tk[i]; } }, grid:{ display:false }, border:{ color:C.ink } },
         y:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, callback:function (v) { return sw0(v); } },

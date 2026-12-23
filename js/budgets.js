@@ -1,7 +1,7 @@
 // FlowFin · Budgets, budget check and the allowance planner.
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
 import { saveRow } from './api.js';
-import { $, esc, inPeriod, isSalary, lsGet, pd, periodAt, periodLabel, roles, toast, today, txs, ymd } from './core.js';
+import { $, daysBetween, esc, inPeriod, isSalary, lsGet, pd, periodAt, periodLabel, roles, toast, today, txs, ymd } from './core.js';
 import { fold, kpi, periodDay, sumBy, sw, sw0 } from './dashboard.js';
 import { seq } from './jobs.js';
 import { draw, topbar } from './nav.js';
@@ -125,6 +125,8 @@ function budgetCheckHTML() {
   var last3 = ps.slice(0, 3), finds = [];
   MARKET.forEach(function (m) {
     var amt = sumBy(txs().filter(function (tx) { return m.re.test(tx.description || '') && (tx.type === 'expense') && last3.some(function (p) { return inPeriod(tx, p); }); }), function (tx) { return +tx.amount || 0; }) / last3.length;
+    var lastC = txs().filter(function (tx) { return m.re.test(tx.description || '') && tx.type === 'expense'; }).reduce(function (x, tx) { return tx.date > x ? tx.date : x; }, '');
+    if (lastC && daysBetween(pd(lastC), today()) > 40) return;   // it stopped charging: nothing left to save there (23.12.2026)
     if (amt > m.market + 5) finds.push({ label:m.label, amt:amt, save:amt - m.market, note:m.note });
   });
   // lumpy costs worth a monthly set-aside

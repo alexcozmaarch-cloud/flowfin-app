@@ -17,7 +17,7 @@ function periodDays(p, t, dep) {
     var v = +tx.amount || 0, lab = dep.flowLabel(tx, dep.ov, dep.r), o = out[k] = out[k] || { personal:0, spec:0 };
     if (tx.type === 'income') return;
     if (tx.type === 'refund') { if (lab === 'spec') o.spec -= v; else if (lab === 'personal') o.personal -= v; return; }
-    if (lab === 'spec') o.spec += v; else if (['household', 'growth', 'stable'].indexOf(lab) < 0) o.personal += v;
+    if (lab === 'spec') o.spec += v; else if (['household', 'growth', 'stable', 'gifts'].indexOf(lab) < 0) o.personal += v;
   });
   return out;
 }
@@ -101,7 +101,9 @@ function cardHTML(c, title, word) {
 function burnHTML(m, lim, dep) {
   var p = m.now && m.now.p; if (!p) return '';
   var spec = catModel('spec', lim.spec.now, p, dep), pers = catModel('personal', lim.personal.now, p, dep);
-  return '<div class="bu-two">' + cardHTML(spec, 'Collectibles', 'cap') + cardHTML(pers, 'Personal', 'limit') + '</div>';
+  var g = m.now.f && m.now.f.gifts || 0, ph = cardHTML(pers, 'Personal', 'limit');
+  if (g > 0.5) ph = ph.replace(/<\/div>$/, '<div class="bu-trend"><span>Gifts this period: <b>' + w0(g) + '</b>, counted in the yearly gift pot (Budgets), not here.</span></div></div>');   // (23.12.2026)
+  return '<div class="bu-two">' + cardHTML(spec, 'Collectibles', 'cap') + ph + '</div>';
 }
 
 export { burnHTML, catModel };

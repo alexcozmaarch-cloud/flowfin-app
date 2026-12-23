@@ -1,5 +1,6 @@
 // FlowFin · One-time data jobs (run once per Sheet, flag set only after every save worked).
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
+import { cancelSettle } from './recurring.js';
 import { attachPending } from './owed.js';
 import { purgeBin } from './bin.js';
 import { writeDigestState } from './digest.js';
@@ -28,6 +29,7 @@ function runJobs() {
   [jobGoal3a2027, jobBudgets2027, jobFamily2027, jobCategories, jobGiftsCat, jobDeletePorsche, jobSubNotes, jobCollectiblesType, job3aPaid, jobJointAlways].forEach(function (job) {
     chain = chain.then(function () { return job(); }).catch(function (e) { toast('Setup step not saved yet (' + e.message + '); it will try again next time.'); });
   });
+  chain = chain.then(function () { return cancelSettle(); }).catch(function () {});   // subscriptions that stopped charging come off the cancel list (23.12.2026)
   return chain;
 }
 // Once the Sheet has a Category tab: fill it with the built-in list plus the subcategories you added (custom_subs)

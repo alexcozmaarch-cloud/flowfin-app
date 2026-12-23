@@ -696,7 +696,7 @@ details.fold>summary:hover h3{color:var(--muted)}
 .bh-dayhit{cursor:pointer}.bh-dayhit:focus{outline:none}.bh-dayhit:focus-visible rect:first-child{fill:var(--shade)}
 .bh-keys{display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px}
 .bh-keys span{display:inline-flex;gap:6px;align-items:center}.bh-keys .sw{width:12px;height:12px;display:inline-block}
-.sw.household{background:var(--s3)}.sw.sched{background:repeating-linear-gradient(45deg,var(--s3) 0 2px,var(--paper) 2px 5px)}
+.sw.household{background:var(--s3)}.sw.gifts{background:var(--s1)}.sw.sched{background:repeating-linear-gradient(45deg,var(--s3) 0 2px,var(--paper) 2px 5px)}
 .bh-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--rule)}
 .bh-tiles div{padding:10px 10px 6px 0;border-right:1px solid var(--rule);display:grid;gap:2px;min-width:0}.bh-tiles div:last-child{border-right:0}
 .bh-tiles b{font-size:17px;font-weight:500}.bh-tiles span{font-size:11.5px;color:var(--muted)}
@@ -1340,3 +1340,6 @@ details.fold>summary:hover h3{color:var(--muted)}
 .gocc .gb{height:6px;background:var(--s5);position:relative}.gocc .gb i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
 .grec{border-top:1px solid var(--rule);padding-top:8px;font-size:14px;color:var(--muted)}.grec b{color:var(--good);font-weight:500}
 .grule{font-size:13px;margin:0}
+/* cancel list on Home (23.12.2026) */
+.cxl .cxr{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:14px;padding:6px 0;border-bottom:1px solid var(--rule)}
+.cxl .cxr:last-of-type{border-bottom:0}.cxl .cxr>*{min-width:0}

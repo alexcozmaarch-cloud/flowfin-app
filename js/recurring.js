@@ -4,6 +4,7 @@ import { budgetMapFor, nextBudget } from './budgets.js';
 import { addDays, daysBetween, esc, pd, periodAt, periodModel, today, txs, ymd } from './core.js';
 import { creditCardModel, kpi, periodDay, sumBy, sw, sw0 } from './dashboard.js';
 import { catIco, ico, opt, setting } from './transactions.js';
+import { saveRow } from './api.js';
 
 // ─── Recurring items (detector ported from Base44, plus income and an "active" check) ─
 var INTERVALS = [
@@ -185,8 +186,8 @@ function recurringBody() {
     items.map(function (r, i) {
       var inflow = r.type === 'income' || r.type === 'refund';
       var status = r.tracked
-        ? '<select data-act="rstatus" data-id="' + esc(r.tracked.id) + '" aria-label="Status for ' + esc(r.name) + '">' + opt('active','Active',r.status) + opt('paused','Paused',r.status) + opt('cancelled','Cancelled',r.status) + '</select>'
-        : '<button class="navlink" data-act="rtrack" data-i="' + i + '">Track</button>';
+        ? '<select data-act="rstatus" data-id="' + esc(r.tracked.id) + '" aria-label="Status for ' + esc(r.name) + '">' + opt('active','Active',r.status) + opt('cancelling','To cancel',r.status) + opt('paused','Paused',r.status) + opt('cancelled','Cancelled',r.status) + '</select>'
+        : '<button class="navlink" data-act="rtrack" data-i="' + i + '">Track</button>' + (inflow ? '' : ' <button class="navlink" data-act="rcancel" data-i="' + i + '">Cancel it</button>');
       return '<div class="' + (r.status && r.status !== 'active' ? 'off' : '') + '"><span><b>' + catIco(r.category, r.subcategory) + ' ' + esc(r.name) + '</b><small>' + esc(r.subcategory || r.category || '') + ' · ' + r.frequency +
         (r.n ? ' · seen ' + r.n + '×' : '') + (r.conf === 'medium' ? ' · likely' : '') + (r.refunded ? ' · refunded each time' : '') + '</small></span>' +
         '<span class="num">' + (r.next ? periodDay(r.next) + (r.overdue ? ' <span class="tag sch">any day</span>' : r.waiting ? ' <span class="tag" title="This account’s lines reach ' + esc(periodDay(pd(r.importedTo))) + ' so far">not imported yet</span>' : '') : '—') + '</span>' +
@@ -249,4 +250,41 @@ function subsWatchHTML() {
   return h;
 }
 
-export { priceOf, importedTo, priceAlerts, priceAlertHTML, stillUsing, subsWatchHTML, INTERVALS, normDesc, median, addMonthsKeepDay, nextAfter, detectRecurring, trackedFor, recurringItems, upcomingItems, upcomingHTML, recurringBody };
+// ─── Cancel list (23.12.2026) ─────────────────────────────────────────────
+// A subscription you mark "To cancel" stays on Home until the statements show it stopped: two expected charges that
+// didn't come (with the account's lines reaching past them) mark it Cancelled. A charge after you marked it, or after
+// it was set to Cancelled, shows in red. Nothing is cancelled for you.
+function chargesOf(s) {
+  var w = normDesc(s.name).split(' ')[0]; if (!w) return [];
+  return txs().filter(function (tx) { return tx.type === 'expense' && pd(tx.date) <= today() && normDesc(tx.description).split(' ')[0] === w; })
+    .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+}
+function cancelWatch() {
+  var up = importedTo(), t = today(), out = [];
+  (DATA.Subscription || []).forEach(function (s) {
+    if (s.status !== 'cancelling' && s.status !== 'cancelled') return;
+    var ch = chargesOf(s); if (!ch.length) return;
+    var marked = String(s.cancel_marked || s.updated_date || '').slice(0, 10), last = ch[ch.length - 1];
+    var iv = INTERVALS.filter(function (v) { return v.label === s.frequency || (s.frequency === 'annual' && v.label === 'yearly'); })[0] || INTERVALS[1];
+    var reach = up[last.account || ''] ? pd(up[last.account || '']) : t, missed = 0, nx = nextAfter(pd(last.date), iv);
+    while (addDays(nx, iv.tol || 3) <= reach && missed < 3) { missed++; nx = nextAfter(nx, iv); }
+    var after = marked && last.date > marked;
+    if (s.status === 'cancelled' && !after) return;
+    out.push({ s:s, name:s.name, last:pd(last.date), lastAmt:+last.amount || 0, missed:missed, next:nx, charging:after, done:s.status === 'cancelling' && !after && missed >= 2 });
+  });
+  return out;
+}
+function cancelHTML() {
+  var W = cancelWatch(); if (!W.length) return '';
+  return '<section class="card cxl"><h3>To cancel<span class="r">' + W.length + ' on the list</span></h3>' + W.map(function (x) {
+    var st = x.charging ? '<span class="num neg">still charging</span>' : x.missed ? '<span class="num">no charge since</span>' : '<span class="num soon">next would be ' + periodDay(x.next) + '</span>';
+    return '<div class="cxr"><span class="tag ' + (x.charging ? 'ex' : '') + '">cancel</span><span>' + esc(x.name) + ' · last charge ' + periodDay(x.last) + (x.charging ? ' (' + sw(x.lastAmt) + ')' : '') + '</span>' + st + '</div>';
+  }).join('') + '<p class="soon" style="margin:6px 0 0">Two expected charges that don\u2019t come mark it as ended. Change it in Budgets › Recurring.</p></section>';
+}
+// once two expected charges didn't come, it is ended: Cancelled, and off the list
+function cancelSettle() {
+  var done = cancelWatch().filter(function (x) { return x.done; });
+  return done.reduce(function (ch, x) { return ch.then(function () { return saveRow('Subscription', Object.assign({}, x.s, { status:'cancelled', notes:((x.s.notes || '') + ' Ended: no charge since ' + ymd(x.last) + '.').trim() })); }); }, Promise.resolve()).then(function () { return done.length; });
+}
+
+export { cancelWatch, cancelHTML, cancelSettle, priceOf, importedTo, priceAlerts, priceAlertHTML, stillUsing, subsWatchHTML, INTERVALS, normDesc, median, addMonthsKeepDay, nextAfter, detectRecurring, trackedFor, recurringItems, upcomingItems, upcomingHTML, recurringBody };

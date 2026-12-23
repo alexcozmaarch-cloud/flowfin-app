@@ -131,7 +131,7 @@ function dashboardHTML() {
   // 9 · saved per period
   var nd = netSavingsData(), pos = nd.filter(function (x) { return x.net >= 0; }).length;
   h += fold('net', 'Saved per period', pos + ' of ' + nd.length + ' periods positive',
-    histSegHTML() + '<p class="chartnote">' + (nd.length > 13 ? sw0(sumBy(nd, function (x) { return x.net; })) + ' in total since ' + nd[0].start.getDate() + '.' + (nd[0].start.getMonth() + 1) + '.' + nd[0].start.getFullYear() + '. ' : '') + 'Income minus spending, cards at cost. Money moved into 3a or investing counts as saved and shows in green.</p><div class="chartbox" style="height:220px"><canvas id="chNet" role="img" aria-label="Net saved per period for the last ' + nd.length + ' periods"></canvas></div>', false);
+    histSegHTML() + '<p class="chartnote">' + (nd.length > 13 ? sw0(sumBy(nd, function (x) { return x.net; })) + ' in total since ' + nd[0].start.getDate() + '.' + (nd[0].start.getMonth() + 1) + '.' + nd[0].start.getFullYear() + '. ' : '') + 'Income minus spending, cards at cost. Money moved into 3a or investing counts as saved and shows in green. This period shows what it should end at, counting your usual spending for the days left.</p><div class="chartbox" style="height:220px"><canvas id="chNet" role="img" aria-label="Net saved per period for the last ' + nd.length + ' periods"></canvas></div>', false);
   h += '<button class="linkrow" data-nav="calendar"><h3>Calendar</h3><span class="r">' + calendarLine(UI.periodOffset) + ' ›</span></button>';
   h += '<button class="linkrow" data-nav="behaviour"><h3>Behaviour</h3><span class="r">' + behaviourLine() + ' ›</span></button>';
   h += '<button class="linkrow" data-nav="ideas"><h3>Ideas</h3><span class="r">' + ideasLine() + ' ›</span></button>';

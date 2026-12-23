@@ -1869,16 +1869,16 @@ module.exports = async function () {
     var c = pg.locator('section.bh-card').first(), t = await c.innerText();
     h.assert(/Where it went/.test(t) && /day \d+ of \d+/.test(t), 'title with day');
     h.eq(await c.locator('.bu-cat').count(), 2, 'collectibles and personal');
-    h.assert(/(Ahead of pace by|On track,|Over the cap by)/.test(t) && /(Ahead of pace by|On track,|Over the limit by)/.test(t.split(/PERSONAL/i)[1] || ''), 'answer in words: ' + t.slice(0, 300));
+    var tb = await c.locator('.bu-two').innerText();
+    h.assert(/(Ahead of pace by|On track,|Over the cap by)/.test(tb) && /(Ahead of pace by|On track,|Over the limit by)/.test(tb.split(/PERSONAL/i)[1] || ''), 'answer in words: ' + tb.slice(0, 300));
     h.assert(/spent/.test(t) && /(left|nothing left|ends today)/.test(t), 'spent and left');
     var parts = await pg.evaluate(function () { return import('/js/behaviour.js').then(function (b) { var m = b.behaviourModel(); return [m.now.f.specNet, m.now.f.personal]; }); });
-    var shown = (t.match(/([\d']+) spent/g) || []).map(function (x) { return +x.replace(/[^\d]/g, ''); });
+    var shown = (tb.match(/([\d']+) spent/g) || []).map(function (x) { return +x.replace(/[^\d]/g, ''); });
     h.eq(shown[0], Math.round(parts[0]), 'collectibles spent matches the period'); h.eq(shown[1], Math.round(parts[1]), 'personal spent matches');   // small charts have no labels (23.12.2026)
     h.eq(await c.locator('svg.bu-mini').count(), 2, 'a small chart beside the numbers in each card');
-    h.assert(await c.locator('details.bu-more').evaluate(function (d) { return d.open; }), 'Day by day open by default');
-    h.assert(await c.locator('[data-act=bhchart]').count() === 2 && await c.locator('.bh-legend').count() === 1, 'old chart and totals inside');
-    await c.locator('details.bu-more > summary').click(); await pg.waitForTimeout(300);
-    h.eq(await pg.evaluate(function () { return localStorage.getItem('ff_bhdays'); }), '0', 'closing it is remembered');
+    h.eq(await c.locator('details.bu-more').count(), 0, 'Day by day is always open, no fold');
+    h.assert(await c.locator('.bu-days [data-act=bhchart]').count() === 2 && await c.locator('.bu-days .bh-legend').count() === 1, 'old chart and totals first');
+    h.assert(await pg.evaluate(function () { var d = document.querySelector('.bu-days'), b = document.querySelector('.bu-two'); return !!(d && b && (d.compareDocumentPosition(b) & 4)); }), 'the two category charts come after it');
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
@@ -2119,6 +2119,13 @@ module.exports = async function () {
     h.eq(app.store.Transaction.gift1.subcategory, 'Gifts received', 'line moved to the new subcategory');
     h.assert(Object.values(app.store.Category || {}).some(function (c) { return c.category === 'Family Infrastructure' && c.subcategory === 'Gifts received'; }), 'subcategory saved to the Category tab');
     h.eq(await pay(), false, 'the gift no longer counts as pay');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Saved per period: a running period is shown at what it should end at, invested money apart', async function () {
+    var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
+    var r = await pg.evaluate(async function () { var CH = await import('./js/charts.js'), d = CH.netSavingsData(); return { cur: d[d.length - 1], past: d[d.length - 2] }; });
+    h.assert(r.cur.current && r.cur.rest >= 0 && Math.abs(r.cur.sofar - r.cur.rest - r.cur.net) < 0.01, 'expected = so far − still to come: ' + JSON.stringify(r.cur));
+    h.assert(!r.past.rest && r.past.inv >= 0, 'finished periods unchanged');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('every module’s imports and names resolve', async function () { require('./lint.js')(h); });

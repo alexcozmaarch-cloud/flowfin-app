@@ -2,7 +2,7 @@
 // wealth by risk, the safety net and 3a. Approved 20.11.2026 (mockup "FlowFin Behaviour Tab", version 3).
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
 import { saveSetting } from './settings.js';
-import { $, addDays, chf0, lsGet, ownShare as acctShare, daysBetween, esc, inPeriod, isInfra, isSalary, monthlyAverages, pd, periodAt, periodFor, periodLabel, roles, today, txs, ymd } from './core.js';
+import { $, addDays, chf0, ownShare as acctShare, daysBetween, esc, inPeriod, isInfra, isSalary, monthlyAverages, pd, periodAt, periodFor, periodLabel, roles, today, txs, ymd } from './core.js';
 import { topbar } from './nav.js';
 import { saveMany, setting, tagsOf } from './transactions.js';
 import { normDesc, recurringItems } from './recurring.js';
@@ -10,8 +10,6 @@ import { accounts, acctType, isLiab, mkey, monthDate, monthSnaps, snapsByEntry, 
 import { holdingsValue } from './holdings.js';
 import { limits as wiLimits, whatIfHTML } from './whatif.js';
 import { burnHTML } from './burnup.js';
-// Day by day is open unless you closed it; the choice is remembered on this phone (23.12.2026)
-function daysOpen() { return UI.bhDaysOpen !== undefined ? UI.bhDaysOpen : lsGet('ff_bhdays') !== '0'; }
 
 // ─── the rules (from the 20.11.2026 conversation) ─────────────────────────
 var CAP = { start:'2026-11-10', pct:9, min:5, max:12, step:0.5, maxBuys:8 };   // % of take-home; at most 8 purchases a period
@@ -355,8 +353,7 @@ function behaviourHTML() {
   // answer first, one burn-up chart per category (bookmarked 16.12., built 17.12.2026); the detailed chart folds under it
   var nowDay = Math.min(daysBetween(now.p.start, today()) + 1, daysBetween(now.p.start, now.p.end) + 1);
   h += '<section class="card bh-card"><h3>Where it went <span class="r">this period · ' + periodDay(now.p.start) + '–' + periodDay(now.p.end) + ' · day ' + nowDay + ' of ' + (daysBetween(now.p.start, now.p.end) + 1) + '</span></h3>' +
-    burnHTML(m, wiLimits(m), { spendByDay:spendByDay, movingAvg:movingAvg, flowLabel:flowLabel, first:firstTxDay(), ov:m.ov, r:roles() }) +
-    '<details class="bu-more" data-act="bhdays"' + (daysOpen() ? ' open' : '') + '><summary>Day by day: every purchase, the 30/90-day averages and the totals</summary>' +
+    '<div class="bu-more bu-days"><h4 class="bu-dh">Day by day: every purchase, the 30/90-day averages and the totals</h4>' +   // always open, first (23.12.2026)
     '<div class="bu-moreh"><span class="seg2" role="radiogroup" aria-label="Chart"><button role="radio" aria-checked="' + !mixView + '" class="' + (mixView ? '' : 'on') + '" data-act="bhchart" data-v="days">Day by day</button>' +
     '<button role="radio" aria-checked="' + mixView + '" class="' + (mixView ? 'on' : '') + '" data-act="bhchart" data-v="mix">Mix by week</button></span></div>' +
     (mixView ? mixHTML(m.daily) : daysHTML(m.daily, m)) +
@@ -370,7 +367,8 @@ function behaviourHTML() {
     }).join('') + '</div>' +
     '<p class="soon">Take-home ' + chf0(take) + (f.expected && !avgView ? ' (your average until this period’s salary arrives)' : '') + (f.householdExpected && !avgView ? '; household is your usual transfer until it goes out' : '') + '. After the household, ' + chf0(take - src.household) + ' is yours to steer' +
     (take - src.household > 0 ? '; collectibles take ' + pct0((avgView ? src.specNet : f.specNet) / (take - src.household) * 100) + ' of it.' : '.') +
-    (avgView ? ' Average of the last ' + m.n + ' periods with a salary.' : '') + '</p></details></section>';
+    (avgView ? ' Average of the last ' + m.n + ' periods with a salary.' : '') + '</p></div>' +
+    burnHTML(m, wiLimits(m), { spendByDay:spendByDay, movingAvg:movingAvg, flowLabel:flowLabel, first:firstTxDay(), ov:m.ov, r:roles() }) + '</section>';
 
   h += whatIfHTML(m, { spendByDay:spendByDay, movingAvg:movingAvg, first:firstTxDay(), ov:m.ov, r:roles() });   // what if I buy… (16.12.2026)
   // 2 · collectibles cap

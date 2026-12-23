@@ -63,7 +63,7 @@ function chartSVG(c, col, ok, word) {
 
 // the small version beside the numbers: no labels, same lines (23.12.2026)
 function miniSVG(c, col, ok) {
-  var W = 112, T = 4, B = 46, N = c.N, x = function (d) { return d / N * W; };
+  var W = 320, T = 6, B = 74, N = c.N, x = function (d) { return d / N * W; };
   var mx = Math.max(c.limit * 1.12, c.spent * 1.08, Math.min(c.end, c.limit * 1.6) * 1.04, 1), y = function (v) { return B - Math.min(v, mx) / mx * (B - T); };
   var top = c.cum.map(function (v, d) { return x(d).toFixed(1) + ',' + y(v).toFixed(1); }), g = '';
   g += '<line x1="0" x2="' + W + '" y1="' + y(c.limit).toFixed(1) + '" y2="' + y(c.limit).toFixed(1) + '" stroke="var(--signal)" stroke-dasharray="2 2" stroke-width=".8"/>';
@@ -72,7 +72,7 @@ function miniSVG(c, col, ok) {
   g += '<polyline points="' + top.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round"/>' +
     '<circle cx="' + x(c.n).toFixed(1) + '" cy="' + y(c.spent).toFixed(1) + '" r="2" fill="' + col + '"/>' +
     '<line x1="0" x2="' + W + '" y1="' + B + '" y2="' + B + '" stroke="var(--ink)" stroke-width=".8"/>';
-  return '<svg class="bu-mini" viewBox="0 0 ' + W + ' 48" role="img" aria-label="' + w0(c.spent) + ' spent so far against the pace line to ' + w0(c.limit) + '">' + g + '</svg>';
+  return '<svg class="bu-mini" viewBox="0 0 ' + W + ' 78" role="img" aria-label="' + w0(c.spent) + ' spent so far against the pace line to ' + w0(c.limit) + '">' + g + '</svg>';
 }
 
 function sparkSVG(pts, col) {

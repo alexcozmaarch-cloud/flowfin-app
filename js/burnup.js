@@ -61,6 +61,20 @@ function chartSVG(c, col, ok, word) {
   return '<svg viewBox="0 0 ' + (W + R) + ' ' + (B + 20) + '" role="img" aria-label="' + w0(c.spent) + ' spent so far against the pace line to ' + w0(c.limit) + '">' + g + '</svg>';
 }
 
+// the small version beside the numbers: no labels, same lines (23.12.2026)
+function miniSVG(c, col, ok) {
+  var W = 112, T = 4, B = 46, N = c.N, x = function (d) { return d / N * W; };
+  var mx = Math.max(c.limit * 1.12, c.spent * 1.08, Math.min(c.end, c.limit * 1.6) * 1.04, 1), y = function (v) { return B - Math.min(v, mx) / mx * (B - T); };
+  var top = c.cum.map(function (v, d) { return x(d).toFixed(1) + ',' + y(v).toFixed(1); }), g = '';
+  g += '<line x1="0" x2="' + W + '" y1="' + y(c.limit).toFixed(1) + '" y2="' + y(c.limit).toFixed(1) + '" stroke="var(--signal)" stroke-dasharray="2 2" stroke-width=".8"/>';
+  g += '<line x1="0" y1="' + B + '" x2="' + W + '" y2="' + y(c.limit).toFixed(1) + '" stroke="var(--muted)" stroke-width=".8"/>';
+  if (c.daysLeft > 0) g += '<line x1="' + x(c.n).toFixed(1) + '" y1="' + y(c.spent).toFixed(1) + '" x2="' + W + '" y2="' + y(Math.min(mx, c.end)).toFixed(1) + '" stroke="' + col + '" stroke-dasharray="2 2" stroke-width=".8"/>';
+  g += '<polyline points="' + top.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<circle cx="' + x(c.n).toFixed(1) + '" cy="' + y(c.spent).toFixed(1) + '" r="2" fill="' + col + '"/>' +
+    '<line x1="0" x2="' + W + '" y1="' + B + '" y2="' + B + '" stroke="var(--ink)" stroke-width=".8"/>';
+  return '<svg class="bu-mini" viewBox="0 0 ' + W + ' 48" role="img" aria-label="' + w0(c.spent) + ' spent so far against the pace line to ' + w0(c.limit) + '">' + g + '</svg>';
+}
+
 function sparkSVG(pts, col) {
   if (pts.length < 2) return '';
   var mx = Math.max.apply(null, pts), mn = Math.min.apply(null, pts), rg = mx - mn || 1;
@@ -76,11 +90,11 @@ function cardHTML(c, title, word) {
   var trend = '';
   if (c.usual > 0.5) {
     var pc = Math.round((c.now30 / c.usual - 1) * 100);
-    trend = '<div class="bu-trend">' + sparkSVG(c.spark, pc > 5 ? 'var(--signal)' : 'var(--ink)') + '<span>' + (Math.abs(pc) <= 5 ? 'About your usual' : pc < 0 ? 'Slower than usual' : 'Faster than usual') +
-      ': <b>' + w0(c.now30) + '</b> a day over 30 days vs your usual <b>' + w0(c.usual) + '</b>' + (Math.abs(pc) > 5 ? ' (' + (pc > 0 ? '+' : '−') + Math.abs(pc) + '%)' : '') + '</span></div>';
+    trend = '<div class="bu-trend"><span>' + (Math.abs(pc) <= 5 ? 'About your usual' : pc < 0 ? 'Slower than usual' : 'Faster than usual') +
+      ': <b>' + w0(c.now30) + '</b> a day vs usual <b>' + w0(c.usual) + '</b>' + (Math.abs(pc) > 5 ? ' (' + (pc > 0 ? '+' : '−') + Math.abs(pc) + '%)' : '') + '</span></div>';
   }
   return '<div class="bu-cat"><div class="bu-k"><span>' + title + '</span><span>' + word + ' ' + w0(c.limit) + '</span></div>' +
-    '<div class="bu-head ' + (ok ? 'ok' : 'over') + '">' + head + '</div><div class="bu-sub">' + sub + '</div>' + chartSVG(c, col, ok, word) + trend + '</div>';
+    '<div class="bu-head ' + (ok ? 'ok' : 'over') + '">' + head + '</div><div class="bu-row"><div class="bu-sub">' + sub + '</div>' + miniSVG(c, col, ok) + '</div>' + trend + '</div>';
 }
 
 // m = behaviourModel(), lim = limits(m) from whatif.js, dep = { spendByDay, movingAvg, first, ov, r }

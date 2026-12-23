@@ -7,7 +7,7 @@ import { sumBy, sw0 } from './dashboard.js';
 function chartColors() {
   var css = getComputedStyle(document.documentElement);
   var g = function (n) { return css.getPropertyValue(n).trim(); };
-  return { ink:g('--ink'), muted:g('--muted'), faint:g('--faint'), rule:g('--rule'), signal:g('--signal') };
+  return { ink:g('--ink'), muted:g('--muted'), faint:g('--faint'), rule:g('--rule'), signal:g('--signal'), good:g('--good') };
 }
 // ─── one range for the period charts (Saved per period, Trends, Per period): 1y · 2y · All (16.12.2026) ─
 var HIST_KEY = 'ff_hist_range';
@@ -48,7 +48,7 @@ function netSavingsData() {
     var sal = sumBy(list, function (tx) { return isSalary(tx, r) && pd(tx.date) <= cutoff ? +tx.amount : 0; });
     var inf = sumBy(list, function (tx) { return isInfra(tx, r) && pd(tx.date) <= cutoff ? +tx.amount : 0; });
     var free = sal > 0 ? Math.max(0, sal - inf) : BENCHMARK_SALARY - BENCHMARK_INFRA;
-    out.push({ start:p.start, label:p.start.toLocaleDateString('en-GB', { month:'short' }), range:periodLabel(p), net:T.netSaved, target:Math.round(free * (totalPct > 0 ? totalPct / 100 : 0.2)), current:off === 0 });
+    out.push({ start:p.start, label:p.start.toLocaleDateString('en-GB', { month:'short' }), range:periodLabel(p), net:T.netSaved, inv:Math.max(0, (T.financialInvesting || 0) + (T.threeA || 0)), target:Math.round(free * (totalPct > 0 ? totalPct / 100 : 0.2)), current:off === 0 });
   }
   return out;
 }
@@ -58,15 +58,19 @@ function netSavingsChart() {
   var d = netSavingsData(), C = chartColors(), tk = histTicks(d.map(function (x) { return x.start; }), d.map(function (x) { return x.label; }));
   CHARTS.net = new Chart(el, {
     data:{ labels:d.map(function (x) { return x.label; }), datasets:[
-      { type:'bar', label:'Net saved', data:d.map(function (x) { return +x.net.toFixed(2); }),
-        backgroundColor:d.map(function (x) { return x.net < 0 ? C.signal : (x.current ? C.faint : C.ink); }), borderRadius:0, maxBarThickness:42 }
+      // green: moved into investing or 3a; on top, what stayed as cash (red when the cash part is negative) (23.12.2026)
+      { type:'bar', label:'Invested', stack:'s', data:d.map(function (x) { return +x.inv.toFixed(2); }),
+        backgroundColor:d.map(function (x) { return x.current ? 'color-mix(in srgb, ' + C.good + ' 55%, transparent)' : C.good; }), borderRadius:0, maxBarThickness:42 },
+      { type:'bar', label:'Cash kept', stack:'s', data:d.map(function (x) { return +(x.net - x.inv).toFixed(2); }),
+        backgroundColor:d.map(function (x) { return x.net - x.inv < 0 ? C.signal : (x.current ? C.faint : C.ink); }), borderRadius:0, maxBarThickness:42 }
     ]},
     options:{ responsive:true, maintainAspectRatio:false, layout:{ padding:{ left:4 } },
       plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:C.ink, cornerRadius:0, titleFont:{ family:'IBM Plex Mono' }, bodyFont:{ family:'IBM Plex Mono' },
-        callbacks:{ title:function (it) { return d[it[0].dataIndex].range; }, label:function (c) { return 'Saved: ' + sw0(c.raw) + (d[c.dataIndex].current ? ' (so far)' : ''); } } } },
+        callbacks:{ title:function (it) { return d[it[0].dataIndex].range; }, label:function (c) { var x = d[c.dataIndex]; return c.datasetIndex === 0 ? (x.inv > 0.5 ? 'Invested: ' + sw0(x.inv) : null) : 'Cash kept: ' + sw0(x.net - x.inv); },
+          footer:function (it) { var x = d[it[0].dataIndex]; return 'Saved: ' + sw0(x.net) + (x.current ? ' (so far)' : ''); } }, filter:function (it) { return it.datasetIndex === 1 || d[it.dataIndex].inv > 0.5; } } },
       scales:{
-        x:{ ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, autoSkip:false, maxRotation:0, callback:function (v, i) { return tk[i]; } }, grid:{ display:false }, border:{ color:C.ink } },
-        y:{ ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, callback:function (v) { return sw0(v); } },
+        x:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, autoSkip:false, maxRotation:0, callback:function (v, i) { return tk[i]; } }, grid:{ display:false }, border:{ color:C.ink } },
+        y:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, callback:function (v) { return sw0(v); } },
             grid:{ color:function (c) { return c.tick.value === 0 ? C.ink : C.rule; } }, border:{ display:false } }
       } }
   });

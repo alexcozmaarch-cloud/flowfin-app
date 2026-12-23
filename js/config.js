@@ -48,7 +48,7 @@ var NAV = [
   { label:'Markets',  items:[['markets','Signals']] },   // signal track record (18.12.2026)
   { label:'App',      items:[['settings','Settings']] }
 ];
-var APP_VERSION = '23.12.2026 · 2';   // shown in Settings so you can check the phone has the latest
+var APP_VERSION = '23.12.2026 · 3';   // shown in Settings so you can check the phone has the latest
 var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['ideas','Ideas'],['wealth','Wealth'],['more','More']];
 // behind “More” on phones (2.12.2026: Ideas moved into the bar)
 var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['joint','Joint account'],['markets','Markets'],['settings','Settings']];

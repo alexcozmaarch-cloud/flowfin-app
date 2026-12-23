@@ -49,7 +49,7 @@ function riskLabel(e, ov) {
   ov = ov || overrides();
   if (ov['a:' + e.id]) return ov['a:' + e.id];
   var t = e.account_type, kind = acctType(t)[1];
-  if (/the child/i.test(e.name || '')) return 'out';          // your daughter's portfolio is hers
+  if (/\bkids?\b|\bchild|\bjunior\b|\b(for|pentru|für|pour)\s+\p{Lu}/u.test(e.name || '')) return 'out';   // a portfolio held for a child is theirs (no names in code, 23.12.2026)
   if (kind === 'liab' || kind === 'physical') return 'out';  // home, mortgage, car: not counted
   if (kind === 'cash') return 'safe';
   if (t === 'third_pillar') return 'stable';

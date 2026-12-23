@@ -13,6 +13,7 @@ var UI = { page:'dashboard', periodOffset:0, sync:'idle', syncMsg:'', lastSync:n
            tx:{ scope:'period', q:'', type:'', category:'', account:'', sub:'', from:'', to:'', tag:'', dayToDay:false } };
 var CHARTS = {};
 var START_DAY = 10;
+var YEARLY_CATS = { 'Gifts':1 };   // budgeted per calendar year, not per period (23.12.2026)
 var EXPECTED_HOUSEHOLD_EXPENSE = 6700;
 var BENCHMARK_SALARY = 8500, BENCHMARK_INFRA = 6700;
 var HIST_MONTHS = 6;
@@ -22,20 +23,22 @@ var CATEGORIES = {
   'Personal Cash':['Lunches','Dinners','Drinks','Coffees','Snacks','Transportation','Hobbies','Subscriptions','Entertainment','Presents','Cash','Extras'],
   'Retirement 3a':[],
   'Financial Investing':['ETF Investing','Forex Investing','Funds','Kids savings'],
-  'Collectibles':['TCG Investing']
+  'Collectibles':['TCG Investing'],
+  'Gifts':['Christmas','Birthdays','Flowers','Kids','Other','Gifts received']   // its own category with a yearly pot (23.12.2026)
 };
 // The list above is the starting point. Once the Sheet has a Category tab, the categories come from there
 // (CATEGORIES is refilled in place on every load), and new subcategories are saved there too.
 var BUILTIN_CATEGORIES = JSON.parse(JSON.stringify(CATEGORIES));
-var CAT_COLOR = { 'Family Infrastructure':'var(--c-infra)', 'Personal Cash':'var(--c-personal)', 'Retirement 3a':'var(--c-3a)', 'Financial Investing':'var(--c-fin)', 'Collectibles':'var(--c-coll)' };
+var CAT_COLOR = { 'Family Infrastructure':'var(--c-infra)', 'Personal Cash':'var(--c-personal)', 'Retirement 3a':'var(--c-3a)', 'Financial Investing':'var(--c-fin)', 'Collectibles':'var(--c-coll)', 'Gifts':'var(--ink)' };
 // Line icons as in Base44 (Lucide set, same subcategory mapping), coloured by category, no background
 var SUB_ICON = { 'Mortgage':'house', 'Utilities':'zap', 'Groceries':'shopping-cart', 'Insurance':'shield', 'Transportation':'car', 'Childcare':'baby',
   'Activities':'trophy', 'Vacations':'plane', 'General Household':'wrench', 'Lunches':'salad', 'Dinners':'utensils', 'Drinks':'beer', 'Coffees':'coffee',
   'Snacks':'popcorn', 'Hobbies':'palette', 'Subscriptions':'smartphone', 'Entertainment':'clapperboard', 'Presents':'gift', 'Cash':'banknote',
   'Extras':'shopping-bag', 'ETF Investing':'trending-up', 'Forex Investing':'arrow-left-right', 'TCG Investing':'layers', 'Funds':'wallet', 'Kids savings':'piggy-bank',
-  'Gifts received':'gift', 'Extra to joint':'hand-coins' };
-var CAT_ICON = { 'Holidays':'plane', 'Family Infrastructure':'house', 'Personal Cash':'wallet', 'Retirement 3a':'landmark', 'Financial Investing':'trending-up', 'Collectibles':'layers' };
-var CAT_TINT = { 'Family Infrastructure':'#2563EB', 'Personal Cash':'#D97706', 'Retirement 3a':'#7C3AED', 'Financial Investing':'#059669', 'Collectibles':'#E11D48' };
+  'Gifts received':'hand-coins', 'Extra to joint':'hand-coins',
+  'Christmas':'gift', 'Birthdays':'cake', 'Flowers':'flower', 'Kids':'baby', 'Other':'gift' };
+var CAT_ICON = { 'Holidays':'plane', 'Family Infrastructure':'house', 'Personal Cash':'wallet', 'Retirement 3a':'landmark', 'Financial Investing':'trending-up', 'Collectibles':'layers', 'Gifts':'gift' };
+var CAT_TINT = { 'Family Infrastructure':'#2563EB', 'Personal Cash':'#D97706', 'Retirement 3a':'#7C3AED', 'Financial Investing':'#059669', 'Collectibles':'#E11D48', 'Gifts':'#121413' };
 var ACCT_ICON = { current_account:'landmark', savings_account:'piggy-bank', investment_account:'trending-up', third_pillar:'landmark', private_pension:'user', tcg_investments:'layers',
   real_estate:'house', vehicle:'car', loan:'credit-card', mortgage:'house', credit_card_debt:'credit-card', other_liability:'credit-card' };
 var TYPES = [['expense','Expense'],['income','Income'],['refund','Refund'],['investment','Investment']];
@@ -48,7 +51,7 @@ var NAV = [
   { label:'Markets',  items:[['markets','Signals']] },   // signal track record (18.12.2026)
   { label:'App',      items:[['settings','Settings']] }
 ];
-var APP_VERSION = '23.12.2026 · 4';   // shown in Settings so you can check the phone has the latest
+var APP_VERSION = '23.12.2026 · 5';   // shown in Settings so you can check the phone has the latest
 var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['ideas','Ideas'],['wealth','Wealth'],['more','More']];
 // behind “More” on phones (2.12.2026: Ideas moved into the bar)
 var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['joint','Joint account'],['markets','Markets'],['settings','Settings']];

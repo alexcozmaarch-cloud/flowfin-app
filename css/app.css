@@ -1327,3 +1327,16 @@ details.fold>summary:hover h3{color:var(--muted)}
 .st-next{border:1px solid var(--ink);padding:8px 10px;font-size:13.5px}
 .st-due{margin:8px 0 0;font-size:13.5px;border-left:3px solid var(--signal);padding-left:8px}
 .bcap{margin:6px 0 0;font-size:13px}
+
+/* Gifts: yearly pot on Budgets (23.12.2026) */
+.gcard{display:grid;gap:10px}
+.gbar{height:10px;background:var(--s5);position:relative}.gbar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}.gbar i.over{background:var(--signal)}
+.gbar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--signal)}
+.glab{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.gmonths{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;align-items:end;height:64px;border-bottom:1px solid var(--ink)}
+.gmonths i{display:block;background:var(--s3)}.gmonths i.now{background:var(--ink)}
+.gml{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;font-size:10px;color:var(--muted);text-align:center}
+.gocc{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;font-size:14px;align-items:center}
+.gocc .gb{height:6px;background:var(--s5);position:relative}.gocc .gb i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.grec{border-top:1px solid var(--rule);padding-top:8px;font-size:14px;color:var(--muted)}.grec b{color:var(--good);font-weight:500}
+.grule{font-size:13px;margin:0}

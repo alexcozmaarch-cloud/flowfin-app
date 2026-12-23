@@ -9,6 +9,7 @@ import { recurringBody } from './recurring.js';
 import { capHistory, CAP } from './behaviour.js';
 import { setting } from './transactions.js';
 import { catIco, ico } from './transactions.js';
+import { giftsCardHTML } from './gifts.js';
 
 // ─── Budgets (shared by the Budgets page and the dashboard gauges) ────────
 // Spend = expense + investment rows in the category minus refunds in it, whole period (scheduled included).
@@ -53,8 +54,8 @@ function capFor(p) {
 }
 function budgetRows(offset) {
   var p = periodAt(offset), prev = periodAt(offset - 1), map = budgetMapFor(p);
-  var cats = Object.keys(CATEGORIES);
-  Object.keys(map).forEach(function (c) { if (cats.indexOf(c) < 0) cats.push(c); });
+  var cats = Object.keys(CATEGORIES).filter(function (c) { return !YEARLY_CATS[c]; });   // gifts have a yearly pot of their own
+  Object.keys(map).forEach(function (c) { if (cats.indexOf(c) < 0 && !YEARLY_CATS[c]) cats.push(c); });
   return cats.map(function (c) {
     var b = map[c] || null, base = b ? +b.monthly_limit || 0 : 0, roll = b && truthy(b.rollover_enabled);
     var cap = c === 'Collectibles' ? capFor(p) : null;
@@ -282,7 +283,7 @@ function budgetsHTML() {
     }
     h += '</section>';
   });
-  return h + recurringBody();
+  return h + giftsCardHTML() + recurringBody();
 }
 
 function saveBudget(cat, patch) {

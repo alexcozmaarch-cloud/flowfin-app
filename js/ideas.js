@@ -406,13 +406,17 @@ function syncInbox_(force) {
       var fresh = txrows.filter(function (t) { if (!t || !t.id || have[t.id]) return false; have[t.id] = 1; return true; });   // once each, also within this batch
       for (var ci = 0; ci < fresh.length; ci += 200) (function (part) { chain = chain.then(function () { return saveMany('Transaction', part); }); })(fresh.slice(ci, ci + 200));
     }
+    var fixRows = [];
     txfix.forEach(function (f) {   // only category, subcategory and type change; a line that isn't there is skipped
       var tx = (DATA.Transaction || []).filter(function (t) { return t.id === f.id; })[0]; if (!tx) return;
       var up = {}; ['category', 'subcategory', 'type'].forEach(function (k) { if (f[k] !== undefined && f[k] !== tx[k]) up[k] = f[k]; });
       var fc = f.category || tx.category, fs = f.subcategory;   // a new subcategory is added to the Category tab first (23.12.2026)
+      if (fc && !CATEGORIES[fc] && f.category) { CATEGORIES[fc] = []; chain = chain.then(function () { return saveRow('Category', { category:fc, subcategory:'', sort:900 }); }); }   // a new category (23.12.2026)
       if (fs && CATEGORIES[fc] && CATEGORIES[fc].indexOf(fs) < 0) { CATEGORIES[fc].push(fs); chain = chain.then(function () { return saveRow('Category', { category:fc, subcategory:fs, sort:CATEGORIES[fc].length }); }); }
-      if (Object.keys(up).length) chain = chain.then(function () { return saveRow('Transaction', Object.assign({}, tx, up)); });
+      if (Object.keys(up).length) fixRows.push(Object.assign({}, tx, up));
     });
+    if (fixRows.length > 3 && (UI.api || 1) >= 2) chain = chain.then(function () { return saveMany('Transaction', fixRows); });   // many lines in one go (23.12.2026)
+    else fixRows.forEach(function (row) { chain = chain.then(function () { return saveRow('Transaction', row); }); });
     rules.forEach(function (r) {   // a rule with the same match text is not added twice
       if (!r || !String(r.match || '').trim()) return;
       if ((DATA.Rule || []).some(function (x) { return String(x.match || '').trim().toLowerCase() === String(r.match).trim().toLowerCase(); })) return;

@@ -2074,7 +2074,7 @@ module.exports = async function () {
     await app.ctx.close();
     var app2 = await h.openApp({ data: data }); await app2.page.waitForTimeout(800);
     var rows = Object.values(app2.store.Category);
-    h.eq(rows.length, 31, 'rows in the tab (5 categories + 26 subcategories, Kids savings added 22.12.2026)');
+    h.eq(rows.length, 38, 'rows in the tab (6 categories + 32 subcategories; Kids savings 22.12., Gifts 23.12.2026)');
     h.eq(rows.filter(function (r) { return r.category === 'Family Infrastructure' && r.subcategory === 'Mortgage'; }).length, 1, 'duplicate rows');
     h.noErrors(app2); await app2.ctx.close();
   });
@@ -2126,6 +2126,22 @@ module.exports = async function () {
     var r = await pg.evaluate(async function () { var CH = await import('./js/charts.js'), d = CH.netSavingsData(); return { cur: d[d.length - 1], past: d[d.length - 2] }; });
     h.assert(r.cur.current && r.cur.rest >= 0 && Math.abs(r.cur.sofar - r.cur.rest - r.cur.net) < 0.01, 'expected = so far − still to come: ' + JSON.stringify(r.cur));
     h.assert(!r.past.rest && r.past.inv >= 0, 'finished periods unchanged');
+    h.noErrors(app); await app.ctx.close();
+  });
+  await h.test('Gifts: own category, yearly pot from the two years before, received money shown apart, not a period budget', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), t = new Date(), y = t.getFullYear(), ymd = require('./demo-data').ymd;
+    data.Transaction.push({ id: 'old0', date: (y - 2) + '-01-02', description: 'old line', category: 'Personal Cash', subcategory: 'Lunches', amount: 10, type: 'expense', account: 'debit_card' });
+    [[y - 2, 1000], [y - 1, 1210]].forEach(function (x, i) { data.Transaction.push({ id: 'gp' + i, date: x[0] + '-12-05', description: 'Present', category: 'Gifts', subcategory: 'Christmas', amount: x[1], type: 'expense', account: 'debit_card' }); });
+    data.Transaction.push({ id: 'gn', date: ymd(t), description: 'Flowers', category: 'Gifts', subcategory: 'Flowers', amount: 40, type: 'expense', account: 'debit_card' });
+    data.Transaction.push({ id: 'gr', date: ymd(t), description: 'A RELATIVE', category: 'Gifts', subcategory: 'Gifts received', amount: 300, type: 'income', account: 'debit_card' });
+    var app = await h.openApp({ data: data, hash: 'budgets', phone: true }), pg = app.page; await h.settled(app, 10000);
+    var r = await pg.evaluate(async function (y) { var G = await import('./js/gifts.js'), B = await import('./js/budgets.js'); return { pot: G.giftPot(y), yr: G.giftYear(y), rows: B.budgetRows(0).map(function (x) { return x.cat; }) }; }, y);
+    h.eq(r.pot, 1150, 'average of 1,000 and 1,210 rounded up to 50');
+    h.eq(Math.round(r.yr.spent), 40, 'given this year'); h.eq(Math.round(r.yr.received), 300, 'received apart');
+    h.assert(r.rows.indexOf('Gifts') < 0, 'not a period budget row');
+    var c = await pg.innerText('.gcard');
+    h.assert(/Gifts · \d{4}/i.test(c) && /Yearly pot 1.150/i.test(c) && /Received this year/.test(c) && /Flowers/.test(c), 'card: ' + c.slice(0, 300));
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
   await h.test('every module’s imports and names resolve', async function () { require('./lint.js')(h); });

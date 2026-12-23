@@ -25,7 +25,7 @@ function runJobs() {
   var chain = Promise.resolve();
   purgeBin(); attachPending();
   chain = chain.then(function () { return writeDigestState(); }).catch(function () {});
-  [jobGoal3a2027, jobBudgets2027, jobFamily2027, jobCategories, jobDeletePorsche, jobSubNotes, jobCollectiblesType, job3aPaid, jobJointAlways].forEach(function (job) {
+  [jobGoal3a2027, jobBudgets2027, jobFamily2027, jobCategories, jobGiftsCat, jobDeletePorsche, jobSubNotes, jobCollectiblesType, job3aPaid, jobJointAlways].forEach(function (job) {
     chain = chain.then(function () { return job(); }).catch(function (e) { toast('Setup step not saved yet (' + e.message + '); it will try again next time.'); });
   });
   return chain;
@@ -47,6 +47,18 @@ function jobCategories() {
     DATA.Category = (DATA.Category || []).concat(j.rows || rows); applyCategories(); persistCache();
     return saveSetting(key, '1');
   }).then(function () { toast('Categories moved to the Sheet (Category tab)'); draw(); });
+}
+// 23.12.2026: Gifts became a category of its own; write it and its subcategories into the Category tab once
+function jobGiftsCat() {
+  var key = 'job_gifts_cat_2312';
+  if (!UI.catTable || (UI.api || 1) < 2 || done(key) || !done('job_categories_sheet')) return;
+  var have = {}, n = 0; (DATA.Category || []).forEach(function (r) { have[r.category + '|' + (r.subcategory || '')] = 1; n = Math.max(n, +r.sort || 0); });
+  var rows = [''].concat(BUILTIN_CATEGORIES.Gifts || []).filter(function (x) { return !have['Gifts|' + x]; }).map(function (x) { return { category:'Gifts', subcategory:x, sort:++n }; });
+  if (!rows.length) return saveSetting(key, '1');
+  return post({ action:'upsertMany', table:'Category', rows:rows }).then(function (j) {
+    DATA.Category = (DATA.Category || []).concat(j.rows || rows); applyCategories(); persistCache();
+    return saveSetting(key, '1');
+  });
 }
 // Your 19.11.2026 reminders, shown next to those subscriptions (only where the note is empty)
 function jobSubNotes() {

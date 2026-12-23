@@ -391,6 +391,7 @@ function applyCategories() {
       var c = String(r.category).trim(), sub = String(r.subcategory || '').trim();
       next[c] = next[c] || []; if (sub && next[c].indexOf(sub) < 0) next[c].push(sub);
     });
+    Object.keys(BUILTIN_CATEGORIES).forEach(function (c) { if (!next[c]) next[c] = BUILTIN_CATEGORIES[c].slice(); });   // a category added in a newer version shows before its rows are written (23.12.2026)
   } else next = JSON.parse(JSON.stringify(BUILTIN_CATEGORIES));
   Object.keys(CATEGORIES).forEach(function (k) { delete CATEGORIES[k]; });
   Object.keys(next).forEach(function (k) { CATEGORIES[k] = next[k]; });

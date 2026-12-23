@@ -2106,6 +2106,19 @@ module.exports = async function () {
     h.assert(Object.values(app.store.Settings).some(function (r) { return r.key === 'custom_subs' && /Car care/.test(r.value); }), 'should fall back to Settings');
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Gift money: an inbox fix can add a new subcategory, and money given to you is not counted as pay', async function () {
+    var data = JSON.parse(JSON.stringify(demo.data)), ymd = require('./demo-data').ymd, t = new Date();
+    data.Transaction.push({ id: 'gift1', date: ymd(t), description: 'A RELATIVE', category: 'Family Infrastructure', subcategory: 'General Household', amount: 1800, type: 'income', account: 'debit_card' });
+    var app = await h.openApp({ data: data }), pg = app.page; await h.settled(app, 10000);
+    var pay = async function () { return pg.evaluate(async function () { var C = await import('./js/core.js'), g = DATA.Transaction.filter(function (x) { return x.id === 'gift1'; })[0]; return C.isSalary(g, { salary:[], infra:[] }); }); };
+    h.eq(await pay(), true, 'with no pay categories set, any income counts as pay');
+    app.gas.drive.push({ id: 'gf', name: 'FlowFin ideas inbox gf.json', created: new Date(), text: JSON.stringify({ tx_fix: [{ id: 'gift1', type: 'income', category: 'Family Infrastructure', subcategory: 'Gifts received' }] }) });
+    await pg.evaluate(function () { location.hash = 'ideas'; }); await pg.waitForTimeout(1500); await h.settled(app, 10000);
+    h.eq(app.store.Transaction.gift1.subcategory, 'Gifts received', 'line moved to the new subcategory');
+    h.assert(Object.values(app.store.Category || {}).some(function (c) { return c.category === 'Family Infrastructure' && c.subcategory === 'Gifts received'; }), 'subcategory saved to the Category tab');
+    h.eq(await pay(), false, 'the gift no longer counts as pay');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('every module’s imports and names resolve', async function () { require('./lint.js')(h); });
   await (await import('./core.test.mjs')).default(h);
 };

@@ -409,6 +409,8 @@ function syncInbox_(force) {
     txfix.forEach(function (f) {   // only category, subcategory and type change; a line that isn't there is skipped
       var tx = (DATA.Transaction || []).filter(function (t) { return t.id === f.id; })[0]; if (!tx) return;
       var up = {}; ['category', 'subcategory', 'type'].forEach(function (k) { if (f[k] !== undefined && f[k] !== tx[k]) up[k] = f[k]; });
+      var fc = f.category || tx.category, fs = f.subcategory;   // a new subcategory is added to the Category tab first (23.12.2026)
+      if (fs && CATEGORIES[fc] && CATEGORIES[fc].indexOf(fs) < 0) { CATEGORIES[fc].push(fs); chain = chain.then(function () { return saveRow('Category', { category:fc, subcategory:fs, sort:CATEGORIES[fc].length }); }); }
       if (Object.keys(up).length) chain = chain.then(function () { return saveRow('Transaction', Object.assign({}, tx, up)); });
     });
     rules.forEach(function (r) {   // a rule with the same match text is not added twice

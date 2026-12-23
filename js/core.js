@@ -48,7 +48,8 @@ function roles() {
     infra:  cs.filter(function (s) { return s.role === 'infrastructure'; }).map(function (s) { return s.category; })
   };
 }
-function isSalary(tx, r) { if (tx.type !== 'income') return false; return r.salary.length ? r.salary.indexOf(tx.category) > -1 : true; }
+function isSalary(tx, r) { if (tx.type !== 'income' || /^gifts? received$/i.test(tx.subcategory || '')) return false;   // money given to you is not pay (23.12.2026)
+  return r.salary.length ? r.salary.indexOf(tx.category) > -1 : true; }
 function isInfra(tx, r)  { if (tx.type !== 'expense') return false; return r.infra.length ? r.infra.indexOf(tx.category) > -1 : tx.category === 'Family Infrastructure'; }
 function isEntertainment(tx) { return tx.type === 'expense' && (tx.subcategory === 'Entertainment' || tx.category === 'Entertainment'); }
 

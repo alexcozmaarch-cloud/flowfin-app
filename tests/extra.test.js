@@ -2189,12 +2189,12 @@ module.exports = async function () {
     h.assert(/Gifts this period: 250/.test(bh), 'personal card notes the gifts: ' + bh.slice(0, 400));
     h.noErrors(app); await app.ctx.close();
   });
-  await h.test('Ideas money: a period in the red takes its share back out of Carried, never below 0', async function () {
+  await h.test('Ideas money: a period in the red takes its share back out of Carried, which can go below 0', async function () {
     var app = await h.openApp({ data: demo.data }), pg = app.page; await h.settled(app, 10000);
     var H = await pg.evaluate(async function () { var B = await import('./js/behaviour.js'); return B.behaviourModel().availHist.map(function (x) { return { s:x.saved, a:x.avail, b:x.back, i:x.inv, c:x.carried, sh:x.share }; }); });
     var c = 0; H.forEach(function (x, k) {
       h.assert(Math.abs(x.b - Math.max(0, -x.s) * x.sh / 100) < 0.01, 'back = share of the shortfall');
-      c = Math.max(0, c + x.a - x.b - x.i); h.assert(Math.abs(c - x.c) < 0.01 && x.c >= 0, 'row ' + k + ' carried ' + x.c + ' vs ' + c);
+      c = c + x.a - x.b - x.i; h.assert(Math.abs(c - x.c) < 0.01, 'row ' + k + ' carried ' + x.c + ' vs ' + c);
     });
     h.noErrors(app); await app.ctx.close();
   });

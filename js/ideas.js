@@ -553,8 +553,8 @@ function availHTML() {
   var cur = H[H.length - 1], dm2 = function (d) { return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
   var h = '<section class="card id-avail2"><h3>Available to invest<span class="r">every period, 10th to 9th · <a href="#behaviour">why ' + p.share + '%?</a></span></h3>' +
     '<div class="wo-hero"><div><b class="num big">' + chf0(cur.avail) + '</b><span>this period so far · your ' + p.share + '% of the ' + chf0(Math.max(0, p.pot)) + ' saved' + (p.etf > cur.avail + 1 ? ' · about ' + chf0(p.etf) + ' by the 9th' : '') + '</span></div>' +
-    '<div><b class="num">' + chf0(cur.before) + '</b><span>not invested from earlier periods</span></div>' +
-    '<div><b class="num pos">' + chf0(cur.carried) + '</b><span>available in total now</span></div></div>';
+    '<div><b class="num' + (cur.before < 0 ? ' neg' : '') + '">' + chf0(cur.before) + '</b><span>' + (cur.before < 0 ? 'behind from earlier periods' : 'not invested from earlier periods') + '</span></div>' +
+    '<div><b class="num ' + (cur.carried < 0 ? 'neg' : 'pos') + '">' + chf0(cur.carried) + '</b><span>' + (cur.carried < 0 ? 'behind in total: about ' + chf0(-cur.carried / (p.share / 100)) + ' still to save before ideas get money' : 'available in total now') + '</span></div></div>';
   var W = 760, R = 52, PW = W - R, T = 14, B = 170, n = H.length, bw = PW / n;
   var mx = Math.max.apply(null, H.map(function (x) { return Math.max(x.avail, x.inv); }).concat([100])) * 1.15;
   var st = [50, 100, 200, 250, 500, 1000, 2000, 5000].filter(function (v) { return mx / v <= 4; })[0] || 10000, y = function (v) { return B - v / mx * (B - T); }, g = '';
@@ -574,8 +574,8 @@ function availHTML() {
   h += '<div class="wo-keys"><span><i style="background:var(--ink);opacity:.65"></i>invested</span><span><i style="background:var(--s4);opacity:.65"></i>available, not invested yet</span><span><i style="border:1px dashed var(--ink);background:none"></i>this period, still filling</span></div>' +
     '<div class="wo-chart"><svg viewBox="0 0 ' + W + ' ' + (B + 22) + '" role="img" aria-label="Available to invest each period and the part invested">' + g + '</svg></div>';
   h += '<div class="tablewrap"><table class="tx-t"><thead><tr><th>Period</th><th class="r">Saved</th><th class="r">Share</th><th class="r">Available</th><th class="r">Invested</th><th class="r">Carried</th></tr></thead><tbody>' +
-    H.slice().reverse().map(function (x) { return '<tr' + (x.now ? ' class="now"' : '') + '><td class="num">' + dm2(x.p.start) + '–' + dm2(x.p.end) + String(x.p.end.getFullYear()).slice(2) + (x.now ? ' <small class="soon">so far</small>' : '') + '</td><td class="r num' + (x.saved < 0 ? ' neg' : '') + '">' + chf0(x.saved) + '</td><td class="r num">' + x.share + '%</td><td class="r num' + (x.back > 0.5 ? ' neg' : '') + '">' + (x.back > 0.5 ? '−' + chf0(x.back) : chf0(x.avail)) + '</td><td class="r num">' + chf0(x.inv) + '</td><td class="r num">' + chf0(x.carried) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-    '<p class="soon">Saved = take-home minus household, personal and collectibles. Available = saved × the share you invest (the rest stays as cash). Invested = ETF and share buys logged in that period. Carried = available and not invested yet, added up; a period in the red takes your share of the shortfall back out (shown in red under Available), and Carried never goes below 0.</p></section>';
+    H.slice().reverse().map(function (x) { return '<tr' + (x.now ? ' class="now"' : '') + '><td class="num">' + dm2(x.p.start) + '–' + dm2(x.p.end) + String(x.p.end.getFullYear()).slice(2) + (x.now ? ' <small class="soon">so far</small>' : '') + '</td><td class="r num' + (x.saved < 0 ? ' neg' : '') + '">' + chf0(x.saved) + '</td><td class="r num">' + x.share + '%</td><td class="r num' + (x.back > 0.5 ? ' neg' : '') + '">' + (x.back > 0.5 ? '−' + chf0(x.back) : chf0(x.avail)) + '</td><td class="r num">' + chf0(x.inv) + '</td><td class="r num' + (x.carried < -0.5 ? ' neg' : '') + '">' + chf0(x.carried) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+    '<p class="soon">Saved = take-home minus household, personal and collectibles. Available = saved × the share you invest (the rest stays as cash). Invested = ETF and share buys logged in that period. Carried = available and not invested yet, added up; a period in the red takes your share of the shortfall back out (red under Available). Carried in red means you are behind: what you save next fills that gap first.</p></section>';
   return h;
 }
 // ETFs go in a savings plan; single shares are bought when the fee is small enough at your broker
@@ -693,7 +693,7 @@ function blRecord(sym) {
 function wkState(list) {
   var W = UI.wk = UI.wk || {}, S = split(list);
   var m; try { m = behaviourModel(); } catch (e) { m = null; }
-  var H = m && m.availHist || [], avail = H.length ? H[H.length - 1].carried : 0;
+  var H = m && m.availHist || [], avail = H.length ? Math.max(0, H[H.length - 1].carried) : 0;   // nothing to put to work while behind
   return { W:W, S:S, avail:avail, amt:W.amt !== undefined && W.amt !== null ? W.amt : Math.floor(avail), core:W.core !== undefined ? W.core : Math.round(S.coreP), per:W.per || 1 };
 }
 function feeOf(b, a, ccy, plan) {

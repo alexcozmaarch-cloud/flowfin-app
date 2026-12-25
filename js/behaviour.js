@@ -320,11 +320,13 @@ function behaviourModel() {
   for (var j = 12; j >= 1; j--) {
     var pj = periodAt(-j); if (pj.end < fst) continue;
     var fj = j <= past.length ? past[j - 1] : flowsFor(pj, pj.end, ov, r, avg.avgIncome);
-    var sv = fj.takeHome - fj.household - fj.personal - fj.specNet;
-    ah.push({ p:pj, saved:sv, share:pot.share, avail:Math.max(0, sv) * pot.share / 100, inv:fj.growth || 0 });
+    var sv = fj.takeHome - fj.household - fj.personal - (fj.gifts || 0) - fj.specNet;   // gifts are spending too (25.12.2026)
+    ah.push({ p:pj, saved:sv, share:pot.share, avail:Math.max(0, sv) * pot.share / 100, back:Math.max(0, -sv) * pot.share / 100, inv:fj.growth || 0 });
   }
-  ah.push({ p:now.p, saved:pot.pot, share:pot.share, avail:pot.avail, inv:pot.etfPeriod || 0, now:true });
-  var carry = 0; ah.forEach(function (x) { x.before = carry; carry = Math.max(0, carry + x.avail - x.inv); x.carried = carry; });
+  ah.push({ p:now.p, saved:pot.pot, share:pot.share, avail:pot.avail, back:Math.max(0, -pot.pot) * pot.share / 100, inv:pot.etfPeriod || 0, now:true });
+  // a period in the red takes your share of the shortfall back out of what was carried (25.12.2026: before, it took nothing
+  // back, so Carried only ever grew); it never goes below 0
+  var carry = 0; ah.forEach(function (x) { x.before = carry; carry = Math.max(0, carry + x.avail - x.back - x.inv); x.carried = carry; });
   return { availHist:ah, pot:pot, daily:dailyModel(ov, r, room, UI.bhRange || 30), sold:sold, pattern:patternModel(ov, r), want:wantList(), money:moneyModel(ov, r, risk), lastUpdate:lastUpdateDays(),
     ov:ov, hist:hist, now:now, past:past, mean:mean, n:withIncome.length, risk:risk, outflow:outflow, months:months,
     threeA:ta, threeANext:threeA(year + 1), nextPct:nextPct, usual:usual, redirect:Math.max(0, Math.round(usual - now.cap)), redirectTo:redirectTo };

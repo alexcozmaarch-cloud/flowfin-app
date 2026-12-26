@@ -2213,6 +2213,24 @@ module.exports = async function () {
     });
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('What you use: pages, time, sections opened and taps are counted on the phone; leaving the app sends one row for the week to the Sheet', async function () {
+    var app = await h.openApp({ data: demo.data, phone: true, folded: true, hash: 'dashboard' }), pg = app.page; await h.settled(app, 10000);
+    await pg.evaluate(function () { location.hash = 'behaviour'; }); await pg.waitForTimeout(400);
+    await pg.evaluate(function () { location.hash = 'spending'; }); await pg.waitForTimeout(400);
+    await pg.locator('details.fold').first().locator('summary').click(); await pg.waitForTimeout(200);
+    var U = await pg.evaluate(function () { return JSON.parse(localStorage.getItem('ff_use_v1')); }), wk = Object.keys(U)[0], W = U[wk];
+    h.assert(/^\d{4}-W\d{2}$/.test(wk), 'week key: ' + wk);
+    h.assert(W.p.dashboard && W.p.behaviour && W.p.spending && W.p.spending[0] >= 1, 'pages counted: ' + JSON.stringify(W.p));
+    h.assert(Object.keys(W.f).some(function (k) { return /^spending›/.test(k); }), 'section opened: ' + JSON.stringify(W.f));
+    h.assert(!JSON.stringify(W).match(/\d{3,}\.\d|CHF/), 'counts only, no amounts');
+    var before = Object.values(app.store.Settings || {}).filter(function (r) { return /^usage_/.test(r.key); }).length;
+    h.eq(before, 0, 'nothing sent while you use the app');
+    await pg.evaluate(function () { Object.defineProperty(document, 'visibilityState', { value:'hidden', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await h.settled(app, 5000);
+    var rows = Object.values(app.store.Settings || {}).filter(function (r) { return /^usage_\d{4}-W\d{2}_/.test(r.key); });
+    h.eq(rows.length, 1, 'one row for this week on leaving');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('Folded tabs: under each glance every section is one row with its result; opening one is remembered; Settings can start them open', async function () {
     var app = await h.openApp({ data: demo.data, phone: true, folded: true, hash: 'spending' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(600);
     h.assert(await pg.locator('#view > section .minib, #view section.card .minib').count() >= 1 || await pg.locator('.minib').count() >= 1, 'budgets stay open');

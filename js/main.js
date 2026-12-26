@@ -16,6 +16,8 @@ import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoa
 import { importFiles } from './import.js';
 import { draw, drawNav, go } from './nav.js';
 import { saveSetting } from './settings.js';
+import { foldOpened, setPush, tapped } from './usage.js';
+setPush(function (k, v) { if ((UI.api || 0) >= 4) saveSetting(k, v).catch(function () {}); });
 import { wiAct } from './whatif.js';
 import { addFromCode, addManual, ideas, loadPrices, syncInbox, trigUp, trigSave, trigDel, propsApply, propTotal, dedupeIdeas, blToggle, blRecord } from './ideas.js';
 import { lastSalary } from './payday.js';
@@ -37,7 +39,7 @@ document.addEventListener('click', function (e) {
   var dr = e.target.closest('[data-drill]'); if (dr) return openDrill(dr);
   var ty = e.target.closest('[data-type]'); if (ty && FORM) { readForm(); FORM.type = ty.getAttribute('data-type'); return drawModal(); }
   var a = e.target.closest('[data-act]'); if (!a) return;
-  var act = a.getAttribute('data-act');
+  var act = a.getAttribute('data-act'); try { tapped(act); } catch (x) {}
   if (act === 'scrim' && e.target === a) return closeModal();
   if (act === 'prev') { UI.periodOffset--; return draw(); }
   if (act === 'next') { UI.periodOffset++; return draw(); }
@@ -393,7 +395,7 @@ document.addEventListener('toggle', function (e) {
   if (d.matches && d.matches('details[data-act=p90weeks]')) { UI.p9Weeks = d.open; return; }
   if (d.matches && d.matches('details[data-act=bhdays]')) { UI.bhDaysOpen = d.open; return; }   // Where it went › Day by day (17.12.2026)
   if (!d.matches || !d.matches('details[data-fold]')) return;
-  var st = foldState(); st[d.getAttribute('data-fold')] = d.open; lsSet(FOLD_KEY, JSON.stringify(st));
+  var st = foldState(); st[d.getAttribute('data-fold')] = d.open; lsSet(FOLD_KEY, JSON.stringify(st)); if (d.open) { try { foldOpened(d.getAttribute('data-fold')); } catch (x) {} }
   if (d.open) { savingsChart(); netSavingsChart(); if (UI.page === 'spending') dashboardCharts(); Object.keys(CHARTS).forEach(function (k) { try { CHARTS[k].resize(); } catch (x) {} }); }   // charts in a fold that just opened get their size (26.12.2026)
 }, true);
 document.addEventListener('pointerdown', function (e) { if (e.target.closest && e.target.closest('#msugg')) e.preventDefault(); });   // keep focus in the description while picking

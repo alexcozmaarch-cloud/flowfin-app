@@ -41,7 +41,7 @@ function giftsCardHTML() {
   var subs = Object.keys(G.bySub).filter(function (k) { return G.bySub[k] > 0.5; }).sort(function (a, b) { return G.bySub[b] - G.bySub[a]; });
   var smx = subs.length ? G.bySub[subs[0]] : 1;
   var next = giftPotNext(y);
-  return '<section class="card gcard"><div class="bu-k"><span>Gifts · ' + y + '</span><span>' + (pot ? 'Yearly pot ' + sw0(pot) : 'No pot yet') + '</span></div>' +
+  return '<section class="card gcard" data-ftitle="Gifts · ' + y + '" data-fline="' + esc(pot ? 'yearly pot ' + sw0(pot) : 'no pot yet') + '"><div class="bu-k"><span>Gifts · ' + y + '</span><span>' + (pot ? 'Yearly pot ' + sw0(pot) : 'No pot yet') + '</span></div>' +
     '<div class="bu-head ' + (over || ahead ? 'over' : 'ok') + '">' + head + '</div>' +
     '<div class="bu-sub"><b>' + sw0(G.spent) + '</b> given this year' + (pot ? ' · pot <b>' + sw0(pot) + '</b>' : '') + ' · ' + (len - dayN) + ' days left in the year</div>' +
     (pot ? '<div class="gbar"><i class="' + (over ? 'over' : '') + '" style="width:' + Math.min(100, G.spent / pot * 100).toFixed(1) + '%"></i><u style="left:' + Math.min(100, pace / pot * 100).toFixed(1) + '%"></u></div>' +

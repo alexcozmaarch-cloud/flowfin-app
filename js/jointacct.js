@@ -426,7 +426,7 @@ function jointAcctHTML() {
   if (isJ) h += householdHTML();   // the whole household's month, at the top of the joint account (moved from Home 4.12.2026)
   if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
     return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
-      yearsHTML(M) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + defsHTML(M);
+      yearsHTML(M) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + (UI.jtImport ? importHTML(M) : '') + defsHTML(M);
   }
   var key = UI.jtMonth && M.keys.indexOf(UI.jtMonth) > -1 ? UI.jtMonth : M.keys[M.keys.length - 1], rg = cycleRange(key, M.start), cur = inCycle(M, key), isNow = key === M.nowKey;
   var inBy = {}; cur.forEach(function (x) { if (x.t === 'in') inBy[x.s] = (inBy[x.s] || 0) + x.a; });
@@ -446,7 +446,7 @@ function jointAcctHTML() {
       '<div><b class="num">' + chf0(all) + '</b><span>spent' + (isNow ? ' so far' : '') + ' · fixed ' + chf0(fix) + ', day to day ' + chf0(all - fix) + '</span></div>' +
       '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent' + (isJ ? ' · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two' : Object.keys(mvBy).length ? ' · ' + esc(Object.keys(mvBy).sort(function (a, b) { return mvBy[b] - mvBy[a]; }).slice(0, 3).map(function (k) { return k.toLowerCase() + ' ' + chf0(mvBy[k]); }).join(', ')) : '') + '</span></div></div>' +
     (M.full.length ? '<p class="soon">Average month (' + M.full.map(cycleName).join(', ') + '): <b>' + chf0(avgAll) + '</b> spent, or <b>' + chf0(avgEx) + '</b> without one-offs.</p>' : '<p class="soon">Averages start once a full joint month is imported.</p>') + '</section>';
-  h += (isJ ? comingHTML(M) : '') + groupsHTML(M, cur, key) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + budgetHTML() + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + defsHTML(M);
+  h += (isJ ? comingHTML(M) : '') + groupsHTML(M, cur, key) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + budgetHTML() + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + (UI.jtImport ? importHTML(M) : '') + defsHTML(M);
   return h;
 }
 

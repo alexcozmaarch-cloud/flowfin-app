@@ -109,16 +109,16 @@ function foldify(v, page) {
   var lab = [], n = 0, allOpen = lsGet('ff_fold_default') === 'open', kept = [], firstFold = null;   // Settings › Appearance: sections open or folded
   secs.forEach(function (sec) {
     n++;
-    var h = sec.querySelector(':scope > h3, :scope > h2, :scope > .bhead > h3'); if (!h) return;
-    var title = titleOf(h); if (!title) return;
+    var ft = sec.getAttribute('data-ftitle'), h = sec.querySelector(':scope > h3, :scope > h2, :scope > .bhead > h3'); if (!h && !ft) return;
+    var title = ft || titleOf(h); if (!title) return;
     if (typeof C.keep === 'number' ? n <= C.keep : C.keep.test(title)) { if (firstFold) kept.push(sec); return; }
-    var r = sec.matches('.bcard') ? sec.querySelector('.bhead > .num') : h.querySelector('.r');
-    var line = r && !r.querySelector('button, input, select') ? r.textContent.trim().replace(/\s+/g, ' ').slice(0, 70) : '';
+    var r = ft ? null : sec.matches('.bcard') ? sec.querySelector('.bhead > .num') : h.querySelector('.r');
+    var line = ft ? sec.getAttribute('data-fline') || '' : r && !r.querySelector('button, input, select') ? r.textContent.trim().replace(/\s+/g, ' ').slice(0, 70) : '';
     var id = page + ':' + (sec.getAttribute('data-fid') || slug(title)), open = id in st ? st[id] : allOpen;
     var d = document.createElement('details'); d.className = 'fold card ffold'; d.setAttribute('data-fold', id); if (open) d.open = true;
     d.innerHTML = '<summary><h3>' + esc(title) + (line ? '<span class="r">' + esc(line) + '</span>' : '') + '</h3></summary><div class="foldbody"></div>';
     sec.parentNode.insertBefore(d, sec); if (!firstFold) firstFold = d;
-    if (h.parentNode === sec) { if (!h.querySelector('button, input, select')) h.classList.add('vh'); else if (h.querySelector('.r')) h.querySelector('.r').className += ' fr'; }
+    if (h && h.parentNode === sec) { if (!h.querySelector('button, input, select')) h.classList.add('vh'); else if (h.querySelector('.r')) h.querySelector('.r').className += ' fr'; }
     sec.classList.add('infold'); d.querySelector('.foldbody').appendChild(sec);
     if (LAB.test(title) || (C.lab && C.lab.test(title))) lab.push(d);
   });

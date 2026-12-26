@@ -235,7 +235,7 @@ function subsWatchHTML() {
   if (!items.length && !alerts.length) return '';
   var p = periodAt(0), pc = budgetMapFor(p)['Personal Cash'], nb = nextBudget('Personal Cash', p);
   var lim = nb ? +nb.monthly_limit : pc ? +pc.monthly_limit : 0;
-  var h = '<section class="card subwatch" id="subwatch">' + alerts.map(priceAlertHTML).join('') +
+  var h = '<section class="card subwatch" id="subwatch" data-ftitle="Personal subscriptions" data-fline="' + sw0(month * 12) + ' a year · ' + items.length + '">' + alerts.map(priceAlertHTML).join('') +
     '<div class="swhead"><span class="eyebrow">Personal subscriptions</span><span class="bignum sm"><span class="val">' + sw0(month * 12) + '</span><span class="cur">a year</span></span>' +
     '<small>' + sw(month) + ' a month · ' + items.length + ' subscription' + (items.length === 1 ? '' : 's') +
     (lim ? ' · ' + Math.round(month / lim * 100) + '% of your Personal Cash budget' + (nb ? ' from ' + periodDay(pd(nb.period)) + String(nb.period).slice(0, 4) + ' (' + sw0(lim) + ')' : ' (' + sw0(lim) + ')') : '') + '</small></div>' +

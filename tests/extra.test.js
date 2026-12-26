@@ -72,14 +72,17 @@ module.exports = async function () {
   });
   await h.test('calendar: busiest day selected, tap a day to see its transactions', async function () {
     var app = await h.openApp({ data: demo.data, phone: true }), pg = app.page;
-    await pg.evaluate(function () { location.hash = 'spending'; }); await pg.waitForTimeout(400);
-    await pg.click('.linkrow[data-nav=calendar]'); await pg.waitForTimeout(300);
+    await pg.evaluate(function () { location.hash = 'calendar'; }); await pg.waitForTimeout(500);   // old link: opens Spending › By day › Day
+    h.eq(await pg.evaluate(function () { return UI.page; }), 'spending', 'calendar opens Spending');
     var cells = await pg.locator('.cd').count(); h.assert(cells >= 28 && cells <= 31, 'days in grid: ' + cells);
     h.eq(await pg.locator('.cd.sel').count(), 1, 'busiest day should be selected');
     await pg.click('[data-act=prev]'); await pg.waitForTimeout(300);
     var days = pg.locator('.cd:not([disabled])'); await days.nth(3).click(); await pg.waitForTimeout(250);
     h.eq(await pg.locator('.cd.sel').count(), 1, 'tapped day not selected');
+    await pg.click('[data-act=byday][data-v=wd]'); await pg.waitForTimeout(250);
     h.assert(await pg.locator('.wkbars div').count() === 3, 'weekday bars');
+    await pg.click('[data-act=byday][data-v=week]'); await pg.waitForTimeout(250);
+    h.assert(/finished week|a week/.test(await pg.innerText('details[data-fold=byday]')), 'week view');
     h.noErrors(app); await app.ctx.close();
   });
   console.log('\nSplit and What changed');
@@ -595,8 +598,10 @@ module.exports = async function () {
     var app = await h.openApp({ data: data, hash: 'behaviour' }), pg = app.page; await h.settled(app, 10000);
     var before = await pg.innerText('.bh-big b');
     h.assert(+before.replace(/[^0-9]/g, '') >= 300, 'card counted: ' + before);
+    await pg.evaluate(function () { location.hash = 'settings'; }); await pg.waitForTimeout(400);   // Labels live in Settings now
     await pg.click('summary:has-text("Labels")'); await pg.waitForTimeout(150);
     await pg.selectOption('select[data-bhlabel="c:Collectibles"]', 'personal'); await h.settled(app);
+    await pg.evaluate(function () { location.hash = 'behaviour'; }); await pg.waitForTimeout(400);
     h.eq(await pg.innerText('.bh-big b'), '0', 'not in the cap any more');
     h.assert(/"c:Collectibles":"personal"/.test(Object.values(app.store.Settings).filter(function (r) { return r.key === 'behaviour_labels'; })[0].value), 'label saved in the Sheet');
     h.noErrors(app); await app.ctx.close();
@@ -681,7 +686,7 @@ module.exports = async function () {
     h.assert(/Available to invest/i.test(av) && /available in total now/i.test(av) && /so far/.test(av), 'available card with this period and the history: ' + av.slice(0, 200));
     h.assert(await pg.locator('.id-avail2 tbody tr').count() >= 2, 'a row per period');
     var order = await pg.evaluate(function () { var q = function (s) { var e = document.querySelector(s); return e ? Array.prototype.indexOf.call(document.querySelectorAll('#view section, #view .card'), e) : -1; }; return [q('.id-list'), q('.id-avail2'), q('.tr-card')]; });
-    h.assert(order[0] >= 0 && order[0] < order[1] && (order[2] < 0 || order[1] < order[2]), 'ideas first, then available, track record lower: ' + order);
+    h.assert(order[1] >= 0 && order[1] < order[0] && (order[2] < 0 || order[0] < order[2]), 'available first (the glance), then your ideas, track record lower: ' + order);
     h.noErrors(app); await app.ctx.close();
   });
   console.log('\nIdeas');
@@ -973,9 +978,10 @@ module.exports = async function () {
     h.assert(/12 new lines/.test(await pg.innerText('#jtimp')), 'twelve lines read');
     await pg.click('[data-act=jtimpsave]'); await h.settled(app, 10000); await pg.waitForTimeout(500);
     h.eq(Object.values(app.store.JointTx || {}).length, 12, 'saved to the JointTx tab');
+    await pg.evaluate(function () { location.hash = 'settings'; }); await pg.waitForTimeout(400);   // the import lives in Settings once there is data
     await pg.setInputFiles('#jtfile', pdf); await pg.waitForFunction(function () { return UI.jtImport; }, null, { timeout: 15000 });
     h.assert(/0 new lines, 12 already in/.test(await pg.innerText('#jtimp')), 'second import skips everything: ' + await pg.innerText('#jtimp'));
-    await pg.click('[data-act=jtimpno]');
+    await pg.click('[data-act=jtimpno]'); await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(400);
     await pg.click('[data-act=jtmonth][data-v="2026-10"]'); await pg.waitForTimeout(200);
     var t = await pg.innerText('#view');
     // Oct = 20 Oct – 19 Nov: in 8'000; spent 2'000 + 800 + 50.40 + 120.10 + 64.50 + 19.90 = 3'054.90; moved 55 + 1'500
@@ -1808,7 +1814,7 @@ module.exports = async function () {
     n = await pg.evaluate(function () { return CHARTS.months ? CHARTS.months.data.labels.length : 0; }); h.assert(n <= 12 && n > 0, 'Per period 1y: ' + n);
     h.assert(await pg.evaluate(function () { return localStorage.getItem('ff_hist_range'); }) === '1y', 'remembered');
     await pg.evaluate(function () { location.hash = 'wealth'; }); await pg.waitForTimeout(700);
-    h.assert(/of 1[0-2] periods positive/.test(await pg.innerText('#view')), 'Saved per period (now on Wealth) follows: 1y');
+    h.assert(/of 1[0-2] periods saved/.test(await pg.innerText('#view')), 'Saved per period (now on Wealth) follows: 1y');
     var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
     h.noErrors(app); await app.ctx.close();
   });
@@ -2158,7 +2164,7 @@ module.exports = async function () {
     var wf = await pg.innerText('.wfleg');
     h.assert(/Gifts\s+120/.test(wf), 'gift slice in the waterfall: ' + wf);
     await pg.evaluate(function () { location.hash = 'budgets'; }); await pg.waitForTimeout(800);
-    var chk = await pg.evaluate(function () { var f = [].find.call(document.querySelectorAll('details, section'), function (e) { return /Budget check/.test(e.innerText) && /FITS\?/i.test(e.innerText); }); return f ? f.innerText : ''; });
+    var chk = await pg.evaluate(function () { var f = [].find.call(document.querySelectorAll('details, section'), function (e) { return /Budget check/.test(e.textContent) && /FITS\?/i.test(e.textContent); }); return f ? f.textContent : ''; });
     h.assert(chk && !/\bGifts\b/.test(chk), 'Budget check without a Gifts row');
     await pg.evaluate(function () { location.hash = 'more'; }); await pg.waitForTimeout(800);
     var txt = await pg.innerText('#view');

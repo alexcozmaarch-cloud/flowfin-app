@@ -146,7 +146,7 @@ function budgetCheckHTML() {
     ', plus ' + (cashLeft >= 0 ? sw0(cashLeft) + ' cash left over' : sw0(-cashLeft) + ' taken from savings') + '. That is ' + asidePct.toFixed(0) + '% of your salary in assets' +
     ' (the average Swiss household saves ' + BFS_SAVE_PCT + '% of gross income, BFS 2022). ' +
     (vacAvg > 20 ? 'Holidays averaged ' + sw0(vacAvg) + ' a period but came in lumps' + (vac.some(function (v) { return v > vacAvg * 2; }) ? ' (up to ' + sw0(Math.max.apply(null, vac)) + ')' : '') + ': budgeting a fixed amount each period smooths that out.' : '') + '</p>';
-  return fold('check', 'Budget check', gapNext !== null ? (gapNext < -1 ? sw0(-gapNext) + ' over salary from ' + periodDay(pd(nextDate)) : 'balanced from ' + periodDay(pd(nextDate))) : (gapNow < 0 ? sw0(-gapNow) + ' over salary' : sw0(gapNow) + ' not budgeted'), h, true);
+  return fold('check', 'Budget check', gapNext !== null ? (gapNext < -1 ? sw0(-gapNext) + ' over salary from ' + periodDay(pd(nextDate)) : 'balanced from ' + periodDay(pd(nextDate))) : (gapNow < 0 ? sw0(-gapNow) + ' over salary' : sw0(gapNow) + ' not budgeted'), h, false);
 }
 // ─── Plan your allowance ──────────────────────────────────────────────────
 // Budgets add up to what's left of the salary after Family Infrastructure (the joint-account transfer).

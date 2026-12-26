@@ -16,7 +16,7 @@ import { cancelHTML, priceAlertHTML, priceAlerts, recurringItems, upcomingHTML }
 import { plan90Line } from './plan90.js';
 import { stmtDueLine } from './jointacct.js';
 import { catIco, ico } from './transactions.js';
-import { reviewTopHTML, subRowsHTML, todayTilesHTML, todoHTML } from './tabs.js';
+import { miniDayHTML, reviewTopHTML, subRowsHTML, todayTilesHTML, todoHTML } from './tabs.js';
 
 // ─── Dashboard ────────────────────────────────────────────────────────────
 function sw(n) { return fmtCHF.format(n || 0); }           // 1’234.50
@@ -105,7 +105,7 @@ function dashboardHTML() {
   }
   h += '</section>';
   if (spend) h = h.slice(0, heroStart);
-  else return h + todayTilesHTML(m, D) + todoHTML(m);
+  else { var mb = ''; try { mb = miniDayHTML(); } catch (e) {} return h + mb + todayTilesHTML(m, D) + todoHTML(m); }
   // 3 · charts: allowance balance (default) or pace
   var mode = dchartMode(), chartCard = '';
   var pdiff = D.pace - D.spent, fnd = D.isCur ? (pdiff >= 0 ? 'Under pace by ' + sw0(pdiff) : 'Over pace by ' + sw0(-pdiff)) : (D.left >= 0 ? sw0(D.left) + ' left at the end' : sw0(-D.left) + ' over at the end');   // the finding first (26.12.2026)

@@ -2213,6 +2213,18 @@ module.exports = async function () {
     });
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Today: a mini day-by-day under the pace, last 30 days with the 30/90-day lines; tapping it opens Behaviour on Day by day', async function () {
+    var app = await h.openApp({ data: demo.data, phone: true, hash: 'dashboard' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(300);
+    h.eq(await pg.locator('.minibh').count(), 1, 'mini chart on Today');
+    h.assert(await pg.locator('.minibh svg rect').count() >= 5, 'columns drawn');
+    h.assert(/Last 30 days/i.test(await pg.innerText('.minibh')), 'title');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    await pg.click('.minibh'); await pg.waitForTimeout(500);
+    h.eq(await pg.evaluate(function () { return UI.page + ' ' + UI.bhChart; }), 'behaviour days', 'opens Behaviour on Day by day');
+    await pg.evaluate(function () { location.hash = 'spending'; }); await pg.waitForTimeout(300);
+    h.eq(await pg.locator('.minibh').count(), 0, 'only on Today');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('What you use: pages, time, sections opened and taps are counted on the phone; leaving the app sends one row for the week to the Sheet', async function () {
     var app = await h.openApp({ data: demo.data, phone: true, folded: true, hash: 'dashboard' }), pg = app.page; await h.settled(app, 10000);
     await pg.evaluate(function () { location.hash = 'behaviour'; }); await pg.waitForTimeout(400);

@@ -1363,3 +1363,11 @@ h3 small.ctl{display:block;font:400 12px var(--f-sans,inherit);color:var(--muted
 .bdseg{margin:0 0 10px}
 .bdbody > section.card{border:0;padding:0;margin:0 0 12px;background:none;box-shadow:none}
 .ubsimp > section.jt-card{border:0;padding:0;margin:12px 0 0;background:none;box-shadow:none}
+/* Today: mini day-by-day columns (26.12.2026) */
+.minibh{display:grid;gap:6px;width:100%;text-align:left;background:var(--paper,transparent);border:1px solid var(--ink);padding:10px 12px;margin:14px 0;color:inherit;font:inherit;cursor:pointer}
+.minibh .k{display:flex;justify-content:space-between;gap:8px;font:500 11px var(--f-mono,monospace);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.minibh .k b{color:var(--ink);font-size:12.5px}
+.minibh svg{display:block;width:100%;height:auto}
+.minibh .leg{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:11.5px;color:var(--muted)}
+.minibh .leg i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:-1px;opacity:.7}
+.minibh .leg i.hz{background:repeating-linear-gradient(45deg,var(--muted) 0 1px,transparent 1px 4px)}

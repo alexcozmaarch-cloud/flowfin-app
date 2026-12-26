@@ -1,7 +1,7 @@
 // FlowFin · four tabs (26.12.2026, phase 1 of the simplification strategy)
 // Shared settings and state (DATA, UI, CATEGORIES …) are globals from js/config.js.
 // Today · Spending · Household · Wealth. Every older page still exists and opens from its tab, with a way back.
-import { esc, lsGet, today } from './core.js';
+import { esc, lsGet, roles, today } from './core.js';
 import { sw0, d2dModel, foldState } from './dashboard.js';
 import { netSavingsData } from './charts.js';
 import { cancelWatch, upcomingItems, priceAlerts } from './recurring.js';
@@ -9,7 +9,7 @@ import { planModel } from './plan90.js';
 import { stmtStatus } from './jointacct.js';
 import { propsPending, ideasLine } from './ideas.js';
 import { jointModel } from './joint.js';
-import { behaviourLine } from './behaviour.js';
+import { behaviourLine, bhOverrides, dailyModel } from './behaviour.js';
 import { calendarLine } from './calendar.js';
 import { anomalyList } from './anomalies.js';
 
@@ -27,6 +27,34 @@ function crumbHTML(page) {
 
 function dm(d) { return d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.'; }
 function toReview() { try { return anomalyList().filter(function (x) { return !x.tx.anomaly_status; }).length + priceAlerts().length; } catch (e) { return 0; } }
+
+// Today: a small live copy of Behaviour's day-by-day columns with the 30- and 90-day lines; tap for the full chart (approved 26.12.2026)
+function miniDayHTML() {
+  var keep = UI.bhRange, M; UI.bhRange = 30;
+  try { M = dailyModel(bhOverrides(), roles(), 0); } catch (e) { M = null; } finally { UI.bhRange = keep; }
+  if (!M || !M.past.length) return '';
+  var P = M.past.slice(-30), n = P.length, W = 340, H = 110, base = H - 14, bw = W / Math.max(n, 1), last = P[n - 1];
+  var tot = P.map(function (x) { return x.total; }).sort(function (a, b) { return a - b; }), lines = [];
+  P.forEach(function (x) { ['personal30', 'personal90'].forEach(function (k) { if (x[k] !== null && x[k] !== undefined) lines.push(x[k]); }); });
+  var ceil = Math.max(40, (tot[Math.floor(n * 0.85)] || 0) * 1.3, Math.max.apply(null, lines.concat([0])) * 2.5);
+  var y = function (v) { return base - Math.min(v, ceil) / ceil * (base - 6); };
+  var KS = [['household', 'var(--ink)'], ['personal', 'var(--s3)'], ['gifts', 'url(#mbhz)'], ['spec', 'var(--signal)'], ['invest', 'var(--good)']], o = '';
+  P.forEach(function (x, i) {
+    var yy = base, bx = (i * bw + 1.2).toFixed(1), w = Math.max(1, bw - 2.4).toFixed(1);
+    KS.forEach(function (k) { var v = Math.max(0, x[k[0]] || 0); if (v < 0.5 || yy <= 6) return; var top = Math.max(6, yy - v / ceil * (base - 6)), st = k[1].indexOf('url') === 0 ? 'var(--muted)' : k[1];
+      o += '<rect x="' + bx + '" y="' + top.toFixed(1) + '" width="' + w + '" height="' + (yy - top).toFixed(1) + '" fill="' + k[1] + '" fill-opacity=".5" stroke="' + st + '" stroke-opacity=".7" stroke-width=".75"/>'; yy = top; });
+    if (x.total > ceil) o += '<text x="' + (i * bw + bw / 2).toFixed(1) + '" y="5" text-anchor="middle" font-size="8">▲</text>';
+  });
+  function line(k, dash) { var pts = P.map(function (x, i) { return x[k] === null || x[k] === undefined ? null : (i * bw + bw / 2).toFixed(1) + ',' + y(x[k]).toFixed(1); }).filter(Boolean);
+    return pts.length > 1 ? '<polyline points="' + pts.join(' ') + '" fill="none" stroke="var(--ink)" stroke-width="' + (dash ? 1.2 : 1.5) + '"' + (dash ? ' stroke-dasharray="5 3"' : '') + '/>' : ''; }
+  var dm2 = function (d) { return d.getDate() + '.' + (d.getMonth() + 1) + '.'; }, a = last.personal30, b = last.personal90;
+  var head = a !== null && a !== undefined ? '<b class="num">' + a.toFixed(1) + '</b> a day' + (b !== null && b !== undefined ? ' vs usual ' + b.toFixed(1) : '') : 'every purchase, by kind';
+  return '<button class="minibh" data-act="minibh" aria-label="Open the day by day chart on Behaviour"><span class="k"><span>Last 30 days · ' + head + '</span><span>Behaviour ›</span></span>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Last 30 days: what you spent each day by kind, with your 30-day and 90-day personal averages"><defs><pattern id="mbhz" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke="var(--muted)" stroke-width="1.2"/></pattern></defs>' +
+    '<line x1="0" x2="' + W + '" y1="' + base + '" y2="' + base + '" stroke="var(--ink)"/>' + o + line('personal90', true) + line('personal30', false) +
+    '<g font-family="IBM Plex Mono,monospace" font-size="9.5" fill="var(--muted)"><text x="0" y="' + (H - 2) + '">' + dm2(P[0].d) + '</text><text x="' + (W / 2) + '" y="' + (H - 2) + '" text-anchor="middle">' + dm2(P[Math.floor(n / 2)].d) + '</text><text x="' + W + '" y="' + (H - 2) + '" text-anchor="end">today</text></g></svg>' +
+    '<span class="leg"><span><i style="background:var(--s3)"></i>Personal</span><span><i style="background:var(--signal)"></i>Collectibles</span><span><i style="background:var(--ink)"></i>Household</span><span><i class="hz"></i>Gifts</span><span><i style="background:var(--good)"></i>Invested</span><span>— 30-day · - - 90-day personal</span></span></button>';
+}
 
 // January: the year in review comes to the top of Spending; the rest of the year it's a row under In detail (26.12.2026)
 function janReview() { return today().getMonth() === 0; }
@@ -126,4 +154,4 @@ function foldify(v, page) {
   if (lab.length) { var L = document.createElement('div'); L.className = 'moreh eyebrow'; L.textContent = 'Lab'; box.appendChild(L); lab.forEach(function (d) { box.appendChild(d); }); }
 }
 
-export { reviewTopHTML, foldify, TABS, tabOf, tabName, crumbHTML, subRowsHTML, todayTilesHTML, todoHTML };
+export { miniDayHTML, reviewTopHTML, foldify, TABS, tabOf, tabName, crumbHTML, subRowsHTML, todayTilesHTML, todoHTML };

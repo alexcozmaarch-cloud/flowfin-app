@@ -2238,6 +2238,10 @@ module.exports = async function () {
     var before = Object.values(app.store.Settings || {}).filter(function (r) { return /^usage_/.test(r.key); }).length;
     h.eq(before, 0, 'nothing sent while you use the app');
     await pg.evaluate(function () { Object.defineProperty(document, 'visibilityState', { value:'hidden', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await h.settled(app, 3000);
+    h.eq(Object.values(app.store.Settings || {}).filter(function (r) { return /^usage_/.test(r.key); }).length, 0, 'a quick look is not sent on its own');
+    await pg.evaluate(function () { var R = Date.now; Date.now = function () { return R() + 60e3; }; Object.defineProperty(document, 'visibilityState', { value:'visible', configurable:true }); document.dispatchEvent(new Event('visibilitychange'));
+      Date.now = function () { return R() + 120e3; }; Object.defineProperty(document, 'visibilityState', { value:'hidden', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); });
     await h.settled(app, 5000);
     var rows = Object.values(app.store.Settings || {}).filter(function (r) { return /^usage_\d{4}-W\d{2}_/.test(r.key); });
     h.eq(rows.length, 1, 'one row for this week on leaving');

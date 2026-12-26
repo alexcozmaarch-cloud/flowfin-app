@@ -5,7 +5,7 @@ import { lsGet, lsSet, today } from './core.js';
 
 var KEY = 'ff_use_v1', DEV_KEY = 'ff_use_dev', WEEKS = 26;
 var cur = null;   // { page, t0, maxS }
-var dirty = false, lastPush = 0, pushFn = null;
+var lastPush = 0, pushFn = null;
 
 function dev() { var d = lsGet(DEV_KEY); if (!d) { d = Math.random().toString(36).slice(2, 8); lsSet(DEV_KEY, d); } return d; }
 function weekKey(d) {   // ISO week, e.g. 2026-W52
@@ -17,14 +17,14 @@ function load() { try { return JSON.parse(lsGet(KEY)) || {}; } catch (e) { retur
 function week(S) { var k = weekKey(today()); S[k] = S[k] || { p:{}, f:{}, a:{} }; return S[k]; }
 function save(S) {
   var ks = Object.keys(S).sort(); ks.slice(0, Math.max(0, ks.length - WEEKS)).forEach(function (k) { delete S[k]; });
-  try { lsSet(KEY, JSON.stringify(S)); } catch (e) {} dirty = true;
+  try { lsSet(KEY, JSON.stringify(S)); } catch (e) {}
 }
 
 // close the page you're leaving: time (a long idle stretch counts as 10 minutes at most) and how deep you scrolled
 function closePage() {
   if (!cur) return;
   var secs = Math.min(600, Math.round((Date.now() - cur.t0) / 1000)), S = load(), W = week(S), p = W.p[cur.page] = W.p[cur.page] || [0, 0, 0];
-  p[1] += secs; p[2] = Math.max(p[2], Math.round(cur.maxS * 10) / 10);
+  p[1] += secs; sessionSecs += secs; p[2] = Math.max(p[2], Math.round(cur.maxS * 10) / 10);
   save(S); cur = null;
 }
 function seen(page) {
@@ -37,13 +37,16 @@ function bump(kind, id) { if (!id) return; var S = load(), W = week(S); W[kind][
 function foldOpened(id) { bump('f', (cur ? cur.page + '›' : '') + id); }
 function tapped(act) { if (act && !/^(scrim|close|cancel)/.test(act)) bump('a', (cur ? cur.page + '›' : '') + act); }
 
-// the Sheet copy: one row per week and device, sent when you leave the app (at most every 30 minutes)
+// the Sheet copy: one row per week and device, sent when you leave the app after at least 30 seconds of use (a quick
+// look rides along with the next longer visit), at most every 30 minutes; last week goes too if it changed since
+var SENT_KEY = 'ff_use_sent', sessionSecs = 0;
 function setPush(fn) { pushFn = fn; }
 function push(force) {
-  if (!pushFn || !dirty || (!force && Date.now() - lastPush < 30 * 60e3)) return;
-  var S = load(), k = weekKey(today()); if (!S[k]) return;
-  lastPush = Date.now(); dirty = false;
-  try { pushFn('usage_' + k + '_' + dev(), JSON.stringify(S[k])); } catch (e) {}
+  if (!pushFn || (!force && (sessionSecs < 30 || Date.now() - lastPush < 30 * 60e3))) return;
+  var S = load(), sent = {}; try { sent = JSON.parse(lsGet(SENT_KEY)) || {}; } catch (e) {}
+  var ks = Object.keys(S).sort().slice(-2), any = false;
+  ks.forEach(function (k) { var v = JSON.stringify(S[k]); if (sent[k] === v) return; any = true; sent[k] = v; try { pushFn('usage_' + k + '_' + dev(), v); } catch (e) {} });
+  if (any) { lastPush = Date.now(); Object.keys(sent).sort().slice(0, -4).forEach(function (k) { delete sent[k]; }); lsSet(SENT_KEY, JSON.stringify(sent)); }
 }
 
 if (typeof window !== 'undefined') {

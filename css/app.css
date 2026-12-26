@@ -1357,3 +1357,4 @@ details.fold>summary:hover h3{color:var(--muted)}
 .subrows{margin:4px 0 12px}
 /* folded sections under a tab's glance (26.12.2026) */
 .ffold .foldbody > section.infold{border:0;padding:0;margin:0;background:none;box-shadow:none}
+.ffold .infold > .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

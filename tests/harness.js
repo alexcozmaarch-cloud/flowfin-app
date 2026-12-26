@@ -91,6 +91,7 @@ async function openApp(opts) {
     return route.abort();
   });
   await page.addInitScript(function () { try { if (!localStorage.getItem('ff_key_v1')) localStorage.setItem('ff_key_v1', 'test-key'); } catch (e) {} });
+  if (!opts.folded) await page.addInitScript(function () { try { if (!localStorage.getItem('ff_fold_default')) localStorage.setItem('ff_fold_default', 'open'); } catch (e) {} });   // tests reach inside sections; the folded look has its own test
   if (opts.classic) await page.addInitScript(function () { try { localStorage.setItem('ff_sync_mode', 'classic'); } catch (e) {} });
   await page.goto('https://app.local/index.html' + (opts.hash ? '#' + opts.hash : ''));
   await page.waitForFunction(function () { return window.FF && document.querySelector('#view') && document.querySelector('#view').children.length > 0; }, null, { timeout: 15000 });

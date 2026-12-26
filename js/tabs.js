@@ -1,7 +1,7 @@
 // FlowFin · four tabs (26.12.2026, phase 1 of the simplification strategy)
 // Shared settings and state (DATA, UI, CATEGORIES …) are globals from js/config.js.
 // Today · Spending · Household · Wealth. Every older page still exists and opens from its tab, with a way back.
-import { esc, today } from './core.js';
+import { esc, lsGet, today } from './core.js';
 import { sw0, d2dModel, foldState } from './dashboard.js';
 import { netSavingsData } from './charts.js';
 import { cancelWatch, upcomingItems, priceAlerts } from './recurring.js';
@@ -92,17 +92,17 @@ function foldify(v, page) {
     if (g && net) { g.after(net); if (rows) { net.after(rows); if (eb && eb.matches('.moreh')) rows.before(eb); } }
   }
   var st = foldState(), secs = [].filter.call(v.children, function (el) { return el.matches('section') && !el.matches('.hero'); });
-  var lab = [], n = 0;
+  var lab = [], n = 0, allOpen = lsGet('ff_fold_default') === 'open';   // Settings › Appearance: sections open or folded
   secs.forEach(function (sec) {
     n++; if (n <= GLANCE[page]) return;
     var h = sec.querySelector(':scope > h3, :scope > h2'); if (!h) return;
     var r = h.querySelector('.r'), title = (h.childNodes[0] && h.childNodes[0].textContent || h.textContent).trim(); if (!title) return;
     var line = r && !r.querySelector('button, input, select') ? r.textContent.trim().replace(/\s+/g, ' ').slice(0, 70) : '';
-    var id = page + ':' + slug(title), open = id in st ? st[id] : false;
+    var id = page + ':' + slug(title), open = id in st ? st[id] : allOpen;
     var d = document.createElement('details'); d.className = 'fold card ffold'; d.setAttribute('data-fold', id); if (open) d.open = true;
     d.innerHTML = '<summary><h3>' + esc(title) + (line ? '<span class="r">' + esc(line) + '</span>' : '') + '</h3></summary><div class="foldbody"></div>';
     sec.parentNode.insertBefore(d, sec);
-    if (!h.querySelector('button, input, select')) h.remove(); else if (r) { r.className += ' fr'; }
+    if (!h.querySelector('button, input, select')) h.classList.add('vh'); else if (r) { r.className += ' fr'; }
     sec.classList.add('infold'); d.querySelector('.foldbody').appendChild(sec);
     if (LAB.test(title)) lab.push(d);
   });

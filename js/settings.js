@@ -34,7 +34,10 @@ function settingsHTML() {
   h += '<div class="card"><h3>Appearance</h3><div class="seg3 themeseg" role="radiogroup" aria-label="Appearance">' +
     [['light', 'Day'], ['dark', 'Evening'], ['auto', 'Automatic']].map(function (x) {
       return '<button role="radio" aria-checked="' + (tp === x[0]) + '" class="' + (tp === x[0] ? 'on' : '') + '" data-act="theme" data-v="' + x[0] + '">' + x[1] + '</button>';
-    }).join('') + '</div><p class="soon" style="margin:10px 0 0;font-size:13px">Automatic follows your phone or computer: evening colours when it switches to dark mode. Remembered on this device.</p></div>';
+    }).join('') + '</div><p class="soon" style="margin:10px 0 0;font-size:13px">Automatic follows your phone or computer: evening colours when it switches to dark mode. Remembered on this device.</p>' +
+    '<p class="soon" style="margin:14px 0 6px;font-size:13px">Sections under each tab start</p><div class="seg3" role="radiogroup" aria-label="Sections start">' +
+    [['folded', 'Folded'], ['open', 'Open']].map(function (x) { var on = (lsGet('ff_fold_default') === 'open' ? 'open' : 'folded') === x[0];
+      return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="folddef" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
   h += '<div class="card"><h3>Google Sheet connection</h3><div class="field"><label for="surl">Apps Script web app URL</label>' +
     '<input id="surl" value="' + esc(apiUrl()) + '" style="font-family:var(--f-mono);font-size:12px"></div>' +
     '<div class="field" style="margin-top:10px"><label for="skey">Access key (kept only in this browser)</label>' +

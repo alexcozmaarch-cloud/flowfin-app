@@ -2207,6 +2207,21 @@ module.exports = async function () {
     });
     h.noErrors(app); await app.ctx.close();
   });
+  await h.test('Folded tabs: under each glance every section is one row with its result; opening one is remembered; Settings can start them open', async function () {
+    var app = await h.openApp({ data: demo.data, phone: true, folded: true, hash: 'spending' }), pg = app.page; await h.settled(app, 10000); await pg.waitForTimeout(600);
+    h.assert(await pg.locator('#view > section .minib, #view section.card .minib').count() >= 1 || await pg.locator('.minib').count() >= 1, 'budgets stay open');
+    var closed = await pg.locator('details.ffold:not([open])').count(); h.assert(closed >= 1, 'sections folded: ' + closed);
+    var f = pg.locator('details.ffold').first(), id = await f.getAttribute('data-fold');
+    await f.locator('summary').click(); await pg.waitForTimeout(300);
+    await pg.evaluate(function () { location.hash = 'dashboard'; }); await pg.waitForTimeout(300); await pg.evaluate(function () { location.hash = 'spending'; }); await pg.waitForTimeout(500);
+    h.assert(await pg.locator('details[data-fold="' + id + '"]').evaluate(function (d) { return d.open; }), 'opened one stays open');
+    await pg.evaluate(function () { location.hash = 'settings'; }); await pg.waitForTimeout(400);
+    await pg.click('[data-act=folddef][data-v=open]'); await pg.waitForTimeout(300);
+    await pg.evaluate(function () { location.hash = 'joint'; }); await pg.waitForTimeout(800);
+    h.eq(await pg.locator('details.ffold:not([open])').count(), 0, 'all open after the setting');
+    var ov = await pg.evaluate(function () { return document.documentElement.scrollWidth - innerWidth; }); h.assert(ov <= 1, 'no sideways scroll');
+    h.noErrors(app); await app.ctx.close();
+  });
   await h.test('every module’s imports and names resolve', async function () { require('./lint.js')(h); });
   await (await import('./core.test.mjs')).default(h);
 };

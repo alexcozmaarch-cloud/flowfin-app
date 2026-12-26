@@ -107,8 +107,8 @@ function dashboardHTML() {
   if (spend) h = h.slice(0, heroStart);
   else return h + todayTilesHTML(m, D) + todoHTML(m);
   // 3 · charts: allowance balance (default) or pace
-  var mode = dchartMode();
-  h += '<section class="card"><h3>' + (mode === 'pace' ? 'Spending this period' : 'Allowance balance') + '<span class="r"><span class="seg3 dseg" role="tablist">' +
+  var mode = dchartMode(), chartCard = '';
+  chartCard += '<section class="card"><h3>' + (mode === 'pace' ? 'Spending this period' : 'Allowance balance') + '<span class="r"><span class="seg3 dseg" role="tablist">' +
     '<button role="tab" aria-selected="' + (mode !== 'pace') + '" class="' + (mode !== 'pace' ? 'on' : '') + '" data-act="dchart" data-v="balance">Balance</button>' +
     '<button role="tab" aria-selected="' + (mode === 'pace') + '" class="' + (mode === 'pace' ? 'on' : '') + '" data-act="dchart" data-v="pace">Pace</button></span></span></h3>' +
     '<div class="legend" style="margin:0 0 6px">' + (mode === 'pace'
@@ -126,14 +126,14 @@ function dashboardHTML() {
   if (m.isCurrent) h += priceAlerts().map(priceAlertHTML).join('') + owedLineHTML() + jointLineHTML();
   // 7 · the goal with the nearest deadline
   // more detail, one tap down
-  h += '<div class="moreh eyebrow">More detail</div>';
+  h += '<div class="moreh eyebrow">In detail</div>' + subRowsHTML('spending');
   // 7 · weeks
   var w = weeksModel(D), doneW = w.filter(function (x) { return x.state === 'done'; }), good = doneW.filter(function (x) { return x.spent <= x.budget; }).length;
   h += fold('weeks', 'Week by week', doneW.length ? good + ' of ' + doneW.length + ' finished weeks under budget' : sw0(D.perDay * 7) + ' a week', weeksBody(w, D), false);
   // 8 · credit card
   var cc = creditCardModel(m);
   h += fold('cards', 'Credit card', sw0(cc.net) + ' · ' + ccStatus(cc), creditCardBody(m, cc), false);
-  h += '<div class="moreh eyebrow">Spending in detail</div>' + subRowsHTML('spending');
+  h += chartCard;
   return h;
 }
 // The goal with the nearest deadline that isn't reached yet

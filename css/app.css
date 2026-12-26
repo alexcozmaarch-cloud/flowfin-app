@@ -1355,3 +1355,5 @@ details.fold>summary:hover h3{color:var(--muted)}
 .todo .tdr .tag{text-transform:uppercase}
 .todo .tdt{overflow:hidden;text-overflow:ellipsis}
 .subrows{margin:4px 0 12px}
+/* folded sections under a tab's glance (26.12.2026) */
+.ffold .foldbody > section.infold{border:0;padding:0;margin:0;background:none;box-shadow:none}

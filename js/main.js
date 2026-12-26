@@ -11,7 +11,7 @@ import { netSavingsChart, setHistRange } from './charts.js';
 import { sortAll, sortPut } from './sortold.js';
 import { planAct } from './plan90.js';
 import { $, apiUrl, calcTotals, esc, fmtCHF, lsGet, lsSet, periodAt, periodModel, toast, today, txs, ymd } from './core.js';
-import { COLL_KEY, DCHART_KEY, FOLD_KEY, PROJ_KEY, foldState, periodDay, savingsChart } from './dashboard.js';
+import { COLL_KEY, DCHART_KEY, FOLD_KEY, PROJ_KEY, foldState, periodDay, savingsChart, dashboardCharts } from './dashboard.js';
 import { GFORM, addFixed, closeGForm, deleteGoal, drawGoal, goalPeriods, openGoal, readGoal, recordContribs, saveGoal } from './goals.js';
 import { importFiles } from './import.js';
 import { draw, drawNav, go } from './nav.js';
@@ -392,7 +392,7 @@ document.addEventListener('toggle', function (e) {
   if (d.matches && d.matches('details[data-act=bhdays]')) { UI.bhDaysOpen = d.open; return; }   // Where it went › Day by day (17.12.2026)
   if (!d.matches || !d.matches('details[data-fold]')) return;
   var st = foldState(); st[d.getAttribute('data-fold')] = d.open; lsSet(FOLD_KEY, JSON.stringify(st));
-  if (d.open) { savingsChart(); netSavingsChart(); }
+  if (d.open) { savingsChart(); netSavingsChart(); if (UI.page === 'spending') dashboardCharts(); Object.keys(CHARTS).forEach(function (k) { try { CHARTS[k].resize(); } catch (x) {} }); }   // charts in a fold that just opened get their size (26.12.2026)
 }, true);
 document.addEventListener('pointerdown', function (e) { if (e.target.closest && e.target.closest('#msugg')) e.preventDefault(); });   // keep focus in the description while picking
 // leaving the description (tapping the next field, the keyboard arrows, anywhere else) closes the suggestions

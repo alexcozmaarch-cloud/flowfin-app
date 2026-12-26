@@ -20,7 +20,7 @@ import { monthlyChart, monthlyHTML } from './monthly.js';
 import { settingsHTML, soonHTML } from './settings.js';
 import { transactionsHTML } from './transactions.js';
 import { wealthChart, wealthHTML } from './wealth.js';
-import { tabOf, crumbHTML, subRowsHTML } from './tabs.js';
+import { tabOf, crumbHTML, subRowsHTML, foldify } from './tabs.js';
 import { fold } from './dashboard.js';
 import { histSegHTML, netSavingsData } from './charts.js';
 
@@ -83,6 +83,7 @@ function draw() {
   else if (UI.page === 'ideas') { v.innerHTML = ideasHTML(); propTotal(); wireTrack(); }
   else if (UI.page === 'joint') { v.innerHTML = jointAcctHTML(); wireBal(); }
   else v.innerHTML = soonHTML();
+  foldify(v, UI.page);
   var cr = crumbHTML(UI.page); if (cr) v.insertAdjacentHTML('afterbegin', cr);   // ‹ back to the tab (26.12.2026)
   if (UI.page === 'joint') { var jh = v.querySelector('h2, h1'); var sr = subRowsHTML('joint'); if (jh) jh.insertAdjacentHTML('afterend', sr); else v.insertAdjacentHTML('afterbegin', sr); }
   typed.forEach(function (t) { var el = $(t[0]); if (el && el.value === el.defaultValue && el.value !== t[1]) el.value = t[1]; });

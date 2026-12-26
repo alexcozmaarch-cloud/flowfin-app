@@ -1,7 +1,8 @@
 // FlowFin · Charts (Chart.js), drawn after fonts load.
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
-import { $, calcTotals, daysBetween, inPeriod, isInfra, isSalary, lsGet, lsSet, pd, periodAt, periodLabel, roles, today, txs } from './core.js';
+import { $, calcTotals, daysBetween, inPeriod, isInfra, isSalary, lsGet, lsSet, pd, periodAt, periodLabel, roles, today, txs, ymd } from './core.js';
 import { sumBy, sw0 } from './dashboard.js';
+import { behaviourModel } from './behaviour.js';
 
 // ─── Charts (drawn after fonts load, so axis labels are measured correctly) ─
 function chartColors() {
@@ -77,7 +78,11 @@ function netSavingsData() {
 function netSavingsChart() {
   var el = $('chNet'); if (!el || !window.Chart || CHARTS.net) return;
   if (!el.closest('details[open]')) return;          // drawn when its section is opened
-  var d = netSavingsData(), C = chartColors(), tk = histTicks(d.map(function (x) { return x.start; }), d.map(function (x) { return x.label; }));
+  var d = netSavingsData(), C = chartColors(), pot = null;
+  // on Wealth: the money for ideas, carried from period to period, as a dashed line (26.12.2026)
+  if (UI.page === 'wealth') { try { var H = behaviourModel().availHist || [], byS = {}; H.forEach(function (h) { byS[ymd(h.p.start)] = h.carried; });
+    pot = d.map(function (x) { var v = byS[ymd(x.start)]; return v === undefined ? null : +v.toFixed(2); }); if (!pot.some(function (v) { return v !== null; })) pot = null; } catch (e) { pot = null; } }
+  var tk = histTicks(d.map(function (x) { return x.start; }), d.map(function (x) { return x.label; }));
   CHARTS.net = new Chart(el, {
     data:{ labels:d.map(function (x) { return x.label; }), datasets:[
       // green: moved into investing or 3a; hatched: money given to you; then what stayed as cash (red when negative) (23.12.2026)
@@ -86,12 +91,12 @@ function netSavingsChart() {
       { type:'bar', label:'Gift money', stack:'s', data:d.map(function (x) { return +x.gift.toFixed(2); }), backgroundColor:hatch(C), borderColor:C.faint, borderWidth:0.6, borderRadius:0, maxBarThickness:42 },
       { type:'bar', label:'Cash kept', stack:'s', data:d.map(function (x) { return +(x.net - x.inv - x.gift).toFixed(2); }),
         backgroundColor:d.map(function (x) { return x.net - x.inv - x.gift < 0 ? C.signal : (x.current ? C.faint : C.ink); }), borderRadius:0, maxBarThickness:42 }
-    ]},
+    ].concat(pot ? [{ type:'line', label:'Money for ideas', stack:'pot', data:pot, borderColor:C.signal, borderWidth:1.4, borderDash:[4, 3], pointRadius:0, spanGaps:false, tension:0 }] : [])},
     options:{ responsive:true, maintainAspectRatio:false, layout:{ padding:{ left:4 } },
       plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:C.ink, cornerRadius:0, titleFont:{ family:'IBM Plex Mono' }, bodyFont:{ family:'IBM Plex Mono' },
-        callbacks:{ title:function (it) { return d[it[0].dataIndex].range; }, label:function (c) { var x = d[c.dataIndex]; return c.datasetIndex === 0 ? 'Invested: ' + sw0(x.inv) : c.datasetIndex === 1 ? 'Gift money: ' + sw0(x.gift) : 'Cash kept: ' + sw0(x.net - x.inv - x.gift); },
+        callbacks:{ title:function (it) { return d[it[0].dataIndex].range; }, label:function (c) { var x = d[c.dataIndex]; if (c.datasetIndex === 3) return 'Money for ideas: ' + sw0(c.raw); return c.datasetIndex === 0 ? 'Invested: ' + sw0(x.inv) : c.datasetIndex === 1 ? 'Gift money: ' + sw0(x.gift) : 'Cash kept: ' + sw0(x.net - x.inv - x.gift); },
           footer:function (it) { var x = d[it[0].dataIndex]; var o = x.rest ? ['Expected by the end: ' + sw0(x.net), 'So far: ' + sw0(x.sofar) + ' · still to come: ' + sw0(x.rest)] : ['Saved: ' + sw0(x.net)];
-            if (x.gift > 0.5) o.push('Without gift money: ' + sw0(x.net - x.gift)); return o; } }, filter:function (it) { var x = d[it.dataIndex]; return it.datasetIndex === 2 || (it.datasetIndex === 0 ? x.inv : x.gift) > 0.5; } } },
+            if (x.gift > 0.5) o.push('Without gift money: ' + sw0(x.net - x.gift)); return o; } }, filter:function (it) { var x = d[it.dataIndex]; return it.datasetIndex >= 2 || (it.datasetIndex === 0 ? x.inv : x.gift) > 0.5; } } },
       scales:{
         x:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, autoSkip:false, maxRotation:0, callback:function (v, i) { return tk[i]; } }, grid:{ display:false }, border:{ color:C.ink } },
         y:{ stacked:true, ticks:{ color:C.muted, font:{ family:'IBM Plex Mono', size:11 }, callback:function (v) { return sw0(v); } },

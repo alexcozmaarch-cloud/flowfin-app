@@ -2,7 +2,7 @@
 // Shared settings and state (DATA, UI, CATEGORIES …) are globals from js/config.js.
 // Today · Spending · Household · Wealth. Every older page still exists and opens from its tab, with a way back.
 import { esc, today } from './core.js';
-import { sw0, d2dModel } from './dashboard.js';
+import { sw0, d2dModel, foldState } from './dashboard.js';
 import { netSavingsData } from './charts.js';
 import { cancelWatch, upcomingItems, priceAlerts } from './recurring.js';
 import { planModel } from './plan90.js';
@@ -80,4 +80,33 @@ function todoHTML(m) {
   }).join('') + '</section>';
 }
 
-export { TABS, tabOf, tabName, crumbHTML, subRowsHTML, todayTilesHTML, todoHTML };
+// Phase 2 (26.12.2026): under each tab's glance part, every section folds into one row that shows its result
+// while closed; tap to open it in place. Open/closed is remembered on this phone (the same store as other folds).
+var GLANCE = { spending:2, joint:2, wealth:1 };
+var LAB = /how the projection|how the numbers are counted|import from ubs|projection works/i;
+function slug(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
+function foldify(v, page) {
+  if (!(page in GLANCE) || !v) return;
+  if (page === 'wealth') {   // the saving chart and Plan/Ideas/Markets come right after the net worth glance
+    var g = v.querySelector(':scope > section.wo-card') || v.querySelector(':scope > section.hero'), net = v.querySelector('details[data-fold="net"]'), rows = v.querySelector('.subrows'), eb = rows && rows.previousElementSibling;
+    if (g && net) { g.after(net); if (rows) { net.after(rows); if (eb && eb.matches('.moreh')) rows.before(eb); } }
+  }
+  var st = foldState(), secs = [].filter.call(v.children, function (el) { return el.matches('section') && !el.matches('.hero'); });
+  var lab = [], n = 0;
+  secs.forEach(function (sec) {
+    n++; if (n <= GLANCE[page]) return;
+    var h = sec.querySelector(':scope > h3, :scope > h2'); if (!h) return;
+    var r = h.querySelector('.r'), title = (h.childNodes[0] && h.childNodes[0].textContent || h.textContent).trim(); if (!title) return;
+    var line = r && !r.querySelector('button, input, select') ? r.textContent.trim().replace(/\s+/g, ' ').slice(0, 70) : '';
+    var id = page + ':' + slug(title), open = id in st ? st[id] : false;
+    var d = document.createElement('details'); d.className = 'fold card ffold'; d.setAttribute('data-fold', id); if (open) d.open = true;
+    d.innerHTML = '<summary><h3>' + esc(title) + (line ? '<span class="r">' + esc(line) + '</span>' : '') + '</h3></summary><div class="foldbody"></div>';
+    sec.parentNode.insertBefore(d, sec);
+    if (!h.querySelector('button, input, select')) h.remove(); else if (r) { r.className += ' fr'; }
+    sec.classList.add('infold'); d.querySelector('.foldbody').appendChild(sec);
+    if (LAB.test(title)) lab.push(d);
+  });
+  if (lab.length) { var L = document.createElement('div'); L.className = 'moreh eyebrow'; L.textContent = 'Lab'; v.appendChild(L); lab.forEach(function (d) { v.appendChild(d); }); }
+}
+
+export { foldify, TABS, tabOf, tabName, crumbHTML, subRowsHTML, todayTilesHTML, todoHTML };

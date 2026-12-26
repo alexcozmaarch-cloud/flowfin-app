@@ -426,7 +426,7 @@ function jointAcctHTML() {
   if (isJ) h += householdHTML();   // the whole household's month, at the top of the joint account (moved from Home 4.12.2026)
   if (UI.jtMonth === 'years') {   // all years at once (4.12.2026)
     return h + '<section class="card jt-card"><h3>All years<span class="r">' + dm(M.first) + String(M.first.getFullYear()).slice(2) + ' – ' + dm(M.last.d) + String(M.last.d.getFullYear()).slice(2) + ' · ' + M.L.length + ' lines</span></h3>' + monthTabs(M, 'years') + '</section>' +
-      yearsHTML(M) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + importHTML(M) + defsHTML(M);
+      yearsHTML(M) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + fixedHTML(M) + defsHTML(M);
   }
   var key = UI.jtMonth && M.keys.indexOf(UI.jtMonth) > -1 ? UI.jtMonth : M.keys[M.keys.length - 1], rg = cycleRange(key, M.start), cur = inCycle(M, key), isNow = key === M.nowKey;
   var inBy = {}; cur.forEach(function (x) { if (x.t === 'in') inBy[x.s] = (inBy[x.s] || 0) + x.a; });
@@ -446,7 +446,7 @@ function jointAcctHTML() {
       '<div><b class="num">' + chf0(all) + '</b><span>spent' + (isNow ? ' so far' : '') + ' · fixed ' + chf0(fix) + ', day to day ' + chf0(all - fix) + '</span></div>' +
       '<div><b class="num">' + chf0(moved) + '</b><span>moved, not spent' + (isJ ? ' · ' + chf0(toSav) + ' to joint savings, ' + chf0(back) + ' paid back to you two' : Object.keys(mvBy).length ? ' · ' + esc(Object.keys(mvBy).sort(function (a, b) { return mvBy[b] - mvBy[a]; }).slice(0, 3).map(function (k) { return k.toLowerCase() + ' ' + chf0(mvBy[k]); }).join(', ')) : '') + '</span></div></div>' +
     (M.full.length ? '<p class="soon">Average month (' + M.full.map(cycleName).join(', ') + '): <b>' + chf0(avgAll) + '</b> spent, or <b>' + chf0(avgEx) + '</b> without one-offs.</p>' : '<p class="soon">Averages start once a full joint month is imported.</p>') + '</section>';
-  h += (isJ ? comingHTML(M) : '') + groupsHTML(M, cur, key) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + budgetHTML() + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + importHTML(M) + defsHTML(M);
+  h += (isJ ? comingHTML(M) : '') + groupsHTML(M, cur, key) + overTimeHTML(M) + (isJ ? '' : cardHTML(M)) + elseHTML(M) + habitsHTML(M) + balanceHTML(M) + planHTML(M) + budgetHTML() + fixedHTML(M) + (isJ ? peopleHTML(M) : '') + txListHTML(M, cur, key) + defsHTML(M);
   return h;
 }
 
@@ -836,7 +836,8 @@ function householdHTML() {
   });
   if (target !== null) { var x0 = ml + H.M.length * bw; o += '<line x1="' + x0.toFixed(1) + '" x2="' + W + '" y1="' + y(target).toFixed(1) + '" y2="' + y(target).toFixed(1) + '" stroke="var(--good)" stroke-width="2" stroke-dasharray="6 3"/><text x="' + (W - 2) + '" y="' + (y(target) - 6).toFixed(1) + '" text-anchor="end" fill="var(--good)">' + ty + ' plan ' + (target >= 0 ? '+' : '−') + chf0(Math.abs(target)) + '</text><text x="' + (x0 + 4).toFixed(1) + '" y="' + (Ht - 4) + '">' + ty + '</text>'; }
   var sg = function (v) { return (v >= 0 ? '+' : '−') + chf0(Math.abs(v)); };
-  return '<section class="card hh-card"><h3>Household: saved each month<span class="r">joint account · ' + esc(H.savings || 'joint savings') + (H.withPersonal ? ' · your account' : '') + '</span></h3>' +
+  var hfnd = thisY.length ? yr + ': ' + sg(byY[yr]) + (String(today().getFullYear()) === yr ? ' so far' : '') + (target !== null ? '; the ' + ty + ' plan asks ' + sg(target) + ' a month' : '') : 'Household: saved each month';
+  return '<section class="card hh-card" data-fid="household-saved"><h3>' + hfnd + '<small class="ctl">Household: saved each month</small><span class="r">joint account · ' + esc(H.savings || 'joint savings') + (H.withPersonal ? ' · your account' : '') + '</span></h3>' +
     '<p class="jt-find">' + past.map(function (y) { return y + ' <b class="num ' + (byY[y] < 0 ? 'neg' : 'pos') + '">' + sg(byY[y]) + '</b>'; }).join(', ') + (thisY.length ? ', ' + yr + (String(today().getFullYear()) === yr ? ' so far' : '') + ' <b class="num ' + (byY[yr] < 0 ? 'neg' : 'pos') + '">' + sg(byY[yr]) + '</b>' : '') + '.' + (target !== null ? ' The ' + ty + ' plan asks for about <b class="num pos">' + sg(target) + '</b> a month.' : '') + '</p>' +
     '<div class="wo-hero"><div><b class="num ' + (last.v < 0 ? 'neg' : 'pos') + '">' + sg(last.v) + '</b><span>saved in ' + esc(mLab(last.k, true)) + '</span></div>' +
       '<div><b class="num ' + (avgY < 0 ? 'neg' : 'pos') + '">' + sg(avgY) + '</b><span>a month on average in ' + yr + ' (' + thisY.length + ' months)</span></div>' +
@@ -1052,6 +1053,14 @@ function txListHTML(M, cur, key) {
       return '<div class="jt-tx' + (x.g === 'To check' ? ' chk' : '') + '"><span class="d num">' + dm(x.d) + '</span><button type="button" class="n" data-act="jtedit" data-id="' + esc(r.id) + '" aria-label="Change the group of ' + esc(alias(r.description, C)) + '">' + esc(alias(r.description, C)) +
         '<small>' + esc(x.g + ' › ' + x.s + ' · ' + how) + '</small></button><span class="num a' + (x.a > 0 ? ' pos' : '') + '">' + fmtCHF.format(x.a) + '<small>' + typ + '</small></span>' + (pay ? '<span class="jt-pay">' + pay + '</span>' : '') + edit + '</div>';
     }).join('') + (L.length > shown.length ? '<button class="linkbtn" data-act="jtall">Show all ' + L.length + '</button>' : '') + '</section>';
+}
+
+// Settings › Import data: the UBS statement import for the joint or the personal account (moved from Household, 26.12.2026)
+function ubsImportHTML() {
+  var A = ACCTS[UI.jtAcct] || ACCTS.joint;
+  return '<div class="card ubsimp"><h3>Statements from UBS<span class="r">joint and personal account</span></h3><span class="seg2 jt-acct" role="radiogroup" aria-label="Account">' +
+    Object.keys(ACCTS).map(function (k) { var on = ACCTS[k] === A; return '<button role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="jtacct" data-v="' + k + '">' + ACCTS[k].name.replace(' account', '') + '</button>'; }).join('') +
+    '</span>' + importHTML(model()) + '</div>';
 }
 
 function importHTML(M) {
@@ -1337,4 +1346,4 @@ function logPayback(id) {
   return saveRow('Transaction', row).then(function () { toast('Logged as a household refund in your FlowFin'); draw(); });
 }
 
-export { stmtHTML, stmtDueLine, stmtStatus, reviewHTML, reviewModel, budSave, comingModel, saveSubChoice, withAcct, parseCardText, householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };
+export { ubsImportHTML, stmtHTML, stmtDueLine, stmtStatus, reviewHTML, reviewModel, budSave, comingModel, saveSubChoice, withAcct, parseCardText, householdHTML, planCfg, wireBal, saveSavingsEntry, jointAcctHTML, importFile, importRows, saveImport, saveOverride, logPayback, parsePdfLines, parseCsv, model as jointAcctModel, cycleOf };

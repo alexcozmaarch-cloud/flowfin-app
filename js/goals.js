@@ -97,7 +97,7 @@ function goalsHTML() {
     kpi('Still to save', sw0(Math.max(0, tTarget - tSaved)), goals.length + ' goal' + (goals.length === 1 ? '' : 's')) +
     kpi('Going in', sw0(going), 'a month at the current pace, all goals') + '</section>';
   var sp = savingsProjection();
-  h += fold('savings', 'Savings projection', (sp.pace >= 0 ? '+' : '−') + sw0(Math.abs(sp.pace)) + ' a period at your pace', savingsProjectionBody(sp), false);
+  h += fold('savings', (sp.pace >= 0 ? '+' : '−') + sw0(Math.abs(sp.pace)) + ' a period at your pace<small class="ctl">Savings projection</small>', '', savingsProjectionBody(sp), false);
   goals.forEach(function (g, gi) {
     var v = views[gi], target = v.target, cur = v.cur, left = v.left, pct = target ? cur / target : 0;
     var dl = g.deadline ? pd(g.deadline) : null, mLeft = dl ? monthsUntil(dl) : null;

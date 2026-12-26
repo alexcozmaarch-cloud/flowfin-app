@@ -28,6 +28,13 @@ function crumbHTML(page) {
 function dm(d) { return d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.'; }
 function toReview() { try { return anomalyList().filter(function (x) { return !x.tx.anomaly_status; }).length + priceAlerts().length; } catch (e) { return 0; } }
 
+// January: the year in review comes to the top of Spending; the rest of the year it's a row under In detail (26.12.2026)
+function janReview() { return today().getMonth() === 0; }
+function reviewTopHTML() {
+  if (!janReview()) return '';
+  return '<div class="subrows"><button class="linkrow" data-nav="review"><h3>Year in review ' + (today().getFullYear() - 1) + '</h3><span class="r">against ' + (today().getFullYear() - 2) + ' ›</span></button></div>';
+}
+
 // the rows that open a tab's other pages, each with its one-line result
 function subRowsHTML(tab) {
   var R = {
@@ -35,8 +42,7 @@ function subRowsHTML(tab) {
       ['budgets', 'Budgets and recurring', function () { return 'plan, budget check, subscriptions'; }],
       ['monthly', 'Period vs last', function () { return 'what changed, trends'; }],
       ['behaviour', 'Behaviour', function () { return behaviourLine(); }],
-      ['calendar', 'By day', function () { return calendarLine(UI.periodOffset); }],
-      ['review', 'Year in review', function () { return 'where the money went, against last year'; }]],
+      ['review', 'Year in review', function () { return 'where the money went, against last year'; }]].filter(function (r) { return r[0] !== 'review' || !janReview(); }),
     joint:[['owed', 'Who pays what', function () { var m = jointModel(); return m.open.length ? m.open.length + ' open' : 'nothing open'; }]],
     wealth:[['goals', 'Plan', function () { var M = planModel(); return M && !M.after ? M.doneN + ' of ' + M.tasks.length + ' done' : '90 days, 3a'; }],
       ['ideas', 'Ideas', function () { var n = propsPending().length; return (n ? n + ' to tick · ' : '') + ideasLine(); }],
@@ -82,31 +88,42 @@ function todoHTML(m) {
 
 // Phase 2 (26.12.2026): under each tab's glance part, every section folds into one row that shows its result
 // while closed; tap to open it in place. Open/closed is remembered on this phone (the same store as other folds).
-var GLANCE = { spending:2, joint:2, wealth:1 };
-var LAB = /how the projection|how the numbers are counted|import from ubs|projection works/i;
+// keep: how many sections stay open on top (a number), or which ones by title; lab: what goes to the Lab group at the end (26.12.2026)
+var CFG = {
+  spending:{ keep:2 }, joint:{ keep:2 }, wealth:{ keep:1 },
+  ideas:{ keep:/^(available to invest|buy list)/i, lab:/capitulation|^track record/i },
+  behaviour:{ keep:/^(where it went|update cash)/i, lab:/^what if i buy/i, box:'.bh' },
+  budgets:{ keep:/^$/ }, monthly:{ keep:/^what changed/i }, markets:{ keep:/^open and waiting/i }, goals:{ keep:/^first 90/i }
+};
+var LAB = /how the projection|how the numbers are counted|projection works/i;
 function slug(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
+function titleOf(h) { var c = h.cloneNode(true); [].forEach.call(c.querySelectorAll('.r, svg, button, .seg2, small'), function (x) { x.remove(); }); return c.textContent.replace(/\s+/g, ' ').trim(); }
 function foldify(v, page) {
-  if (!(page in GLANCE) || !v) return;
+  var C = CFG[page]; if (!C || !v) return;
   if (page === 'wealth') {   // the saving chart and Plan/Ideas/Markets come right after the net worth glance
     var g = v.querySelector(':scope > section.wo-card') || v.querySelector(':scope > section.hero'), net = v.querySelector('details[data-fold="net"]'), rows = v.querySelector('.subrows'), eb = rows && rows.previousElementSibling;
     if (g && net) { g.after(net); if (rows) { net.after(rows); if (eb && eb.matches('.moreh')) rows.before(eb); } }
   }
-  var st = foldState(), secs = [].filter.call(v.children, function (el) { return el.matches('section') && !el.matches('.hero'); });
-  var lab = [], n = 0, allOpen = lsGet('ff_fold_default') === 'open';   // Settings › Appearance: sections open or folded
+  var box = C.box ? v.querySelector(C.box) || v : v;
+  var st = foldState(), secs = [].filter.call(box.children, function (el) { return el.matches('section') && !el.matches('.hero, .kpis'); });
+  var lab = [], n = 0, allOpen = lsGet('ff_fold_default') === 'open', kept = [], firstFold = null;   // Settings › Appearance: sections open or folded
   secs.forEach(function (sec) {
-    n++; if (n <= GLANCE[page]) return;
-    var h = sec.querySelector(':scope > h3, :scope > h2'); if (!h) return;
-    var r = h.querySelector('.r'), title = (h.childNodes[0] && h.childNodes[0].textContent || h.textContent).trim(); if (!title) return;
+    n++;
+    var h = sec.querySelector(':scope > h3, :scope > h2, :scope > .bhead > h3'); if (!h) return;
+    var title = titleOf(h); if (!title) return;
+    if (typeof C.keep === 'number' ? n <= C.keep : C.keep.test(title)) { if (firstFold) kept.push(sec); return; }
+    var r = sec.matches('.bcard') ? sec.querySelector('.bhead > .num') : h.querySelector('.r');
     var line = r && !r.querySelector('button, input, select') ? r.textContent.trim().replace(/\s+/g, ' ').slice(0, 70) : '';
-    var id = page + ':' + slug(title), open = id in st ? st[id] : allOpen;
+    var id = page + ':' + (sec.getAttribute('data-fid') || slug(title)), open = id in st ? st[id] : allOpen;
     var d = document.createElement('details'); d.className = 'fold card ffold'; d.setAttribute('data-fold', id); if (open) d.open = true;
     d.innerHTML = '<summary><h3>' + esc(title) + (line ? '<span class="r">' + esc(line) + '</span>' : '') + '</h3></summary><div class="foldbody"></div>';
-    sec.parentNode.insertBefore(d, sec);
-    if (!h.querySelector('button, input, select')) h.classList.add('vh'); else if (r) { r.className += ' fr'; }
+    sec.parentNode.insertBefore(d, sec); if (!firstFold) firstFold = d;
+    if (h.parentNode === sec) { if (!h.querySelector('button, input, select')) h.classList.add('vh'); else if (h.querySelector('.r')) h.querySelector('.r').className += ' fr'; }
     sec.classList.add('infold'); d.querySelector('.foldbody').appendChild(sec);
-    if (LAB.test(title)) lab.push(d);
+    if (LAB.test(title) || (C.lab && C.lab.test(title))) lab.push(d);
   });
-  if (lab.length) { var L = document.createElement('div'); L.className = 'moreh eyebrow'; L.textContent = 'Lab'; v.appendChild(L); lab.forEach(function (d) { v.appendChild(d); }); }
+  kept.forEach(function (sec) { firstFold.parentNode.insertBefore(sec, firstFold); });   // the glance parts come first
+  if (lab.length) { var L = document.createElement('div'); L.className = 'moreh eyebrow'; L.textContent = 'Lab'; box.appendChild(L); lab.forEach(function (d) { box.appendChild(d); }); }
 }
 
-export { foldify, TABS, tabOf, tabName, crumbHTML, subRowsHTML, todayTilesHTML, todoHTML };
+export { reviewTopHTML, foldify, TABS, tabOf, tabName, crumbHTML, subRowsHTML, todayTilesHTML, todoHTML };

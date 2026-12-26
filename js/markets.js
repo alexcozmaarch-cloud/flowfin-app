@@ -142,7 +142,7 @@ function marketsHTML() {
   var vOld = statsOf(S.filter(oldRule)), vNew = statsOf(S.filter(function (s) { return !oldRule(s); })), all = statsOf(S);
   h += '<p class="mk-src">Copied from the <a href="' + TRACKER + '" target="_blank" rel="noopener">tracker dashboard</a>' + (M.at ? ' · ' + dmy(M.at) : '') + '. Weekly scan on Saturdays, monthly on the Friday between the 18th and the 24th.</p>';
   h += '<section class="card"><h3>Open and waiting<span class="r">' + open.length + '</span></h3>' + (open.length ? '<div class="mk-cards">' + open.map(openCard).join('') + '</div>' : '<p class="mk-none">No open setups.</p>') + '</section>';
-  h += '<section class="card"><h3>Track record<span class="r">' + all.n + ' closed trades · ' + rTxt(all.tot) + '</span></h3>' +
+  h += '<section class="card" data-fid="track-record"><h3>' + all.n + ' closed · ' + rTxt(all.tot) + ' so far<small class="ctl">Track record</small></h3>' +
     '<div class="mk-two">' + statCol('New rules', 'from 18 Dec 2026 (rules v2)', vNew) + statCol('Old rules', 'before 18 Dec (rules v1)', vOld) + '</div>' +
     '<p class="chartnote" style="margin:8px 0 0">R = the trade’s result in units of its risk (entry to stop). A full stop is −1 R. Expired setups never reached their zone and aren’t counted as trades. The two monthly setups of 18 Dec were picked under the old rules, so they count there.</p></section>';
   h += '<section class="card"><h3>Closed signals<span class="r">' + closed.length + '</span></h3><div class="tablewrap"><table class="mk-tab"><thead><tr><th>Issued</th><th>Asset</th><th>Result</th><th class="r">R</th></tr></thead><tbody>' +

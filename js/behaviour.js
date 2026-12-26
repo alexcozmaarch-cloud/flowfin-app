@@ -434,7 +434,6 @@ function behaviourHTML() {
   h += investHTML(m);
 
   // labels
-  h += labelsHTML(m.ov);
   h += '</div>';
   return h;
 }
@@ -927,4 +926,5 @@ function saveLabel(key, value) {
 function behaviourLine() {
   try { var h = capHistory(), n = h[h.length - 1]; return 'collectibles ' + chf0(n.f.specNet) + ' of ' + chf0(n.cap) + ' · ' + n.pct + '%'; } catch (e) { return 'where your money goes'; }
 }
-export { dailyModel, etfShare, quickSave, readForm as readBhForm, saleRow, wantPark, wantDone, wantList, behaviourLine, CAP, WEALTH_CAP, THREEA_MAX, flowLabel, defaultFlow, riskLabel, flowsFor, riskNow, capHistory, threeA, behaviourModel, behaviourHTML, saveLabel };
+function labelsCardHTML() { return labelsHTML(overrides()); }   // Settings › Labels (moved from Behaviour, 26.12.2026)
+export { labelsCardHTML, dailyModel, etfShare, quickSave, readForm as readBhForm, saleRow, wantPark, wantDone, wantList, behaviourLine, CAP, WEALTH_CAP, THREEA_MAX, flowLabel, defaultFlow, riskLabel, flowsFor, riskNow, capHistory, threeA, behaviourModel, behaviourHTML, saveLabel };

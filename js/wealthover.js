@@ -53,7 +53,7 @@ function overHTML(ms, acc, savedFn) {
   var profit = last.net - last.put, end = P[P.length - 1];
   var Hv = H.slice(-(Math.round(years * 12) + 1));   // the period reaches both ways: as far back as it projects ahead (9.12.2026)
   var kinds = KINDS.filter(function (g) { return H.some(function (h) { return h.by[g.k] > 0; }); });
-  var h = '<section class="card wo-card"><h3>Wealth over time<span class="r"><span class="seg2" role="radiogroup" aria-label="Period: back and ahead">' + [0.5, 1, 3, 5, 10].map(function (y) {
+  var h = '<section class="card wo-card" data-fid="wealth-over-time"><h3>' + sw0(last.net) + ' · ' + (profit >= 0 ? '+' : '−') + sw0(Math.abs(profit)) + ' profit on what you put in<small class="ctl">Wealth over time</small><span class="r"><span class="seg2" role="radiogroup" aria-label="Period: back and ahead">' + [0.5, 1, 3, 5, 10].map(function (y) {
       return '<button role="radio" aria-checked="' + (y === years) + '" class="' + (y === years ? 'on' : '') + '" data-act="woyears" data-v="' + y + '">' + (y < 1 ? Math.round(y * 12) + ' m' : y + (y === 1 ? ' yr' : ' yrs')) + '</button>'; }).join('') + '</span></span></h3>' +
     '<div class="wo-hero"><div><b class="num big">' + sw0(last.net) + '</b><span>net worth · ' + esc(mLabel(last.key, true)) + (last.final ? '' : ' so far') + '</span></div>' +
     (prev ? '<div><b class="num ' + (last.chg >= 0 ? 'pos' : 'neg') + '">' + (last.chg >= 0 ? '+' : '−') + sw0(Math.abs(last.chg)) + '</b><span>this month · market ' + (last.market >= 0 ? '+' : '−') + sw0(Math.abs(last.market)) + ' · you ' + (last.you >= 0 ? '+' : '−') + sw0(Math.abs(last.you)) + '</span></div>' : '<div></div>') +

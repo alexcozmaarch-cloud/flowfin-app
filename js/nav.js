@@ -6,10 +6,10 @@ import { anomalyList } from './anomalies.js';
 import { syncHTML } from './api.js';
 import { budgetsHTML, planPaint } from './budgets.js';
 import { netSavingsChart } from './charts.js';
-import { $, periodAt, periodLabel, txs } from './core.js';
-import { dashboardCharts, dashboardHTML, savingsChart } from './dashboard.js';
+import { $, fmt0, lsSet, periodAt, periodLabel, txs } from './core.js';
+import { FOLD_KEY, dashboardCharts, dashboardHTML, foldState, savingsChart } from './dashboard.js';
 import { calendarHTML } from './calendar.js';
-import { behaviourHTML } from './behaviour.js';
+import { behaviourHTML, behaviourModel } from './behaviour.js';
 import { ideasHTML, propTotal } from './ideas.js';
 import { wireTrack } from './trackrec.js';
 import { jointAcctHTML, wireBal, reviewHTML } from './jointacct.js';
@@ -57,6 +57,8 @@ function draw() {
   var ALIAS = { home:'dashboard', txns:'transactions', spend:'transactions', fund:'budgets', plan:'budgets', import:'transactions', accounts:'joint', personal:'joint' };
   if (ALIAS[UI.page]) { if (UI.page === 'personal') UI.jtAcct = 'personal'; UI.page = ALIAS[UI.page]; try { history.replaceState(null, '', '#' + UI.page); } catch (e) {} }
   if (UI.page === 'household') { UI.page = 'joint'; try { history.replaceState(null, '', '#joint'); } catch (e) {} }
+  if (UI.page === 'calendar') {   // the calendar is the Day view of Spending › By day now (26.12.2026)
+    UI.page = 'spending'; UI.byDay = 'day'; lsSet('ff_byday', 'day'); try { var fs0 = foldState(); fs0.byday = true; lsSet(FOLD_KEY, JSON.stringify(fs0)); history.replaceState(null, '', '#spending'); } catch (e) {} }
   if (UI.page === 'more') { UI.page = 'dashboard'; UI.moreOpen = false; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }   // #more is the menu, not a page (23.12.2026)
   var KNOWN = ['dashboard', 'spending', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'review'];
   if (KNOWN.indexOf(UI.page) < 0 && !BUILT[UI.page]) { UI.page = 'dashboard'; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }
@@ -119,11 +121,12 @@ function topbar(title, withPeriod, extra) {
       periodLabel(p) + '</span><button class="iconbtn" data-act="next" aria-label="Next period">›</button></div>' : '') + (extra || '') + '</div>';
 }
 
+function potTxt() { try { var H = behaviourModel().availHist || [], c = H.length ? H[H.length - 1].carried : null; return c === null || c === undefined ? '' : ' · ideas pot ' + (c < 0 ? '−' : '+') + fmt0(Math.abs(c)); } catch (e) { return ''; } }
 // Wealth tab: Plan, Ideas and Markets, and what you saved each period (moved from Home, 26.12.2026)
 function wealthExtrasHTML() {
   var nd = netSavingsData(), pos = nd.filter(function (x) { return x.net - (x.gift || 0) >= 0; }).length;
   return '<div class="moreh eyebrow">Plan, ideas and markets</div>' + subRowsHTML('wealth') +
-    fold('net', 'Saved per period', pos + ' of ' + nd.length + ' periods positive', histSegHTML() + '<p class="chartnote">Income minus spending, cards at cost. Money moved into 3a or investing counts as saved and shows in green; money given to you is striped. This period shows what it should end at, counting your usual spending for the days left.</p><div class="chartbox" style="height:220px"><canvas id="chNet" role="img" aria-label="Net saved per period for the last ' + nd.length + ' periods"></canvas></div>', true);
+    fold('net', pos + ' of ' + nd.length + ' periods saved' + potTxt() + '<small class="ctl">Saved per period</small>', '', histSegHTML() + '<p class="chartnote">Income minus spending, cards at cost. Money moved into 3a or investing counts as saved and shows in green; money given to you is striped. This period shows what it should end at, counting your usual spending for the days left.</p><div class="chartbox" style="height:220px"><canvas id="chNet" role="img" aria-label="Net saved per period for the last ' + nd.length + ' periods"></canvas></div>', true);
 }
 
 export { wealthExtrasHTML, drawNav, navBadge, reviewCount, go, draw, topbar };

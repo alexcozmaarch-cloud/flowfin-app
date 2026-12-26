@@ -20,9 +20,9 @@ function calendarLine(off) {   // for the Home row
   var M = calModel(off);
   return M.busiest ? 'busiest day ' + M.busiest.d.toLocaleDateString('en-GB', { weekday:'short' }) + ' ' + M.busiest.d.getDate() + ', ' + sw0(M.busiest.amt) : 'no spending yet';
 }
-function calendarHTML() {
+function calendarHTML(part) {   // part 'day' or 'wd': that view only, for Spending › By day (26.12.2026)
   var M = calModel(UI.periodOffset), sel = UI.calDay && M.days.some(function (x) { return x.key === UI.calDay; }) ? UI.calDay : (M.busiest ? M.busiest.key : '');
-  var h = topbar('Calendar', true);
+  var h = part ? '' : topbar('Calendar', true);
   var bd = M.busiest ? M.busiest.d.toLocaleDateString('en-GB', { weekday:'short' }) + ' ' + M.busiest.d.getDate() : '—';
   h += '<section class="kpis cal3">' + kpi('Spent', sw0(M.spent), 'day-to-day budgets') + kpi('Busiest', bd, M.busiest ? sw0(M.busiest.amt) : '') +
     kpi('No-spend', M.none + ' day' + (M.none === 1 ? '' : 's'), 'of ' + M.past.length + ' so far') + '</section>';
@@ -48,6 +48,8 @@ function calendarHTML() {
           '<span class="a' + (inflow ? ' in' : '') + '">' + (inflow ? '+ ' : '− ') + fmtCHF.format(+tx.amount || 0) + '</span></div>';
       }).join('') : '<p class="soon" style="margin:0">Nothing that day.</p>') + '</div></section>';
   }
+  if (part === 'day') return h;
+  if (part === 'wd') h = '';
   var wk = M.wk, avg = function (k) { return wk[k][1] ? wk[k][0] / wk[k][1] : 0; }, mx = Math.max(avg('wd'), avg('sat'), avg('sun'), 1);
   h += '<section class="card"><h3>By weekday<span class="r">average per day</span></h3><div class="wkbars">' +
     [['Mon–Fri', 'wd'], ['Saturday', 'sat'], ['Sunday', 'sun']].map(function (r) {

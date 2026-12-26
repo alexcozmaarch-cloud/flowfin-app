@@ -1,12 +1,12 @@
 // FlowFin · Dashboard: day-to-day model, forecast, weeks, card invoice, free cash, projections.
 // Shared settings and state (DATA, UI, _cache, CATEGORIES …) are globals from js/config.js.
+import { calendarHTML, calendarLine } from './calendar.js';
 import { paydayHTML } from './payday.js';
 import { owedLineHTML } from './owed.js';
 import { jointLineHTML } from './joint.js';
 import { budgetMapFor, budgetRows, catSpend, holidaysBudgeted } from './budgets.js';
 import { chartColors, histCount, histSegHTML, netSavingsData } from './charts.js';
 import { $, addDays, calcTotals, isKidsSaving, daysBetween, esc, fmt0, fmtCHF, inPeriod, isInfra, isSalary, lsGet, pd, periodAt, periodLabel, periodModel, roles, today, txs, ymd } from './core.js';
-import { calendarLine } from './calendar.js';
 import { behaviourLine } from './behaviour.js';
 import { ideasLine } from './ideas.js';
 import { goalView } from './goals.js';
@@ -16,7 +16,7 @@ import { cancelHTML, priceAlertHTML, priceAlerts, recurringItems, upcomingHTML }
 import { plan90Line } from './plan90.js';
 import { stmtDueLine } from './jointacct.js';
 import { catIco, ico } from './transactions.js';
-import { subRowsHTML, todayTilesHTML, todoHTML } from './tabs.js';
+import { reviewTopHTML, subRowsHTML, todayTilesHTML, todoHTML } from './tabs.js';
 
 // ─── Dashboard ────────────────────────────────────────────────────────────
 function sw(n) { return fmtCHF.format(n || 0); }           // 1’234.50
@@ -108,7 +108,8 @@ function dashboardHTML() {
   else return h + todayTilesHTML(m, D) + todoHTML(m);
   // 3 · charts: allowance balance (default) or pace
   var mode = dchartMode(), chartCard = '';
-  chartCard += '<section class="card"><h3>' + (mode === 'pace' ? 'Spending this period' : 'Allowance balance') + '<span class="r"><span class="seg3 dseg" role="tablist">' +
+  var pdiff = D.pace - D.spent, fnd = D.isCur ? (pdiff >= 0 ? 'Under pace by ' + sw0(pdiff) : 'Over pace by ' + sw0(-pdiff)) : (D.left >= 0 ? sw0(D.left) + ' left at the end' : sw0(-D.left) + ' over at the end');   // the finding first (26.12.2026)
+  chartCard += '<section class="card" data-fid="allowance"><h3>' + fnd + '<small class="ctl">' + (mode === 'pace' ? 'Spending this period' : 'Allowance balance') + '</small><span class="r"><span class="seg3 dseg" role="tablist">' +
     '<button role="tab" aria-selected="' + (mode !== 'pace') + '" class="' + (mode !== 'pace' ? 'on' : '') + '" data-act="dchart" data-v="balance">Balance</button>' +
     '<button role="tab" aria-selected="' + (mode === 'pace') + '" class="' + (mode === 'pace' ? 'on' : '') + '" data-act="dchart" data-v="pace">Pace</button></span></span></h3>' +
     '<div class="legend" style="margin:0 0 6px">' + (mode === 'pace'
@@ -119,7 +120,7 @@ function dashboardHTML() {
   // 4 · budgets you act on (all of them, with forecast)
   h += budgetsMiniHTML(m, D);
   // 5 · where the income went (one bar)
-  h += waterfallHTML(m);
+  h += waterfallHTML(m) + reviewTopHTML();
   // 6 · upcoming: the next three and the total still to pay
   h += upcomingHTML(m, 3);
   h += cancelHTML();
@@ -129,7 +130,12 @@ function dashboardHTML() {
   h += '<div class="moreh eyebrow">In detail</div>' + subRowsHTML('spending');
   // 7 · weeks
   var w = weeksModel(D), doneW = w.filter(function (x) { return x.state === 'done'; }), good = doneW.filter(function (x) { return x.spent <= x.budget; }).length;
-  h += fold('weeks', 'Week by week', doneW.length ? good + ' of ' + doneW.length + ' finished weeks under budget' : sw0(D.perDay * 7) + ' a week', weeksBody(w, D), false);
+  // By day: week by week, the calendar and the weekday averages in one section (26.12.2026)
+  var bdv = UI.byDay || lsGet('ff_byday') || 'week', bdl = doneW.length ? good + ' of ' + doneW.length + ' finished weeks under budget' : sw0(D.perDay * 7) + ' a week';
+  if (bdv !== 'week') { try { bdl = calendarLine(UI.periodOffset); } catch (e) {} }
+  h += fold('byday', 'By day', bdl, '<div class="seg2 bdseg" role="radiogroup" aria-label="View">' + [['week', 'Week'], ['day', 'Day'], ['wd', 'Weekday']].map(function (x) {
+      return '<button role="radio" aria-checked="' + (bdv === x[0]) + '" class="' + (bdv === x[0] ? 'on' : '') + '" data-act="byday" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="bdbody">' + (bdv === 'week' ? weeksBody(w, D) : calendarHTML(bdv)) + '</div>', false);
   // 8 · credit card
   var cc = creditCardModel(m);
   h += fold('cards', 'Credit card', sw0(cc.net) + ' · ' + ccStatus(cc), creditCardBody(m, cc), false);

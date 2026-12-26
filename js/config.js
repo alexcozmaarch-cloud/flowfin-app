@@ -47,7 +47,7 @@ var NAV = [   // 26.12.2026: four tabs; every older page opens from its tab (js/
   { label:'', items:[['dashboard','Today'],['spending','Spending'],['joint','Household'],['wealth','Wealth']] },
   { label:'App',      items:[['settings','Settings']] }
 ];
-var APP_VERSION = '26.12.2026 · 2';   // shown in Settings so you can check the phone has the latest
+var APP_VERSION = '26.12.2026 · 3';   // shown in Settings so you can check the phone has the latest
 var MOBILE_NAV = [['dashboard','Today'],['spending','Spending'],['add','+'],['joint','Household'],['wealth','Wealth']];
 // behind “More” on phones (2.12.2026: Ideas moved into the bar)
 var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['joint','Joint account'],['markets','Markets'],['settings','Settings']];

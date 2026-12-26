@@ -6,6 +6,8 @@ import { voiceTestHTML } from './voicetest.js';
 import { MODE_KEY, saveRow } from './api.js';
 import { apiKey, apiUrl, esc, lsGet } from './core.js';
 import { importHTML } from './import.js';
+import { ubsImportHTML } from './jointacct.js';
+import { labelsCardHTML } from './behaviour.js';
 import { done } from './jobs.js';
 import { topbar } from './nav.js';
 import { cardFeePct, opt, ruleText, sortedRules, subsOf, suggestedRules } from './transactions.js';
@@ -46,7 +48,7 @@ function settingsHTML() {
     '<div id="pingOut" class="soon" style="margin-top:8px"></div>' + syncModeHTML() + '</div>';
   h += '<div class="card"><h3>Base44</h3><p class="soon" style="margin:0">Switched over on 05.11.2026: FlowFin is where transactions are added and edited. ' +
     'The hourly pull from Base44 is stopped (stopHourlySync in Apps Script), so nothing from Base44 overwrites your changes.</p></div>';
-  h += importHTML();
+  h += importHTML() + ubsImportHTML() + labelsCardHTML();
   h += rulesHTML();
   h += '<div class="card"><h3>Foreign card payments</h3><div class="bedit" style="padding-top:0">' +
     '<div class="field"><label for="sfee">Card fee on foreign currency (%)</label><input id="sfee" type="number" step="0.05" min="0" value="' + cardFeePct() + '"></div>' +

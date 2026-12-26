@@ -1358,3 +1358,8 @@ details.fold>summary:hover h3{color:var(--muted)}
 /* folded sections under a tab's glance (26.12.2026) */
 .ffold .foldbody > section.infold{border:0;padding:0;margin:0;background:none;box-shadow:none}
 .ffold .infold > .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* chart titles: the finding, then the chart's name small underneath (26.12.2026) */
+h3 small.ctl{display:block;font:400 12px var(--f-sans,inherit);color:var(--muted);letter-spacing:0;text-transform:none;margin-top:2px;order:3;flex-basis:100%}
+.bdseg{margin:0 0 10px}
+.bdbody > section.card{border:0;padding:0;margin:0 0 12px;background:none;box-shadow:none}
+.ubsimp > section.jt-card{border:0;padding:0;margin:12px 0 0;background:none;box-shadow:none}

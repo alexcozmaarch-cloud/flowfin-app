@@ -157,6 +157,7 @@ document.addEventListener('click', function (e) {
   if (act === 'splitadd' && FORM) { readForm(); FORM._split.push({ category:'Personal Cash', subcategory:subsOf('Personal Cash')[0] || '', amount:'' }); return drawModal(); }
   if (act === 'splitdel' && FORM) { readForm(); FORM._split.splice(+a.getAttribute('data-i'), 1); if (!FORM._split.length) FORM._split = null; return drawModal(); }
   if (act === 'splitoff' && FORM) { readForm(); FORM._split = null; return drawModal(); }
+  if (act === 'byday') { UI.byDay = a.getAttribute('data-v'); lsSet('ff_byday', UI.byDay); return draw(); }   // Spending › By day (26.12.2026)
   if (act === 'folddef') { lsSet('ff_fold_default', a.getAttribute('data-v')); try { localStorage.removeItem(FOLD_KEY); } catch (e) {} return draw(); }   // 26.12.2026
   if (act === 'theme') { try { localStorage.setItem(THEME_KEY, a.getAttribute('data-v')); } catch (e) {} applyTheme(); return draw(); }
   if (act === 'fxcalc' && FORM) { FORM._chfManual = false; recalcFx(); var mi = $('mamt'); if (mi && FORM._calc != null) mi.value = FORM._calc.toFixed(2); return; }

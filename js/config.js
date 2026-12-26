@@ -43,19 +43,15 @@ var ACCT_ICON = { current_account:'landmark', savings_account:'piggy-bank', inve
   real_estate:'house', vehicle:'car', loan:'credit-card', mortgage:'house', credit_card_debt:'credit-card', other_liability:'credit-card' };
 var TYPES = [['expense','Expense'],['income','Income'],['refund','Refund'],['investment','Investment']];
 var ACCOUNTS = [['credit_card','Credit card'],['debit_card','Debit card']];
-var NAV = [
-  { label:'Overview', items:[['dashboard','Dashboard'],['transactions','Transactions']] },
-  { label:'Planning', items:[['budgets','Budgets'],['goals','Goals']] },
-  { label:'Analysis', items:[['monthly','Monthly'],['behaviour','Behaviour'],['ideas','Ideas']] },
-  { label:'Wealth',   items:[['wealth','Wealth & Assets'],['joint','Joint account']] },
-  { label:'Markets',  items:[['markets','Signals']] },   // signal track record (18.12.2026)
+var NAV = [   // 26.12.2026: four tabs; every older page opens from its tab (js/tabs.js)
+  { label:'', items:[['dashboard','Today'],['spending','Spending'],['joint','Household'],['wealth','Wealth']] },
   { label:'App',      items:[['settings','Settings']] }
 ];
 var APP_VERSION = '25.12.2026 · 2';   // shown in Settings so you can check the phone has the latest
-var MOBILE_NAV = [['dashboard','Home'],['transactions','Spend'],['budgets','Budgets'],['add','+'],['ideas','Ideas'],['wealth','Wealth'],['more','More']];
+var MOBILE_NAV = [['dashboard','Today'],['spending','Spending'],['add','+'],['joint','Household'],['wealth','Wealth']];
 // behind “More” on phones (2.12.2026: Ideas moved into the bar)
 var MORE_NAV = [['goals','Goals'],['monthly','Monthly'],['behaviour','Behaviour'],['owed','Owed to you'],['joint','Joint account'],['markets','Markets'],['settings','Settings']];
-var BUILT = { markets:1, joint:1, ideas:1, behaviour:1, dashboard:1, transactions:1, budgets:1, goals:1, subscriptions:1, anomalies:1, monthly:1, wealth:1, settings:1 };
+var BUILT = { spending:1, review:1, owed:1, calendar:1, markets:1, joint:1, ideas:1, behaviour:1, dashboard:1, transactions:1, budgets:1, goals:1, subscriptions:1, anomalies:1, monthly:1, wealth:1, settings:1 };
 
 // Day / Evening / Automatic (follows the phone). Applied here, before anything is drawn, so the page never flashes.
 var THEME_KEY = 'ff_theme_v1';

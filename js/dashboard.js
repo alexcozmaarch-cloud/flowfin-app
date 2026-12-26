@@ -16,6 +16,7 @@ import { cancelHTML, priceAlertHTML, priceAlerts, recurringItems, upcomingHTML }
 import { plan90Line } from './plan90.js';
 import { stmtDueLine } from './jointacct.js';
 import { catIco, ico } from './transactions.js';
+import { subRowsHTML, todayTilesHTML, todoHTML } from './tabs.js';
 
 // ─── Dashboard ────────────────────────────────────────────────────────────
 function sw(n) { return fmtCHF.format(n || 0); }           // 1’234.50
@@ -70,12 +71,14 @@ function d2dForecastEnd(D, m) {          // forecast total for the period from t
 function dashboardHTML() {
   if (!txs().length && UI.sync !== 'ok') return topbar('Dashboard', true) + '<div class="empty">Loading your data from the Sheet…</div>';
   var m = periodModel(UI.periodOffset), D = d2dModel(UI.periodOffset), P = d2dModel(UI.periodOffset - 1);
-  var h = topbar('Dashboard', true, '<button class="btn primary" data-act="addtx">+ Add</button>');
-  if (!UI.periodOffset) h += paydayHTML();
-  if (!UI.periodOffset && (today().getMonth() === 11 || today().getMonth() === 0) && (DATA.JointTx || []).length) h += '<button class="linkrow rv-link" data-nav="review"><h3>' + (today().getMonth() === 0 ? today().getFullYear() - 1 : today().getFullYear()) + ' in review</h3><span class="r">where the money went, against last year ›</span></button>';   // 12.12.2026
+  var spend = UI.page === 'spending';   // 26.12.2026: Home is split into Today (the glance) and Spending
+  var h = topbar(spend ? 'Spending' : 'Today', true, '<button class="btn primary" data-act="addtx">+ Add</button>');
+  if (!UI.periodOffset && !spend) h += paydayHTML();
+  if (spend && !UI.periodOffset && (today().getMonth() === 11 || today().getMonth() === 0) && (DATA.JointTx || []).length) h += '<button class="linkrow rv-link" data-nav="review"><h3>' + (today().getMonth() === 0 ? today().getFullYear() - 1 : today().getFullYear()) + ' in review</h3><span class="r">where the money went, against last year ›</span></button>';   // 12.12.2026
   if (!D.budget) {
     h += '<section class="notice"><span>Set your day-to-day budgets (Personal Cash, Collectibles) to see what’s left to spend.</span><button class="btn primary" data-nav="budgets">Plan budgets</button></section>';
   }
+  var heroStart = h.length;
   // 1 + 2 · headline and pace check
   var catLine = D.byCat.map(function (c) { var l = c.limit - c.spent; return esc(c.cat) + (l >= 0 ? ' has ' + sw0(l) + ' left' : ' is ' + sw0(-l) + ' over'); }).join('; ');
   h += '<section class="hero">';
@@ -86,7 +89,7 @@ function dashboardHTML() {
       (D.budget ? '<span class="pill ' + (diff >= 0 ? 'ok' : 'over') + '">' + sw0(Math.abs(diff)) + (diff >= 0 ? ' under pace' : ' ahead of pace') + '</span>' : '') + '</div>' +
       '<div class="bignum"><span class="cur">CHF</span><span class="val ' + (D.left < 0 ? 'neg' : '') + '">' + sw0(D.left) + '</span></div>' +
       '<p class="why">' + (D.left >= 0 ? 'About <b class="num">' + sw0(perDay) + '</b> a day until ' + dm(D.p.end) + ' (' + D.daysLeft + ' day' + (D.daysLeft === 1 ? '' : 's') + ', today included)' : 'Over your day-to-day budgets by ' + sw0(-D.left)) +
-      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + dayCmpHTML(D, perDay) + earlySalaryHTML(D) + plan90Line() + stmtDueLine() + '</div>';
+      ' · spent <b class="num">' + sw0(spentToday) + '</b> today' + (D.sched > 0.5 ? ' · includes ' + sw0(D.sched) + ' already scheduled' : '') + '.</p>' + dayCmpHTML(D, perDay) + earlySalaryHTML(D) + '</div>';
     h += '<div class="side pacebox"><div class="eyebrow hrow"><span>Pace · day ' + D.elapsed + ' of ' + D.days + '</span>' +
       (same !== null && same !== undefined ? '<span class="lastp">last period by day ' + Math.min(D.elapsed, P.days) + ': spent <b class="num">' + sw0(same) + '</b></span>' : '') + '</div>' +
       '<div class="pmeter" role="img" aria-label="Spent ' + sw0(D.spent) + ' of ' + sw0(D.budget) + '; even pace today ' + sw0(D.pace) + '">' +
@@ -101,6 +104,8 @@ function dashboardHTML() {
       '<div class="line"><span>Result</span><span class="num ' + (res < 0 ? 'neg' : 'pos') + '">' + sw0(Math.abs(res)) + (res >= 0 ? ' under' : ' over') + '</span></div></div>';
   }
   h += '</section>';
+  if (spend) h = h.slice(0, heroStart);
+  else return h + todayTilesHTML(m, D) + todoHTML(m);
   // 3 · charts: allowance balance (default) or pace
   var mode = dchartMode();
   h += '<section class="card"><h3>' + (mode === 'pace' ? 'Spending this period' : 'Allowance balance') + '<span class="r"><span class="seg3 dseg" role="tablist">' +
@@ -120,7 +125,6 @@ function dashboardHTML() {
   h += cancelHTML();
   if (m.isCurrent) h += priceAlerts().map(priceAlertHTML).join('') + owedLineHTML() + jointLineHTML();
   // 7 · the goal with the nearest deadline
-  h += nearestGoalHTML();
   // more detail, one tap down
   h += '<div class="moreh eyebrow">More detail</div>';
   // 7 · weeks
@@ -129,14 +133,7 @@ function dashboardHTML() {
   // 8 · credit card
   var cc = creditCardModel(m);
   h += fold('cards', 'Credit card', sw0(cc.net) + ' · ' + ccStatus(cc), creditCardBody(m, cc), false);
-  // 9 · saved per period
-  var nd = netSavingsData(), pos = nd.filter(function (x) { return x.net - (x.gift || 0) >= 0; }).length;   // gift money doesn't make a period positive (23.12.2026)
-  h += fold('net', 'Saved per period', pos + ' of ' + nd.length + ' periods positive',
-    histSegHTML() + '<p class="chartnote">' + (nd.length > 13 ? sw0(sumBy(nd, function (x) { return x.net; })) + ' in total since ' + nd[0].start.getDate() + '.' + (nd[0].start.getMonth() + 1) + '.' + nd[0].start.getFullYear() + '. ' : '') + 'Income minus spending, cards at cost. Money moved into 3a or investing counts as saved and shows in green; money given to you is striped. This period shows what it should end at, counting your usual spending for the days left.</p><div class="chartbox" style="height:220px"><canvas id="chNet" role="img" aria-label="Net saved per period for the last ' + nd.length + ' periods"></canvas></div>', false);
-  h += '<button class="linkrow" data-nav="calendar"><h3>Calendar</h3><span class="r">' + calendarLine(UI.periodOffset) + ' ›</span></button>';
-  h += '<button class="linkrow" data-nav="behaviour"><h3>Behaviour</h3><span class="r">' + behaviourLine() + ' ›</span></button>';
-  h += '<button class="linkrow" data-nav="ideas"><h3>Ideas</h3><span class="r">' + ideasLine() + ' ›</span></button>';
-  h += netWorthLink();
+  h += '<div class="moreh eyebrow">Spending in detail</div>' + subRowsHTML('spending');
   return h;
 }
 // The goal with the nearest deadline that isn't reached yet

@@ -1,0 +1,83 @@
+// FlowFin · four tabs (26.12.2026, phase 1 of the simplification strategy)
+// Shared settings and state (DATA, UI, CATEGORIES …) are globals from js/config.js.
+// Today · Spending · Household · Wealth. Every older page still exists and opens from its tab, with a way back.
+import { esc, today } from './core.js';
+import { sw0, d2dModel } from './dashboard.js';
+import { netSavingsData } from './charts.js';
+import { cancelWatch, upcomingItems, priceAlerts } from './recurring.js';
+import { planModel } from './plan90.js';
+import { stmtStatus } from './jointacct.js';
+import { propsPending, ideasLine } from './ideas.js';
+import { jointModel } from './joint.js';
+import { behaviourLine } from './behaviour.js';
+import { calendarLine } from './calendar.js';
+import { anomalyList } from './anomalies.js';
+
+var TABS = [['dashboard', 'Today'], ['spending', 'Spending'], ['joint', 'Household'], ['wealth', 'Wealth']];
+var TAB_OF = { dashboard:'dashboard', spending:'spending', transactions:'spending', budgets:'spending', monthly:'spending', behaviour:'spending', calendar:'spending', review:'spending',
+  joint:'joint', owed:'joint', wealth:'wealth', goals:'wealth', ideas:'wealth', markets:'wealth' };
+function tabOf(page) { return TAB_OF[page] || ''; }
+function tabName(t) { var x = TABS.filter(function (a) { return a[0] === t; })[0]; return x ? x[1] : ''; }
+
+// "‹ Spending" above a page that lives inside a tab
+function crumbHTML(page) {
+  var t = tabOf(page); if (!t || t === page) return '';
+  return '<button class="crumb" data-nav="' + t + '">‹ ' + tabName(t) + '</button>';
+}
+
+function dm(d) { return d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.'; }
+function toReview() { try { return anomalyList().filter(function (x) { return !x.tx.anomaly_status; }).length + priceAlerts().length; } catch (e) { return 0; } }
+
+// the rows that open a tab's other pages, each with its one-line result
+function subRowsHTML(tab) {
+  var R = {
+    spending:[['transactions', 'Transactions', function () { var n = toReview(); return n ? n + ' to check' : 'search and filter'; }],
+      ['budgets', 'Budgets and recurring', function () { return 'plan, budget check, subscriptions'; }],
+      ['monthly', 'Period vs last', function () { return 'what changed, trends'; }],
+      ['behaviour', 'Behaviour', function () { return behaviourLine(); }],
+      ['calendar', 'By day', function () { return calendarLine(UI.periodOffset); }],
+      ['review', 'Year in review', function () { return 'where the money went, against last year'; }]],
+    joint:[['owed', 'Who pays what', function () { var m = jointModel(); return m.open.length ? m.open.length + ' open' : 'nothing open'; }]],
+    wealth:[['goals', 'Plan', function () { var M = planModel(); return M && !M.after ? M.doneN + ' of ' + M.tasks.length + ' done' : '90 days, 3a'; }],
+      ['ideas', 'Ideas', function () { var n = propsPending().length; return (n ? n + ' to tick · ' : '') + ideasLine(); }],
+      ['markets', 'Markets', function () { return 'signals and track record'; }]]
+  }[tab] || [];
+  return '<div class="subrows">' + R.map(function (r) {
+    var line = ''; try { line = r[2](); } catch (e) {}
+    return '<button class="linkrow" data-nav="' + r[0] + '"><h3>' + r[1] + '</h3><span class="r">' + esc(String(line || '').replace(/<[^>]+>/g, '')) + ' ›</span></button>';
+  }).join('') + '</div>';
+}
+
+// Today: three tiles under the big number
+function todayTilesHTML(m, D) {
+  if (!D.isCur) return '';
+  var cats = D.byCat || [], ahead = cats.filter(function (c) { return c.limit > 0 && c.spent > c.limit * D.elapsed / D.days + 0.5; }).length;
+  var t = today(), wk = new Date(t); wk.setDate(wk.getDate() + 7);
+  var up = []; try { up = upcomingItems(m).filter(function (x) { return !x.inflow && x.d >= t && x.d <= wk; }); } catch (e) {}
+  var upSum = up.reduce(function (a, x) { return a + (+x.amount || 0); }, 0), big = up.slice().sort(function (a, b) { return b.amount - a.amount; })[0];
+  var nd = []; try { nd = netSavingsData(); } catch (e) {}
+  var cur = nd[nd.length - 1];
+  var tile = function (nav, k, v, s, cls) { return '<button class="ttile" data-nav="' + nav + '"><span>' + k + '</span><b class="num">' + v + '</b><em class="' + (cls || '') + '">' + s + '</em></button>'; };
+  return '<div class="ttiles">' +
+    tile('spending', 'Budgets', cats.length ? (cats.length - ahead) + ' of ' + cats.length : '–', cats.length ? (ahead ? ahead + ' ahead of pace' : 'all on pace') : 'none set', ahead ? 'neg' : 'pos') +
+    tile('budgets', 'Next 7 days', sw0(upSum), big ? esc(big.name).slice(0, 22) + ' ' + dm(big.d) : 'nothing due', '') +
+    tile('wealth', 'Saved, period', cur ? (cur.rest ? '≈' : '') + sw0(cur.net) : '–', cur && cur.rest ? 'expected ' + dm(D.p.end) : 'so far', cur && cur.net < 0 ? 'neg' : 'pos') +
+    '</div>';
+}
+
+// Today: everything that needs you, from every page
+function todoHTML(m) {
+  var rows = [];
+  try { var M = planModel(); if (M && !M.after && M.now && !M.now.done) rows.push(['plan', M.before ? 'Plan starts ' + dm(M.start) + ': ' + M.now.t : 'Week ' + M.now.w + ': ' + M.now.t, M.before ? dm(M.start) : 'this week', 'goals']); } catch (e) {}
+  try { var n = toReview(); if (n) rows.push(['check', n + ' line' + (n === 1 ? '' : 's') + ' to check', 'Spending', 'transactions']); } catch (e) {}
+  try { var P = propsPending(); if (P.length) rows.push(['ideas', P.length + ' suggestion' + (P.length === 1 ? '' : 's') + ' to tick' + (P[0] ? ': ' + (P[0].n || P[0].t) : ''), '›', 'ideas']); } catch (e) {}
+  try { var S = stmtStatus(), due = S.rows.filter(function (r) { return r.due; }); if (due.length) rows.push(['bank', 'Upload statements: ' + due.map(function (r) { return r.a; }).join(' and '), 'to ' + dm(S.due9), 'joint']); } catch (e) {}
+  try { cancelWatch().forEach(function (x) { rows.push(['cancel', x.name + (x.charging ? ': still charging' : ': waiting for it to stop'), 'last ' + dm(x.last), 'budgets', x.charging]); }); } catch (e) {}
+  try { var j = jointModel(); if (j.extra && j.extra.length) rows.push(['joint', j.extra.length + ' joint payment' + (j.extra.length === 1 ? '' : 's') + ' to check', '›', 'owed']); } catch (e) {}
+  if (!rows.length) return '<section class="card todo"><h3>To do<span class="r">nothing waiting</span></h3></section>';
+  return '<section class="card todo"><h3>To do<span class="r num">' + rows.length + '</span></h3>' + rows.map(function (r) {
+    return '<button class="tdr" data-nav="' + r[3] + '"><span class="tag' + (r[4] ? ' ex' : '') + '">' + r[0] + '</span><span class="tdt">' + esc(r[1]) + '</span><span class="num">' + esc(r[2]) + '</span></button>';
+  }).join('') + '</section>';
+}
+
+export { TABS, tabOf, tabName, crumbHTML, subRowsHTML, todayTilesHTML, todoHTML };

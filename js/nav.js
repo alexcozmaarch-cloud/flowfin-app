@@ -20,13 +20,16 @@ import { monthlyChart, monthlyHTML } from './monthly.js';
 import { settingsHTML, soonHTML } from './settings.js';
 import { transactionsHTML } from './transactions.js';
 import { wealthChart, wealthHTML } from './wealth.js';
+import { tabOf, crumbHTML, subRowsHTML } from './tabs.js';
+import { fold } from './dashboard.js';
+import { histSegHTML, netSavingsData } from './charts.js';
 
 // ─── navigation ───────────────────────────────────────────────────────────
 function drawNav() {
   var links = '';
   NAV.forEach(function (g) { g.items.forEach(function (it) {
     if (it[0] === 'settings') return;
-    links += '<button class="navlink' + (UI.page === it[0] ? ' on' : '') + '" data-nav="' + it[0] + '">' + it[1] + navBadge(it[0]) + (BUILT[it[0]] ? '' : '<small>soon</small>') + '</button>';
+    links += '<button class="navlink' + (tabOf(UI.page) === it[0] ? ' on' : '') + '" data-nav="' + it[0] + '">' + it[1] + navBadge(it[0]) + (BUILT[it[0]] ? '' : '<small>soon</small>') + '</button>';
   }); });
   $('side').innerHTML = '<div class="brand">FlowFin<b>.</b></div><nav class="navlinks" aria-label="Pages">' + links + '</nav>' +
     '<button class="navlink' + (UI.page === 'settings' ? ' on' : '') + '" data-nav="settings">Settings</button>';
@@ -34,13 +37,13 @@ function drawNav() {
   $('bottomnav').innerHTML = MOBILE_NAV.map(function (it) {
     if (it[0] === 'add') return '<button class="plus" data-act="addtx" aria-label="Add transaction">+</button>';
     if (it[0] === 'more') return '<button class="' + (inMore || UI.moreOpen ? 'on' : '') + '" data-act="morenav" aria-expanded="' + !!UI.moreOpen + '" aria-controls="moresheet">More</button>';
-    return '<button class="' + (UI.page === it[0] ? 'on' : '') + '" data-nav="' + it[0] + '">' + it[1] + navBadge(it[0]) + '</button>';
+    return '<button class="' + (tabOf(UI.page) === it[0] ? 'on' : '') + '" data-nav="' + it[0] + '">' + it[1] + navBadge(it[0]) + '</button>';
   }).join('') + (UI.moreOpen ? '<div class="moresheet" id="moresheet" role="menu">' + MORE_NAV.map(function (m) {
       return '<button role="menuitem" class="' + (UI.page === m[0] ? 'on' : '') + '" data-nav="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' : '');
 }
 // Transactions carries the count of transactions waiting for review
 function navBadge(page) {
-  if (page !== 'transactions' || !txs().length) return '';
+  if ((page !== 'transactions' && page !== 'spending') || !txs().length) return '';
   var n = reviewCount(); return n ? ' <span class="nbadge" aria-label="' + n + ' to review">' + n + '</span>' : '';
 }
 function reviewCount() { return anomalyList().filter(function (x) { return !x.tx.anomaly_status; }).length + priceAlerts().length; }
@@ -53,8 +56,9 @@ function draw() {
   // an address that isn't a page (an old bookmark, a typo) opens the nearest page instead of an empty 'being rebuilt' card (4.12.2026)
   var ALIAS = { home:'dashboard', txns:'transactions', spend:'transactions', fund:'budgets', plan:'budgets', import:'transactions', accounts:'joint', personal:'joint' };
   if (ALIAS[UI.page]) { if (UI.page === 'personal') UI.jtAcct = 'personal'; UI.page = ALIAS[UI.page]; try { history.replaceState(null, '', '#' + UI.page); } catch (e) {} }
-  if (UI.page === 'more') { UI.page = 'dashboard'; UI.moreOpen = true; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }   // #more is the menu, not a page (23.12.2026)
-  var KNOWN = ['dashboard', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'review'];
+  if (UI.page === 'household') { UI.page = 'joint'; try { history.replaceState(null, '', '#joint'); } catch (e) {} }
+  if (UI.page === 'more') { UI.page = 'dashboard'; UI.moreOpen = false; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }   // #more is the menu, not a page (23.12.2026)
+  var KNOWN = ['dashboard', 'spending', 'transactions', 'settings', 'budgets', 'wealth', 'goals', 'monthly', 'calendar', 'ideas', 'behaviour', 'owed', 'joint', 'review'];
   if (KNOWN.indexOf(UI.page) < 0 && !BUILT[UI.page]) { UI.page = 'dashboard'; try { history.replaceState(null, '', '#dashboard'); } catch (e) {} }
   drawNav();
   Object.keys(CHARTS).forEach(function (k) { CHARTS[k].destroy(); delete CHARTS[k]; });
@@ -64,11 +68,11 @@ function draw() {
     { id:ae.id, val:ae.value, s:ae.selectionStart, e:ae.selectionEnd } : null;
   var typed = [];   // other fields you've filled in on the page (a half-filled form) are kept too
   [].forEach.call(v.querySelectorAll('input[id], textarea[id]'), function (el) { if (!/^(checkbox|radio|file|button|submit|hidden)$/.test(el.type) && el.value !== el.defaultValue && (!keep || el.id !== keep.id)) typed.push([el.id, el.value]); });
-  if (UI.page === 'dashboard') v.innerHTML = dashboardHTML();
+  if (UI.page === 'dashboard' || UI.page === 'spending') v.innerHTML = dashboardHTML();
   else if (UI.page === 'transactions') v.innerHTML = transactionsHTML();
   else if (UI.page === 'settings') v.innerHTML = settingsHTML();
   else if (UI.page === 'budgets') v.innerHTML = budgetsHTML();
-  else if (UI.page === 'wealth') v.innerHTML = pendingHTML() + wealthHTML();
+  else if (UI.page === 'wealth') v.innerHTML = pendingHTML() + wealthHTML() + wealthExtrasHTML();
   else if (UI.page === 'goals') v.innerHTML = goalsHTML();
   else if (UI.page === 'markets') v.innerHTML = marketsHTML();
   else if (UI.page === 'monthly') v.innerHTML = monthlyHTML();
@@ -79,6 +83,8 @@ function draw() {
   else if (UI.page === 'ideas') { v.innerHTML = ideasHTML(); propTotal(); wireTrack(); }
   else if (UI.page === 'joint') { v.innerHTML = jointAcctHTML(); wireBal(); }
   else v.innerHTML = soonHTML();
+  var cr = crumbHTML(UI.page); if (cr) v.insertAdjacentHTML('afterbegin', cr);   // ‹ back to the tab (26.12.2026)
+  if (UI.page === 'joint') { var jh = v.querySelector('h2, h1'); var sr = subRowsHTML('joint'); if (jh) jh.insertAdjacentHTML('afterend', sr); else v.insertAdjacentHTML('afterbegin', sr); }
   typed.forEach(function (t) { var el = $(t[0]); if (el && el.value === el.defaultValue && el.value !== t[1]) el.value = t[1]; });
   if (keep) { var ne = $(keep.id); if (ne && /^(INPUT|TEXTAREA)$/.test(ne.tagName)) {
     var was = ne.value; ne.value = keep.val; ne.focus();
@@ -90,7 +96,7 @@ function draw() {
     if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(mc); else mc();
   }
   if (UI.page === 'wealth') {
-    var wc = function () { if (UI.page === 'wealth') wealthChart(); };
+    var wc = function () { if (UI.page === 'wealth') { wealthChart(); netSavingsChart(); } };
     if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(wc); else wc();
   }
   if (UI.page === 'budgets') planPaint();
@@ -99,8 +105,8 @@ function draw() {
     var gc = function () { if (UI.page === 'goals') savingsChart(); };
     if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(gc); else gc();
   }
-  if (UI.page === 'dashboard') {
-    var charts = function () { if (UI.page === 'dashboard') { dashboardCharts(); netSavingsChart(); } };
+  if (UI.page === 'spending') {
+    var charts = function () { if (UI.page === 'spending') dashboardCharts(); };
     if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(charts); else charts();
   }
 }
@@ -112,4 +118,11 @@ function topbar(title, withPeriod, extra) {
       periodLabel(p) + '</span><button class="iconbtn" data-act="next" aria-label="Next period">›</button></div>' : '') + (extra || '') + '</div>';
 }
 
-export { drawNav, navBadge, reviewCount, go, draw, topbar };
+// Wealth tab: Plan, Ideas and Markets, and what you saved each period (moved from Home, 26.12.2026)
+function wealthExtrasHTML() {
+  var nd = netSavingsData(), pos = nd.filter(function (x) { return x.net - (x.gift || 0) >= 0; }).length;
+  return '<div class="moreh eyebrow">Plan, ideas and markets</div>' + subRowsHTML('wealth') +
+    fold('net', 'Saved per period', pos + ' of ' + nd.length + ' periods positive', histSegHTML() + '<p class="chartnote">Income minus spending, cards at cost. Money moved into 3a or investing counts as saved and shows in green; money given to you is striped. This period shows what it should end at, counting your usual spending for the days left.</p><div class="chartbox" style="height:220px"><canvas id="chNet" role="img" aria-label="Net saved per period for the last ' + nd.length + ' periods"></canvas></div>', true);
+}
+
+export { wealthExtrasHTML, drawNav, navBadge, reviewCount, go, draw, topbar };
